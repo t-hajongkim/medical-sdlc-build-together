@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/data-source.schema.json",
+  "title": "data-source (데이터 원천 설명서)",
+  "description": "연구자나 병원 IT가 미리 준비해 넣는 설명서. 데이터 값과 접속 정보는 절대 들어가지 않는다. 저장소 위치는 레포 변수의 '이름'만 적는다.",
+  "type": "object",
+  "required": ["type", "format", "record_unit", "columns", "min_cell_size", "approval"],
+  "additionalProperties": false,
+  "properties": {
+    "record_unit": {
+      "description": "기록(행) 1건이 무엇인지. 예: '흉부 X선 영상 1장', '수술 1건'. 영상 단위 분석인지 환자 단위 분석인지를 구분하는 데 쓴다.",
+      "type": "string",
+      "minLength": 2
+    },
+    "type": {
+      "description": "demo-postgres: 공용 데모 컨테이너 / azure-blob: 기관이 승인한 저장소의 정제 파일",
+      "enum": ["demo-postgres", "azure-blob"]
+    },
+    "format": { "enum": ["postgres-view", "csv", "parquet"] },
+    "demo": {
+      "type": "object",
+      "required": ["image", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "image": { "type": "string", "pattern": "^ghcr\\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$" },
+        "view": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*\\.[a-z_][a-z0-9_]*$" }
+      }
+    },
+    "location": {
+      "description": "값이 아니라 레포 변수(Settings → Variables)의 이름만 적는다.",
+      "type": "object",
+      "required": ["account_var", "container_var", "path_var"],
+      "additionalProperties": false,
+      "properties": {
+        "account_var": { "$ref": "#/$defs/var_name" },
+        "container_var": { "$ref": "#/$defs/var_name" },
+        "path_var": { "$ref": "#/$defs/var_name" }
+      }
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/column" },
+      "contains": { "type": "object", "properties": { "role": { "const": "subject_key" } }, "required": ["role"] },
+      "minContains": 1,
+      "maxContains": 1
+    },
+    "min_cell_size": {
+      "description": "이보다 작은 칸은 요약과 조회 결과에서 숨긴다. 데모 2, 실데이터 5 이상 권장.",
+      "type": "integer",
+      "minimum": 2
+    },
+    "extracted_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "approval": {
+      "description": "demo 또는 GATE 0 '데이터 연결' 이슈 번호(#번호)",
+      "type": "string",
+      "pattern": "^(demo|#[0-9]+)$"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "demo-postgres" } } },
+      "then": {
+        "required": ["demo"],
+        "properties": { "format": { "const": "postgres-view" }, "approval": { "const": "demo" } }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "azure-blob" } } },
+      "then": {
+        "required": ["location", "sha256", "extracted_at"],
+        "properties": {
+          "format": { "enum": ["csv", "parquet"] },
+          "approval": { "pattern": "^#[0-9]+$" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "var_name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "column": {
+      "type": "object",
+      "required": ["name", "type", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["integer", "number", "string", "boolean", "date", "binary"] },
+        "role": {
+          "description": "subject_key: 가명 처리한 대상자 번호(환자 수 세기·연결용, 값은 내보내지 않음)",
+          "enum": ["subject_key", "identifier", "label", "subgroup", "outcome", "free_text", "image", "date", "other"]
+        },
+        "bins": {
+          "description": "숫자 열을 셀 구간 경계. 겹치지 않는 오름차순이고, null(열린 끝, 예: 80+)은 마지막에만 쓴다. 순서 규칙은 core/spec.py 가 검사한다.",
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": ["number", "null"] }
+        },
+        "description": {
+          "description": "이 열의 임상적 의미. 사람이 쓴다. 이후 단계 AI가 연구를 추천할 때 읽는다.",
+          "type": "string",
+          "minLength": 2
+        },
+        "multi_value_sep": { "type": "string", "minLength": 1 },
+        "not_identifier_reason": {
+          "description": "식별 의심 검사에 걸렸지만 식별 정보가 아닌 경우, 사람이 그 이유를 적는다. 요약표 PR에 그대로 표시된다.",
+          "type": "string",
+          "minLength": 5
+        }
+      }
+    }
+  }
+}

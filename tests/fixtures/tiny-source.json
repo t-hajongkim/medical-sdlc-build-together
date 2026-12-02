@@ -1,0 +1,22 @@
+{
+  "type": "azure-blob",
+  "format": "csv",
+  "record_unit": "수술 1건 (테스트용 합성)",
+  "location": {
+    "account_var": "DATA_STORAGE_ACCOUNT",
+    "container_var": "DATA_CONTAINER",
+    "path_var": "DATA_PATH"
+  },
+  "min_cell_size": 2,
+  "extracted_at": "2026-12-01",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "approval": "#1",
+  "columns": [
+    { "name": "subject_id", "type": "string", "role": "subject_key", "description": "합성 대상자 번호" },
+    { "name": "sex", "type": "string", "role": "subgroup", "description": "성별" },
+    { "name": "age", "type": "integer", "role": "subgroup", "bins": [0, 50, 65, 80, null], "description": "나이 (세)" },
+    { "name": "surgery_type", "type": "string", "role": "subgroup", "description": "수술 종류" },
+    { "name": "complication", "type": "string", "role": "outcome", "description": "합병증" },
+    { "name": "op_note", "type": "string", "role": "free_text", "description": "자유 텍스트" }
+  ]
+}

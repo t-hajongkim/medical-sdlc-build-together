@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# 워크플로 중간 파일
+gate0-comment.md
+
+# 데이터 파일은 레포에 두지 않는다 (기관이 승인한 저장소에만). 테스트용 합성 데이터만 예외.
+*.csv
+*.tsv
+*.parquet
+*.xlsx
+*.xls
+*.dcm
+*.nii
+*.sav
+*.dta
+!tests/fixtures/*.csv

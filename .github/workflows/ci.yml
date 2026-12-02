@@ -1,0 +1,40 @@
+name: CI
+
+# PR 과 main 에 올라오는 변경을 검사한다 (고정 부품).
+# 봇(기본 토큰)이 만든 PR 에는 pull_request 이벤트가 생기지 않으므로,
+# 그 워크플로들이 workflow_dispatch 로 이 검사를 직접 호출한다.
+# 이후 Ruleset 에서 이 검사를 '필수'로 지정하면 실패한 PR 은 머지되지 않는다.
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: 단위 테스트 (계약 · 고정 부품 · 안전)
+        run: python -m pytest -q -m "not integration"
+
+      - name: 데모 컨테이너 띄우기
+        run: |
+          docker run -d --name demo-db -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=medical -e POSTGRES_USER=medical -e POSTGRES_PASSWORD=medical \
+            -e LLM_DB_PASSWORD=llm-readonly-local "$(jq -r .demo.image data/demo/data-source.json)"
+
+      - name: 데모 통합 테스트 (기록값 272 · 153 · AP 88 · PA 184)
+        env:
+          DEMO_DB: "1"
+        run: python -m pytest -q -m integration

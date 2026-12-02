@@ -1,0 +1,52 @@
+name: Setup check
+
+# 템플릿을 복사한 직후 가장 먼저 한 번 누른다 (고정 부품, AI 없음).
+# 같은 검사가 모든 런타임 실행의 첫 단계(fetch-data)에서도 강제된다. 여기는 결과를 표로 보여 주는 진단용이다.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 데모 연결 점검
+        id: demo
+        continue-on-error: true
+        uses: ./.github/actions/fetch-data
+        with:
+          source: data/demo/data-source.json
+
+      - name: 데이터 선택 상태
+        id: choice
+        run: |
+          if [ -f data/data-source.json ]; then
+            echo "chosen=yes" >> "$GITHUB_OUTPUT"
+            echo "type=$(jq -r '.type // "invalid"' data/data-source.json 2>/dev/null || echo invalid)" >> "$GITHUB_OUTPUT"
+          else
+            echo "chosen=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 선택한 데이터 점검
+        id: chosen
+        if: steps.choice.outputs.chosen == 'yes'
+        continue-on-error: true
+        uses: ./.github/actions/fetch-data
+        with:
+          source: data/data-source.json
+
+      - name: 요약
+        if: always()
+        run: |
+          python -m core setup-report \
+            --demo-ok "${{ steps.demo.outcome }}" \
+            --chosen "${{ steps.choice.outputs.chosen }}" \
+            --type "${{ steps.choice.outputs.type }}" \
+            --private "${{ steps.chosen.outputs.private || steps.demo.outputs.private || 'unknown' }}" \
+            --pages "${{ steps.chosen.outputs.pages || steps.demo.outputs.pages || 'unknown' }}" \
+            --chosen-ok "${{ steps.chosen.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,9 @@
+subject_id,sex,age,surgery_type,complication,op_note
+S01,M,63,lobectomy,none,synthetic note one
+S02,F,71,lobectomy,air_leak,synthetic note two
+S03,M,58,segmentectomy,none,synthetic note three
+S04,F,82,lobectomy,pneumonia,synthetic note four
+S05,M,67,segmentectomy,none,synthetic note five
+S06,F,49,pneumonectomy,air_leak,synthetic note six
+S07,M,75,lobectomy,none,
+S07,M,75,lobectomy,none,synthetic note eight

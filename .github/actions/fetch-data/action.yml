@@ -1,0 +1,95 @@
+name: fetch-data
+description: >-
+  모든 런타임 실행의 첫 단계 (고정 부품, AI 없음).
+  설명서 검사 → 레포 정책 사전 점검 → (데모면) DB 컨테이너 준비 → 연결·식별 열 검사.
+  선택이 기록되지 않았으면 멈추고, 데모로 자동 대체하지 않는다.
+
+inputs:
+  source:
+    description: 데이터 원천 설명서 경로
+    default: data/data-source.json
+  github-token:
+    description: 레포 공개 상태와 Pages 상태를 조회할 토큰 (pages read 권한 필요)
+    default: ${{ github.token }}
+
+outputs:
+  source:
+    description: 검사를 통과한 설명서 경로
+    value: ${{ steps.spec.outputs.source }}
+  type:
+    description: 원천 유형 (demo-postgres | azure-blob)
+    value: ${{ steps.spec.outputs.type }}
+  private:
+    description: 레포 private 여부 (true | false | unknown)
+    value: ${{ steps.policy.outputs.private }}
+  pages:
+    description: Pages 상태 (disabled | enabled | unknown)
+    value: ${{ steps.policy.outputs.pages }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: 실행용 패키지 설치
+      shell: bash
+      run: pip install -q -r requirements.txt
+
+    - name: 설명서 검사
+      id: spec
+      shell: bash
+      env:
+        SRC: ${{ inputs.source }}
+      run: |
+        python -m core validate "$SRC"
+        echo "source=$SRC" >> "$GITHUB_OUTPUT"
+        echo "type=$(jq -r .type "$SRC")" >> "$GITHUB_OUTPUT"
+
+    - name: 레포 정책 사전 점검 (내 데이터면 private · Pages 꺼짐 필수)
+      id: policy
+      shell: bash
+      env:
+        SRC: ${{ inputs.source }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+      run: |
+        private=$(gh api "repos/$REPO" --jq .private 2>/dev/null || echo unknown)
+        # 404 만 '꺼짐'으로 본다. 권한 부족 같은 다른 오류는 '알 수 없음'이며 안전하다고 가정하지 않는다.
+        if out=$(gh api "repos/$REPO/pages" --jq .build_type 2>&1); then
+          pages=enabled
+        elif echo "$out" | grep -q "HTTP 404"; then
+          pages=disabled
+        else
+          pages=unknown
+        fi
+        echo "private=$private" >> "$GITHUB_OUTPUT"
+        echo "pages=$pages" >> "$GITHUB_OUTPUT"
+        python -m core preflight "$SRC" --private "$private" --pages "$pages"
+
+    - name: 데모 DB 컨테이너 준비 (데모일 때만)
+      if: steps.spec.outputs.type == 'demo-postgres'
+      shell: bash
+      env:
+        SRC: ${{ inputs.source }}
+      run: |
+        image=$(jq -r .demo.image "$SRC")
+        running=$(docker inspect -f '{{.Config.Image}}' demo-db 2>/dev/null || true)
+        if [ "$running" != "$image" ]; then
+          docker rm -f demo-db >/dev/null 2>&1 || true
+          # 공용 데모 이미지의 공개 기본값. 실데이터 접속 정보는 이렇게 두지 않는다 (OIDC).
+          docker run -d --name demo-db -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=medical -e POSTGRES_USER=medical -e POSTGRES_PASSWORD=medical \
+            -e LLM_DB_PASSWORD=llm-readonly-local "$image"
+        fi
+        for i in $(seq 1 60); do
+          docker exec demo-db pg_isready -U medical -d medical >/dev/null 2>&1 && break
+          sleep 2
+        done
+
+    - name: 연결 · 열 구성 · 식별 열 검사
+      shell: bash
+      env:
+        SRC: ${{ inputs.source }}
+      run: python -m core check "$SRC"

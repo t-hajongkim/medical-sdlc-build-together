@@ -1,0 +1,4 @@
+# 개발 · 테스트용 (CI 와 로컬에서 설치)
+-r requirements.txt
+pytest>=8
+pyyaml>=6
