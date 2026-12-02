@@ -1,0 +1,62 @@
+name: Runtime profile
+
+# STEP 00 · 01: 기록된 데이터를 받고 요약표를 만들어 PR 로 올린다 (고정 부품, AI 없음).
+# 의사는 PR 에서 기록 단위와 열 역할·의미를 확인하고 머지한다.
+# 머지된 요약표가 이후 단계 AI가 보는 데이터의 전부다.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["data/data-source.json"]
+
+permissions:
+  contents: write
+  pull-requests: write
+  pages: read
+  actions: write
+
+concurrency:
+  group: runtime-profile
+  cancel-in-progress: false
+
+env:
+  BRANCH: profile/data-profile
+  OUT: analysis/_profile/data-profile.json
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 데이터 받기 (STEP 00, 사전 점검 포함)
+        id: data
+        uses: ./.github/actions/fetch-data
+
+      - name: 요약표 만들기 (STEP 01)
+        run: |
+          python -m core profile "${{ steps.data.outputs.source }}" --out "$OUT"
+          python -m core summary "$OUT" > "$RUNNER_TEMP/body.md"
+
+      - name: 요약표 PR (바뀌었을 때만)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add "$OUT"
+          if git diff --cached --quiet; then
+            echo "요약표가 바뀌지 않았습니다. PR 을 만들지 않습니다."
+            exit 0
+          fi
+          git switch -c "$BRANCH"
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Profile: 데이터 요약표 갱신"
+          # 고정 브랜치를 갱신해서, 열려 있는 요약표 PR 이 있으면 그 PR 을 업데이트한다.
+          git push -f origin "$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --title "Profile: 우리 데이터 요약" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # 기본 토큰이 만든 PR 에는 CI 가 자동으로 돌지 않으므로 직접 호출한다.
+          gh workflow run ci.yml --ref "$BRANCH"

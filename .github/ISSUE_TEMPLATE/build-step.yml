@@ -1,0 +1,55 @@
+name: 단계 구축 요청 (Build Step)
+description: 의료진과 합의한 연구 파이프라인 1개 단계를 Cloud Agent에게 구현 요청합니다 (One Stage -> One Issue -> One PR).
+title: "Build [STEP]: "
+labels: ["build-step"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        한 이슈에는 한 단계만 담습니다. `core/`와 기본 보안 워크플로는 수정하지 않습니다.
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 구축할 단계
+      options:
+        - STEP 02 - 연구 선제시와 학술지 설정
+        - STEP 04a - 연구 조건 설계
+        - STEP 04b - 승인 쿼리와 사전 분석
+        - STEP 04c - 독립 검증
+        - STEP 05 - 모델 어댑터와 실행
+        - STEP 06 - 모델 평가와 아티팩트 리포트
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표와 임상 질문
+      description: 이 단계에서 무엇을 만들고 어떤 질문에 답할지 적습니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: contract
+    attributes:
+      label: 입출력 계약
+      description: "입력 파일(예: analysis/_profile/data-profile.json)과 출력 파일 경로, 필수 필드를 적습니다."
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건과 테스트
+      description: 통과해야 할 pytest 조건과 사람이 PR에서 확인할 항목을 적습니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 건드리지 않을 범위
+      value: |
+        - `core/` 고정 부품과 기존 보안 테스트 수정 금지
+        - 합의되지 않은 다음 단계 미리 구현 금지

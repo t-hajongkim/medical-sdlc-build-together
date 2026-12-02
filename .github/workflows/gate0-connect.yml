@@ -1,0 +1,73 @@
+name: GATE 0 connect data
+
+# '데이터 연결' 이슈에서 고른 내용을 기록한다 (고정 부품, AI 없음).
+# - 데모: 데모 설명서를 data/data-source.json 으로 넣는 PR 을 연다. 머지하면 선택이 기록된다.
+# - 내 데이터: 체크리스트 문구가 모두 체크됐는지 보고 다음 순서를 댓글로 안내한다.
+# 레포 주인·멤버·협업자가 연 이슈에만 반응한다 (public 템플릿에서 외부인이 자동화를 돌리지 못하게).
+# 이슈 본문은 사용자가 쓴 글이라 셸 명령에 직접 넣지 않고 환경 변수로만 넘긴다.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: gate0-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate0:
+    if: >-
+      startsWith(github.event.issue.title, 'Connect data') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BODY: ${{ github.event.issue.body }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -q -r requirements.txt
+
+      - name: 선택 읽기
+        id: parse
+        run: python -m core gate0 --comment-file "$RUNNER_TEMP/comment.md" >> "$GITHUB_OUTPUT"
+
+      - name: 데모 선택 기록 PR
+        if: steps.parse.outputs.choice == 'demo'
+        run: |
+          if [ -f data/data-source.json ]; then
+            gh issue comment "$NUMBER" --body "이미 데이터 선택이 기록되어 있습니다 (data/data-source.json). 바꾸려면 그 파일을 고치는 PR을 올려 주세요."
+            exit 0
+          fi
+          branch="gate0/demo-$NUMBER"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            echo "이 이슈의 데모 선택 PR이 이미 열려 있습니다."
+            exit 0
+          fi
+          git switch -c "$branch"
+          cp data/demo/data-source.json data/data-source.json
+          git add data/data-source.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Data: 데모 데이터로 시작 (#$NUMBER)"
+          git push -f -u origin "$branch"
+          gh pr create --head "$branch" \
+            --title "Data: 데모 데이터로 시작 (#$NUMBER)" \
+            --body "GATE 0 이슈 #$NUMBER 에서 데모 데이터를 골랐습니다. 머지하면 선택이 기록되고 데이터 요약(STEP 01)이 실행됩니다."
+          # 기본 토큰이 만든 PR 에는 CI 가 자동으로 돌지 않으므로 직접 호출한다.
+          gh workflow run ci.yml --ref "$branch"
+          gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+
+      - name: 내 데이터 안내
+        if: steps.parse.outputs.choice != 'demo'
+        run: gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"

@@ -1,0 +1,32 @@
+name: 데이터 연결 (GATE 0)
+description: 파이프라인이 볼 데이터를 고릅니다. 내 데이터라면 연결 전에 직접 확인합니다. AI가 대신 확인하지 않습니다.
+title: "Connect data: "
+labels: ["connect-data"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        파이프라인은 여기서 고른 데이터만 봅니다. 고르기 전에는 아무 단계도 시작하지 않고, 데모로 자동 대체하지도 않습니다.
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 실제 데이터가 있나요?
+      options:
+        - 아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)
+        - 예 — 가명 처리한 내 데이터를 연결
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 연결 전 확인 (내 데이터일 때만, 모두 체크해야 진행)
+      description: 데모를 골랐다면 체크하지 않아도 됩니다. 자세한 방법은 data/README.md 에 있습니다.
+      options:
+        - label: 이 레포가 private 이고, 접근할 수 있는 사람을 확인했다
+        - label: 내보낸 파일에서 이름·전화번호·주소를 삭제했다
+        - label: 등록번호 등 연결용 번호는 병원 키로 만든 가명 번호로 바꿨다 (여러 파일이면 같은 키)
+        - label: 생년월일·날짜는 나이·나이 구간·경과 일수로 바꿨다
+        - label: 접속 정보(비밀번호·키)를 채팅·이슈·PR·커밋에 붙여 넣지 않았다
+        - label: 문제가 생기면 접근을 끊는 방법과 담당자를 안다
