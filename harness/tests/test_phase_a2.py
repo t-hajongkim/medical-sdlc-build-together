@@ -4,10 +4,10 @@ import json
 import jsonschema
 import pytest
 
-from core.bundle import BundleError, create_bundle
-from core.capability import assess_capability, build_blocked_result
-from core.spec import SpecError, draft_spec, validate
-from tests.conftest import read_json
+from harness.core.bundle import BundleError, create_bundle
+from harness.core.capability import assess_capability, build_blocked_result
+from harness.core.spec import SpecError, draft_spec, validate
+from harness.tests.conftest import read_json
 
 
 # ---- draft_spec (CSV / JSON / JSONL 자동 추론) ----
@@ -90,7 +90,7 @@ def test_capability_cpu_runnable_and_foundry_blocked():
         model_name="med-vlm-70b",
         guidance=res_gpu["guidance"],
     )
-    validator = jsonschema.Draft202012Validator(read_json("contracts/execution-result.schema.json"))
+    validator = jsonschema.Draft202012Validator(read_json("harness/contracts/execution-result.schema.json"))
     assert list(validator.iter_errors(blocked_doc)) == []
 
 

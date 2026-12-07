@@ -7,7 +7,7 @@
 """
 from datetime import datetime, timezone
 
-from core.spec import describe_source, subject_key
+from harness.core.spec import describe_source, subject_key
 
 WITHHOLD_BY_ROLE = {
     "identifier": "identifier",

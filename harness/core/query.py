@@ -9,8 +9,8 @@ import re
 import sqlite3
 from pathlib import Path
 
-from core.sources import CsvSource, PostgresSource
-from core.spec import ROOT
+from harness.core.sources import CsvSource, PostgresSource
+from harness.core.spec import ROOT
 
 QUERY_NAME = re.compile(r"^[a-z0-9_/-]+$")
 FORBIDDEN_SQL = re.compile(
@@ -47,7 +47,7 @@ def check_readonly(sql: str) -> str:
     return cleaned
 
 
-def load_query(name: str, queries_dir: str | Path = ROOT / "queries") -> str:
+def load_query(name: str, queries_dir: str | Path = ROOT / "research" / "queries") -> str:
     """queries/ 아래 승인된 .sql 파일만 읽는다."""
     if not QUERY_NAME.match(name) or ".." in name or name.startswith("/"):
         raise QueryError(f"허용되지 않는 쿼리 이름입니다: {name}")
@@ -134,7 +134,7 @@ def run_approved_query(
     query_name: str,
     params: dict | None = None,
     *,
-    queries_dir: str | Path = ROOT / "queries",
+    queries_dir: str | Path = ROOT / "research" / "queries",
 ) -> dict:
     """승인된 쿼리를 실행해 analysis.schema.json 의 query_results 항목 형식으로 돌려준다."""
     sql = load_query(query_name, queries_dir=queries_dir)

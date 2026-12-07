@@ -11,7 +11,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from core.checks import VALUE_PATTERNS
+from harness.core.checks import VALUE_PATTERNS
 
 BUNDLE_FILES = (
     "plan.json",

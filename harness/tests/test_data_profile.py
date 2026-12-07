@@ -2,13 +2,13 @@
 import jsonschema
 import pytest
 
-from core.profile import profile
-from tests.conftest import read_json
+from harness.core.profile import profile
+from harness.tests.conftest import read_json
 
 
 @pytest.fixture
 def validator():
-    schema = read_json("contracts/data-profile.schema.json")
+    schema = read_json("harness/contracts/data-profile.schema.json")
     jsonschema.Draft202012Validator.check_schema(schema)
     return jsonschema.Draft202012Validator(schema)
 

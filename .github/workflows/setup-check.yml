@@ -43,7 +43,7 @@ jobs:
       - name: 요약
         if: always()
         run: |
-          python -m core setup-report \
+          python -m harness.core setup-report \
             --demo-ok "${{ steps.demo.outcome }}" \
             --chosen "${{ steps.choice.outputs.chosen }}" \
             --type "${{ steps.choice.outputs.type }}" \

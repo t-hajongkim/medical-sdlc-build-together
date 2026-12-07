@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        한 이슈에는 한 단계만 담습니다. `core/`와 기본 보안 워크플로는 수정하지 않습니다.
+        한 이슈에는 한 단계만 담습니다. `harness/core/`와 기본 보안 워크플로는 수정하지 않습니다.
 
   - type: dropdown
     id: stage
@@ -34,7 +34,7 @@ body:
     id: contract
     attributes:
       label: 입출력 계약
-      description: "입력 파일(예: analysis/_profile/data-profile.json)과 출력 파일 경로, 필수 필드를 적습니다."
+      description: "입력 파일(예: research/analysis/_profile/data-profile.json)과 출력 파일 경로, 필수 필드를 적습니다."
     validations:
       required: true
 
@@ -51,5 +51,5 @@ body:
     attributes:
       label: 건드리지 않을 범위
       value: |
-        - `core/` 고정 부품과 기존 보안 테스트 수정 금지
+        - `harness/core/` 고정 부품과 기존 보안 테스트 수정 금지
         - 합의되지 않은 다음 단계 미리 구현 금지

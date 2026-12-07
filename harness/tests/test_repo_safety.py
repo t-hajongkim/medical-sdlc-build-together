@@ -4,11 +4,11 @@ import re
 import pytest
 import yaml
 
-from tests.conftest import ROOT
+from harness.tests.conftest import ROOT
 
 SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
 DATA_EXTENSIONS = {".csv", ".tsv", ".parquet", ".xlsx", ".xls", ".png", ".jpg", ".jpeg", ".dcm", ".nii", ".sav", ".dta"}
-ALLOWED_DATA_DIR = ROOT / "tests" / "fixtures"
+ALLOWED_DATA_DIR = ROOT / "harness" / "tests" / "fixtures"
 
 SECRET_PATTERNS = {
     "GitHub 토큰": re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}"),
@@ -52,7 +52,7 @@ def test_no_data_files_committed():
 def test_no_secret_patterns():
     hits = []
     for path in _files():
-        if path == ROOT / "tests" / "test_repo_safety.py":
+        if path == ROOT / "harness" / "tests" / "test_repo_safety.py":
             continue
         for label, rx in SECRET_PATTERNS.items():
             for m in rx.finditer(_text(path)):
@@ -64,7 +64,7 @@ def test_no_secret_patterns():
 
 def test_analysis_outputs_have_no_identifier_text():
     hits = []
-    outputs = ROOT / "analysis"
+    outputs = ROOT / "research" / "analysis"
     for path in (_files(outputs) if outputs.exists() else []):
         text = _text(path)
         hits += [f"{path.relative_to(ROOT)}: {label}" for label, rx in IDENTIFIER_PATTERNS.items() if rx.search(text)]

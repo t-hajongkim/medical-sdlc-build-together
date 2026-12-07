@@ -2,14 +2,14 @@
 import jsonschema
 import pytest
 
-from tests.conftest import read_json
+from harness.tests.conftest import read_json
 
 STAGE_SCHEMAS = [
-    "contracts/recommendation.schema.json",
-    "contracts/plan.schema.json",
-    "contracts/analysis.schema.json",
-    "contracts/verification.schema.json",
-    "contracts/execution-result.schema.json",
+    "harness/contracts/recommendation.schema.json",
+    "harness/contracts/plan.schema.json",
+    "harness/contracts/analysis.schema.json",
+    "harness/contracts/verification.schema.json",
+    "harness/contracts/execution-result.schema.json",
 ]
 
 
@@ -23,7 +23,7 @@ def test_stage_schema_is_valid(path):
 
 
 def test_recommendation_valid_and_requires_feasibility():
-    v = _validator("contracts/recommendation.schema.json")
+    v = _validator("harness/contracts/recommendation.schema.json")
     doc = {
         "generated_at": "2026-12-03T00:00:00Z",
         "profile_source": "analysis/_profile/data-profile.json",
@@ -57,7 +57,7 @@ def test_recommendation_valid_and_requires_feasibility():
 
 
 def test_plan_requires_cannot_conclude_and_limitations():
-    v = _validator("contracts/plan.schema.json")
+    v = _validator("harness/contracts/plan.schema.json")
     doc = {
         "issue_number": 12,
         "created_at": "2026-12-03T00:00:00Z",
@@ -76,7 +76,7 @@ def test_plan_requires_cannot_conclude_and_limitations():
 
 
 def test_analysis_requires_verdict_and_approved_query_name():
-    v = _validator("contracts/analysis.schema.json")
+    v = _validator("harness/contracts/analysis.schema.json")
     doc = {
         "issue_number": 12,
         "generated_at": "2026-12-03T00:00:00Z",
@@ -101,7 +101,7 @@ def test_analysis_requires_verdict_and_approved_query_name():
 
 
 def test_verification_blocks_inconsistent_passed_and_issues():
-    v = _validator("contracts/verification.schema.json")
+    v = _validator("harness/contracts/verification.schema.json")
     ok_doc = {
         "issue_number": 12,
         "verified_at": "2026-12-03T00:00:00Z",
@@ -124,7 +124,7 @@ def test_verification_blocks_inconsistent_passed_and_issues():
 
 
 def test_execution_result_completed_and_blocked_capability():
-    v = _validator("contracts/execution-result.schema.json")
+    v = _validator("harness/contracts/execution-result.schema.json")
     completed = {
         "issue_number": 12,
         "executed_at": "2026-12-03T00:00:00Z",

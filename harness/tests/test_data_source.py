@@ -2,18 +2,18 @@
 import jsonschema
 import pytest
 
-from core.spec import SpecError, validate
-from tests.conftest import read_json
+from harness.core.spec import SpecError, validate
+from harness.tests.conftest import read_json
 
 
 def test_schema_is_valid():
-    jsonschema.Draft202012Validator.check_schema(read_json("contracts/data-source.schema.json"))
+    jsonschema.Draft202012Validator.check_schema(read_json("harness/contracts/data-source.schema.json"))
 
 
 @pytest.mark.parametrize("path", [
     "data/demo/data-source.json",
     "data/data-source.example.json",
-    "tests/fixtures/tiny-source.json",
+    "harness/tests/fixtures/tiny-source.json",
 ])
 def test_shipped_specs_pass(path):
     validate(read_json(path))
@@ -44,7 +44,7 @@ def test_rejects_unknown_role():
 
 @pytest.mark.parametrize("count", [0, 2])
 def test_requires_exactly_one_subject_key(count):
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     spec["columns"][0]["role"] = "identifier" if count == 0 else "subject_key"
     if count == 2:
         spec["columns"][1]["role"] = "subject_key"
@@ -53,7 +53,7 @@ def test_requires_exactly_one_subject_key(count):
 
 
 def test_requires_record_unit():
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     del spec["record_unit"]
     with pytest.raises(SpecError):
         validate(spec)
@@ -61,7 +61,7 @@ def test_requires_record_unit():
 
 def test_rejects_duplicate_column_names():
     """리뷰에서 재현된 문제: 같은 열 이름이 두 번 있어도 통과했다."""
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     spec["columns"].append(dict(spec["columns"][1]))
     with pytest.raises(SpecError) as error:
         validate(spec)
@@ -75,14 +75,14 @@ def test_rejects_duplicate_column_names():
     [80, 40, 0],          # 내림차순
 ])
 def test_rejects_bad_bins(bins):
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     next(c for c in spec["columns"] if c["name"] == "age")["bins"] = bins
     with pytest.raises(SpecError):
         validate(spec)
 
 
 def test_rejects_bins_on_text_column():
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     next(c for c in spec["columns"] if c["name"] == "sex")["bins"] = [0, 1]
     with pytest.raises(SpecError) as error:
         validate(spec)
@@ -108,7 +108,7 @@ def test_own_data_needs_issue_hash_and_extract_date():
 
 
 def test_min_cell_size_at_least_two():
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     spec["min_cell_size"] = 1
     with pytest.raises(SpecError):
         validate(spec)

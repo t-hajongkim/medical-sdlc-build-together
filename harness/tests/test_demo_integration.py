@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from core.checks import run_checks
-from core.profile import profile
-from core.sources import open_source
-from core.spec import load
+from harness.core.checks import run_checks
+from harness.core.profile import profile
+from harness.core.sources import open_source
+from harness.core.spec import load
 
 pytestmark = pytest.mark.integration
 

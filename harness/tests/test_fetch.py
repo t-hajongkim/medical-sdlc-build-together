@@ -1,9 +1,9 @@
 """데이터 받기 (core/spec.py · core/sources.py · core/checks.py). 작은 합성 CSV, Docker 없이."""
 import pytest
 
-from core.checks import run_checks
-from core.sources import CsvSource, NotVerified, open_source
-from core.spec import SpecError, load
+from harness.core.checks import run_checks
+from harness.core.sources import CsvSource, NotVerified, open_source
+from harness.core.spec import SpecError, load
 
 
 def _csv(tmp_path, header, rows):

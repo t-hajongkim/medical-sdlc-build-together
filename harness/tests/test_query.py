@@ -1,7 +1,7 @@
 """STEP 04a 승인 쿼리 실행기(core/query.py) 테스트."""
 import pytest
 
-from core.query import QueryError, check_readonly, load_query, run_approved_query, suppress_rows
+from harness.core.query import QueryError, check_readonly, load_query, run_approved_query, suppress_rows
 
 
 def test_check_readonly_allows_select_and_with():

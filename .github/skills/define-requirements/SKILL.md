@@ -1,6 +1,6 @@
 ---
 name: define-requirements
-description: 진료과, 연구 주제, 핵심 질문, 성공 기준을 의료진과 ELI5로 합의하고 specs/decisions.md에 기록한다.
+description: 진료과, 연구 주제, 핵심 질문, 성공 기준을 의료진과 ELI5로 합의하고 research/specs/decisions.md에 기록한다.
 ---
 
 # 요구사항 합의 (Define Requirements)
@@ -16,9 +16,9 @@ description: 진료과, 연구 주제, 핵심 질문, 성공 기준을 의료진
    - 기록 1건의 단위가 무엇인가 (환자 1명, 영상 1장, 수술 1건)
    - 가장 확인하고 싶은 임상 질문 1문장
    - 어떤 결과가 나오면 성공이라고 볼지 (평가지표와 한계)
-3. 합의된 내용을 `specs/decisions.md`에 새 항목(`D-0XX`)으로 추가한다. 기존 항목은 덮어쓰지 않는다.
+3. 합의된 내용을 `research/specs/decisions.md`에 새 항목(`D-0XX`)으로 추가한다. 기존 항목은 덮어쓰지 않는다.
 4. 다음 단계인 `connect-data`로 넘긴다.
 
 ## 참고 예시
-- `examples/01-radiology/README.md`
-- `examples/02-thoracic-surgery/README.md`
+- `harness/examples/01-radiology/README.md`
+- `harness/examples/02-thoracic-surgery/README.md`

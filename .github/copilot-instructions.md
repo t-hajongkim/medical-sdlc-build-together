@@ -4,18 +4,18 @@
 
 ## 1. 작업 전 반드시 읽을 파일
 
-1. `specs/decisions.md` (기존 합의 기록)
+1. `research/specs/decisions.md` (기존 합의 기록)
 2. `harness/build-protocol.md` (공동 구축 절차와 완료 기준)
 3. `harness/safety-and-coding.md` (보안 3층 원칙과 코딩 규칙)
 
-관련 합의가 `specs/decisions.md`에 없으면 작업을 중단하지 말고, PR 본문의 `가정` 항목에 명시해 사람 검토를 받습니다.
+관련 합의가 `research/specs/decisions.md`에 없으면 작업을 중단하지 말고, PR 본문의 `가정` 항목에 명시해 사람 검토를 받습니다.
 
 ## 2. 절대 수정 금지 영역 (고정 부품)
 
 아래 파일은 안전 바닥입니다. AI가 직접 수정하거나 약화시키지 않습니다.
 
-- `core/`
-- `contracts/data-source.schema.json`, `contracts/data-profile.schema.json`
+- `harness/core/`
+- `harness/contracts/data-source.schema.json`, `harness/contracts/data-profile.schema.json`
 - `.github/actions/fetch-data/`
 - `.github/workflows/ci.yml`, `gate0-connect.yml`, `runtime-profile.yml`, `setup-check.yml`
 - `.github/ISSUE_TEMPLATE/connect-data.yml`, `.github/CODEOWNERS`
@@ -33,7 +33,7 @@
 ## 4. 데이터와 보안 원칙
 
 - 환자 원본 데이터, 식별자, 자격 증명(비밀번호, 키)을 채팅, 이슈, PR, 커밋에 절대 넣지 않습니다.
-- AI는 `analysis/_profile/data-profile.json`과 승인된 조회 결과만 봅니다.
+- AI는 `research/analysis/_profile/data-profile.json`과 승인된 조회 결과만 봅니다.
 - 실데이터는 Private 레포에서만 다루며, 결과 전달은 공개 Pages 대신 Actions 아티팩트 묶음을 기본으로 합니다.
 
 ## 5. 빌드와 테스트 명령

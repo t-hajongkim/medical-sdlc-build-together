@@ -21,7 +21,7 @@ concurrency:
 
 env:
   BRANCH: profile/data-profile
-  OUT: analysis/_profile/data-profile.json
+  OUT: research/research/analysis/_profile/data-profile.json
 
 jobs:
   profile:
@@ -35,8 +35,8 @@ jobs:
 
       - name: 요약표 만들기 (STEP 01)
         run: |
-          python -m core profile "${{ steps.data.outputs.source }}" --out "$OUT"
-          python -m core summary "$OUT" > "$RUNNER_TEMP/body.md"
+          python -m harness.core profile "${{ steps.data.outputs.source }}" --out "$OUT"
+          python -m harness.core summary "$OUT" > "$RUNNER_TEMP/body.md"
 
       - name: 요약표 PR (바뀌었을 때만)
         env:

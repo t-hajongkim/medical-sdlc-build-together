@@ -1,4 +1,4 @@
-"""명령줄: python -m core <명령>
+"""명령줄: python -m harness.core <명령>
 
   validate <설명서>                               설명서 규격 · 의미 검사
   preflight <설명서> --private P --pages S        레포 정책 사전 점검 (내 데이터면 private, Pages 꺼짐)
@@ -14,14 +14,14 @@ import os
 import sys
 from pathlib import Path
 
-from core import gates
-from core.bundle import BundleError, create_bundle
-from core.capability import assess_capability
-from core.checks import role_counts, run_checks
-from core.profile import profile, same_content, summary_markdown
-from core.query import QueryError, run_approved_query
-from core.sources import NotVerified, open_source
-from core.spec import SpecError, draft_spec, load
+from harness.core import gates
+from harness.core.bundle import BundleError, create_bundle
+from harness.core.capability import assess_capability
+from harness.core.checks import role_counts, run_checks
+from harness.core.profile import profile, same_content, summary_markdown
+from harness.core.query import QueryError, run_approved_query
+from harness.core.sources import NotVerified, open_source
+from harness.core.spec import SpecError, draft_spec, load
 
 
 def _fail(message: str) -> None:
@@ -38,7 +38,7 @@ def _open(spec_path: str, file_path: str | None):
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="python -m core")
+    p = argparse.ArgumentParser(prog="python -m harness.core")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate").add_argument("spec")
 
@@ -62,7 +62,7 @@ def _build_parser() -> argparse.ArgumentParser:
     q.add_argument("spec")
     q.add_argument("name")
     q.add_argument("--file")
-    q.add_argument("--queries-dir", default="queries")
+    q.add_argument("--queries-dir", default="research/queries")
     q.add_argument("--param", action="append", default=[])
 
     ds = sub.add_parser("draft-spec")

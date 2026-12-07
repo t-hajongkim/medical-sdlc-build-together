@@ -11,5 +11,5 @@
   query.py      STEP 04a 승인 쿼리 실행과 소규모 칸 숨김
   capability.py STEP 05 실행 가능성 판단 (Actions CPU vs Azure AI Foundry)
   bundle.py     STEP 06 Private 아티팩트 리포트 묶음 생성
-  __main__.py   명령줄 (python -m core <명령>)
+  __main__.py   명령줄 (python -m harness.core <명령>)
 """

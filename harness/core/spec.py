@@ -15,10 +15,10 @@ from pathlib import Path
 
 import jsonschema
 
-from core.checks import NAME_HINT, VALUE_PATTERNS
+from harness.core.checks import NAME_HINT, VALUE_PATTERNS
 
-ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_PATH = ROOT / "contracts" / "data-source.schema.json"
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_PATH = ROOT / "harness" / "contracts" / "data-source.schema.json"
 
 DATE_VALUE = re.compile(r"^\d{4}[-/]\d{1,2}[-/]\d{1,2}([ T]\d{2}:\d{2}(:\d{2})?)?$")
 BOOL_VALUES = {"true", "false", "yes", "no", "y", "n"}

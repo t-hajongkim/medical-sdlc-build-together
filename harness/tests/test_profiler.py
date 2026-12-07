@@ -1,9 +1,9 @@
 """요약표 (core/profile.py): 세기만 하고, 숨길 것은 처음부터 내보내지 않는다."""
 import json
 
-from core.checks import run_checks
-from core.profile import profile, same_content, summary_markdown
-from core.sources import CsvSource
+from harness.core.checks import run_checks
+from harness.core.profile import profile, same_content, summary_markdown
+from harness.core.sources import CsvSource
 
 
 def _col(prof, name):

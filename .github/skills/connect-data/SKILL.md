@@ -7,7 +7,7 @@ description: GATE 0 체크리스트, 데이터 가명화 원칙, data-source.jso
 
 ## 언제 사용하나
 - `data/data-source.json`이 아직 없을 때
-- `analysis/_profile/data-profile.json` 요약표를 의료진과 함께 검토할 때
+- `research/analysis/_profile/data-profile.json` 요약표를 의료진과 함께 검토할 때
 
 ## 진행 순서
 1. `data/data-source.json` 존재 여부를 먼저 확인한다. 없으면 데모로 가정하지 말고 **GATE 0 (`데이터 연결`) 이슈**를 열도록 안내한다.

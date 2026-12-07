@@ -5,27 +5,30 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = ROOT / "tests" / "fixtures"
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "harness" / "tests" / "fixtures"
 
 
 def read_json(relative: str) -> dict:
-    return json.loads((ROOT / relative).read_text(encoding="utf-8"))
+    p = ROOT / relative
+    if os.name == "nt" and len(str(p)) >= 250:
+        p = Path("\\\\?\\" + str(p))
+    return json.loads(p.read_text(encoding="utf-8"))
 
 
 @pytest.fixture
 def tiny_spec() -> dict:
     """테스트 전용 합성 CSV(tests/fixtures/tiny.csv)의 설명서. sha256 은 실제 파일 값으로 채운다."""
-    from core.sources import CsvSource
+    from harness.core.sources import CsvSource
 
-    spec = read_json("tests/fixtures/tiny-source.json")
+    spec = read_json("harness/tests/fixtures/tiny-source.json")
     spec["sha256"] = CsvSource(FIXTURES / "tiny.csv").sha256()
     return spec
 
 
 @pytest.fixture
 def tiny_source():
-    from core.sources import CsvSource
+    from harness.core.sources import CsvSource
 
     return CsvSource(FIXTURES / "tiny.csv")
 

@@ -56,7 +56,7 @@
   - 비교에 쓸 하위군 열이 빠지지 않았는지
   - 숨겨야 할 식별 정보가 분포에 나와 있지 않은지
 
-이때 머지된 `analysis/_profile/data-profile.json`이 이후 단계 AI가 보는 데이터의 전부입니다.
+이때 머지된 `research/analysis/_profile/data-profile.json`이 이후 단계 AI가 보는 데이터의 전부입니다.
 
 ---
 
@@ -68,7 +68,7 @@
 2. 첫 메시지로 **`medical sdlc 같이 만들자`**라고 입력합니다.
 3. Builder가 현재 완료된 단계를 확인하고, 지금 만들 단계의 선택지를 쉬운 말로 묻습니다.
 4. 방향이 합의되면 Builder가 아래 두 가지를 준비해 줍니다.
-   - `specs/decisions.md`에 남길 합의 기록
+   - `research/specs/decisions.md`에 남길 합의 기록
    - **단계 구축 요청 (`build-step.yml`)** 이슈 초안
 5. 이슈를 등록하고 **Copilot(Cloud Agent)**에 할당합니다.
 6. Cloud Agent가 테스트와 코드를 작성해 PR을 올리면 아래 순서로 마무리합니다.
@@ -84,7 +84,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m core draft-spec my_clean_data.csv --out data/data-source.json --record-unit "수술 1건" --approval "#1"
+python -m harness.core draft-spec my_clean_data.csv --out data/data-source.json --record-unit "수술 1건" --approval "#1"
 ```
 
 1. 이름, 전화번호, 주소는 미리 삭제하고 등록번호는 기관 내부 키로 가명화합니다.

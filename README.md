@@ -37,5 +37,5 @@
 - **[data/README.md](data/README.md)**: 가명화 기준과 `data-source.json` 작성 방법
 - **[harness/build-protocol.md](harness/build-protocol.md)**: Build-time과 Runtime 분리 절차
 - **[harness/safety-and-coding.md](harness/safety-and-coding.md)**: 보안 3층 방어선과 코딩 규칙
-- **[specs/decisions.md](specs/decisions.md)**: 프로젝트 합의 기록
+- **[research/specs/decisions.md](research/specs/decisions.md)**: 프로젝트 합의 기록
 

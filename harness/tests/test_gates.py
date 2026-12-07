@@ -2,8 +2,8 @@
 import pytest
 import yaml
 
-from core import gates
-from tests.conftest import ROOT
+from harness.core import gates
+from harness.tests.conftest import ROOT
 
 
 def _body(choice, labels):
@@ -94,6 +94,6 @@ def test_setup_report_demo_failure_fails():
 def test_fetch_data_action_runs_preflight_before_connecting():
     """사전 점검이 setup-check 에만 있지 않고 모든 실행의 첫 단계에 있어야 한다."""
     action = (ROOT / ".github/actions/fetch-data/action.yml").read_text(encoding="utf-8")
-    assert action.index("python -m core preflight") < action.index("python -m core check")
+    assert action.index("python -m harness.core preflight") < action.index("python -m harness.core check")
     workflow = (ROOT / ".github/workflows/runtime-profile.yml").read_text(encoding="utf-8")
     assert "./.github/actions/fetch-data" in workflow

@@ -40,7 +40,7 @@ jobs:
 
       - name: 선택 읽기
         id: parse
-        run: python -m core gate0 --comment-file "$RUNNER_TEMP/comment.md" >> "$GITHUB_OUTPUT"
+        run: python -m harness.core gate0 --comment-file "$RUNNER_TEMP/comment.md" >> "$GITHUB_OUTPUT"
 
       - name: 데모 선택 기록 PR
         if: steps.parse.outputs.choice == 'demo'

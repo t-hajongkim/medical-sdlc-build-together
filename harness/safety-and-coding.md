@@ -10,7 +10,7 @@
 
 ## 2. 고정 부품 보호
 
-- `core/`, `contracts/data-*.schema.json`, 기본 워크플로와 `.github/CODEOWNERS`는 AI가 수정하지 않습니다.
+- `harness/core/`, `harness/contracts/data-*.schema.json`, 기본 워크플로와 `.github/CODEOWNERS`는 AI가 수정하지 않습니다.
 - 개인 저장소는 테스트와 PR 리뷰 경고로 보호하고, 기관/팀 저장소는 GitHub Ruleset에서 필수 리뷰어와 CI 통과를 강제합니다.
 
 ## 3. 코딩 규칙 (D-015)
