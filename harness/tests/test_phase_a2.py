@@ -134,10 +134,35 @@ def test_bundle_packs_outputs_and_generates_report(tmp_path):
     out_dir = tmp_path / "dist"
     manifest = create_bundle(issue_dir, out_dir)
     assert manifest["delivery"] == "artifact"
+    assert manifest["modality"] == "tabular"
     assert "report.md" in manifest["included_files"]
     assert "index.html" in manifest["included_files"]
-    assert (out_dir / "index.html").is_file()
+    html_text = (out_dir / "index.html").read_text(encoding="utf-8")
+    assert "__PAYLOAD__" not in html_text
+    assert "AP와 PA 성능 비교" in html_text
     assert "AP와 PA 성능 비교" in (out_dir / "report.md").read_text(encoding="utf-8")
+
+
+def test_bundle_detects_image_modality_from_profile(tmp_path):
+    issue_dir = tmp_path / "issue-cxr"
+    issue_dir.mkdir()
+    (issue_dir / "data-profile.json").write_text(
+        json.dumps(
+            {
+                "source": "demo",
+                "record_unit": "영상 1장",
+                "n_records": 272,
+                "n_subjects": 153,
+                "suppressed_below": 5,
+                "generated_at": "2026-12-07T00:00:00Z",
+                "columns": [{"name": "image_data", "role": "image", "missing_rate": 0.0, "withheld": "image"}],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    manifest = create_bundle(issue_dir, tmp_path / "dist-img")
+    assert manifest["modality"] == "image"
 
 
 def test_bundle_blocks_if_identifier_pattern_found(tmp_path):

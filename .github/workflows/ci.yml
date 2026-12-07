@@ -26,7 +26,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
 
       - name: 단위 테스트 (계약 · 고정 부품 · 안전)
-        run: python -m pytest -q -m "not integration"
+        run: python -m pytest -c harness/pytest.ini -q -m "not integration"
 
       - name: 데모 컨테이너 띄우기
         run: |
@@ -37,4 +37,4 @@ jobs:
       - name: 데모 통합 테스트 (기록값 272 · 153 · AP 88 · PA 184)
         env:
           DEMO_DB: "1"
-        run: python -m pytest -q -m integration
+        run: python -m pytest -c harness/pytest.ini -q -m integration

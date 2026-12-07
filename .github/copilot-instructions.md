@@ -40,7 +40,7 @@
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q -m "not integration"
+python -m pytest -c harness/pytest.ini -q -m "not integration"
 ```
 
 PR을 올리기 전에 위 테스트가 전부 통과하는지 확인합니다.

@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Medical SDLC Build Together 결과 대시보드</title>
+<style>
+  :root {
+    --paper: #ffffff;
+    --ink: #111111;
+    --muted: #605e5c;
+    --line: #dddddd;
+    --subtle: #f5f5f5;
+    --ok-bg: #eef7ee; --ok-fg: #107c10;
+    --wait-bg: #f3f2f1; --wait-fg: #605e5c;
+    --warn-bg: #fff4ce; --warn-fg: #8a5300;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--subtle);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+  }
+  .shell {
+    max-width: 1320px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: var(--paper);
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 228px 1fr;
+  }
+  @media (max-width: 860px) { .shell { grid-template-columns: 1fr; } }
+
+  .sidebar {
+    border-right: 1px solid var(--line);
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .brand { padding: 18px 16px 14px; border-bottom: 1px solid var(--line); }
+  .brand strong { display: block; font-size: 15px; font-weight: 700; }
+  .brand span { font-size: 12px; color: var(--muted); }
+
+  .nav { padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; }
+  .nav-btn {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 9px 10px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .nav-btn:hover { background: #efefef; }
+  .nav-btn.active { background: #111111; color: #ffffff; font-weight: 600; }
+  .nav-btn.active .st { background: #333333; color: #ffffff; border-color: #555555; }
+  .st {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border: 1px solid var(--line);
+    background: var(--wait-bg);
+    color: var(--wait-fg);
+    white-space: nowrap;
+  }
+  .st.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #b7dfb7; }
+  .st.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: #e6c675; }
+
+  .side-foot { padding: 14px 16px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .ro-badge {
+    display: inline-block;
+    border: 1px solid #888;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #222;
+    margin-bottom: 6px;
+  }
+
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    padding: 10px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crumb { font-size: 13.5px; color: var(--muted); }
+  .crumb strong { color: var(--ink); }
+  .top-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pill { font-size: 11.5px; padding: 3px 8px; border: 1px solid var(--line); background: var(--subtle); }
+  .pill.dark { background: #111111; color: #ffffff; border-color: #111111; font-weight: 600; }
+
+  .content { padding: 22px 24px 32px; display: flex; flex-direction: column; gap: 18px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { border: 1px solid var(--line); background: var(--paper); padding: 13px 15px; }
+  .kpi.empty { border-style: dashed; background: #fcfcfc; }
+  .kpi-lbl { font-size: 11.5px; color: var(--muted); }
+  .kpi-val { font-size: 22px; font-weight: 700; margin-top: 3px; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .split84 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .split84 { grid-template-columns: 1fr; } }
+
+  .panel { border: 1px solid var(--line); background: var(--paper); padding: 16px 18px; }
+  .panel.empty { border-style: dashed; background: #fcfcfc; }
+  .panel h3 { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+  .panel p { font-size: 13px; color: #222; margin-bottom: 8px; }
+
+  .empty-hint {
+    padding: 20px 14px;
+    border: 1px dashed #c4c4c4;
+    background: #fafafa;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-align: center;
+  }
+
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .chart-grid { grid-template-columns: 1fr; } }
+  .chart-box { border: 1px solid #e5e5e5; padding: 11px 13px; background: #fcfcfc; }
+  .chart-box h4 { font-size: 12px; font-weight: 700; margin-bottom: 8px; color: #333; }
+
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; }
+  .bar-lbl { width: 105px; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 12px; background: #eaeaea; }
+  .bar-fill { height: 100%; background: #111111; }
+  .bar-fill.sec { background: #888888; }
+  .bar-num { width: 56px; text-align: right; font-weight: 600; }
+
+  .img-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .img-grid { grid-template-columns: 1fr; } }
+  .img-card { border: 1px solid var(--line); background: #fafafa; padding: 10px; }
+  .img-card.empty { border-style: dashed; }
+  .img-frame {
+    height: 150px;
+    background: #161616;
+    color: #ccc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .img-frame.empty { background: #f2f2f2; color: #777; border: 1px dashed #ccc; font-size: 12px; }
+  .img-frame img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .img-cap { font-size: 12px; font-weight: 600; color: #222; }
+  .img-cap span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+
+  .cm-grid { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 4px; font-size: 11.5px; text-align: center; }
+  .cm-cell { padding: 10px 4px; border: 1px solid #ddd; font-weight: 700; }
+  .cm-hi { background: #222; color: #fff; }
+  .cm-lo { background: #f0f0f0; color: #333; }
+
+  .chk-list { list-style: none; font-size: 12.5px; }
+  .chk-list li { padding: 7px 0; border-bottom: 1px solid #eeeeee; display: flex; gap: 8px; align-items: flex-start; }
+  .chk-list li:last-child { border-bottom: none; }
+  .mark { font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--line); white-space: nowrap; }
+  .mark.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #b7dfb7; }
+  .mark.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: #e6c675; }
+
+  .tbl-wrap { overflow-x: auto; }
+  table.ev { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.ev th, table.ev td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  table.ev th { background: var(--subtle); font-weight: 600; color: #333; }
+  code { font-family: Consolas, monospace; font-size: 11.5px; background: #f0f0f0; padding: 1px 4px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <strong id="brandTitle">Medical SDLC</strong>
+        <span id="brandSub">Build-together 결과 보기</span>
+      </div>
+      <nav class="nav" id="stageNav" aria-label="연구 단계"></nav>
+    </div>
+    <div class="side-foot">
+      <div class="ro-badge">읽기 전용 · 오프라인</div>
+      <div>승인된 산출물만 표시합니다.<br>외부 네트워크로 데이터를 보내지 않습니다.</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="crumb"><span id="crumbProject">Medical SDLC</span> / <strong id="stageTitle"></strong></div>
+      <div class="top-meta">
+        <span class="pill dark" id="modBadge"></span>
+        <span class="pill" id="stageContract"></span>
+      </div>
+    </header>
+    <div class="content" id="stageBody"></div>
+  </main>
+</div>
+
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+(function () {
+  "use strict";
+
+  function loadPayload() {
+    var raw = document.getElementById("payload").textContent.trim();
+    if (!raw || raw.charAt(0) !== "{") {
+      return { title: "Medical SDLC", modality: "tabular", docs: {}, manifest: {} };
+    }
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      return { title: "Medical SDLC", modality: "tabular", docs: {}, manifest: {} };
+    }
+  }
+
+  var DATA = loadPayload();
+  var DOCS = DATA.docs || {};
+  var MANIFEST = DATA.manifest || {};
+  var MODALITY = DATA.modality === "image" ? "image" : "tabular";
+
+  var STAGES = [
+    { id: "profile", name: "1. 데이터 요약", contract: "STEP 01 · data-profile.json" },
+    { id: "recommendation", name: "2. 연구 추천", contract: "STEP 02 · recommendation.json" },
+    { id: "plan", name: "3. 연구 계획", contract: "STEP 03 · plan.json" },
+    { id: "analysis", name: "4. 사전 분석과 검증", contract: "STEP 04a, 04b · analysis + verification" },
+    { id: "execution", name: "5. 모델 실행과 평가", contract: "STEP 05~06 · execution-result.json" },
+    { id: "summary", name: "6. 최종 요약", contract: "STEP 06 · bundle manifest.json" }
+  ];
+
+  var activeStage = pickInitialStage();
+
+  function pickInitialStage() {
+    if (DOCS["execution-result.json"]) return "execution";
+    if (DOCS["analysis.json"] || DOCS["verification.json"]) return "analysis";
+    if (DOCS["plan.json"]) return "plan";
+    if (DOCS["recommendation.json"]) return "recommendation";
+    return "profile";
+  }
+
+  function esc(v) {
+    return String(v == null ? "—" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function statusFor(id) {
+    if (id === "profile") return DOCS["data-profile.json"] ? ["완료", "ok"] : ["대기", ""];
+    if (id === "recommendation") return DOCS["recommendation.json"] ? ["완료", "ok"] : ["산출물 없음", ""];
+    if (id === "plan") return DOCS["plan.json"] ? ["완료", "ok"] : ["산출물 없음", ""];
+    if (id === "analysis") {
+      if (DOCS["verification.json"]) {
+        return DOCS["verification.json"].passed ? ["통과", "ok"] : ["보류", "warn"];
+      }
+      return DOCS["analysis.json"] ? ["분석 완료", "ok"] : ["산출물 없음", ""];
+    }
+    if (id === "execution") {
+      var ex = DOCS["execution-result.json"];
+      if (!ex) return ["산출물 없음", ""];
+      if (ex.status === "completed") return ["완료", "ok"];
+      if (ex.status === "blocked_capability") return ["환경 필요", "warn"];
+      return ["실패", "warn"];
+    }
+    var count = Object.keys(DOCS).length;
+    return count ? ["완료 " + count, "ok"] : ["대기", ""];
+  }
+
+  function renderKpis(items, isEmpty) {
+    return '<div class="kpis">' + items.map(function (k) {
+      return '<div class="kpi' + (isEmpty ? ' empty' : '') + '">' +
+        '<div class="kpi-lbl">' + esc(k[0]) + '</div>' +
+        '<div class="kpi-val">' + esc(k[1]) + '</div>' +
+        '<div class="kpi-sub">' + esc(k[2]) + '</div></div>';
+    }).join("") + '</div>';
+  }
+
+  function renderBars(rows) {
+    if (!rows || !rows.length) return '<div class="empty-hint">표시할 막대 데이터가 없습니다.</div>';
+    var maxVal = 0;
+    rows.forEach(function (r) { if (typeof r.value === "number" && r.value > maxVal) maxVal = r.value; });
+    if (maxVal <= 0) maxVal = 1;
+    return rows.map(function (r, idx) {
+      var pct = typeof r.value === "number" ? Math.min(100, Math.round((r.value / maxVal) * 100)) : 0;
+      return '<div class="bar-row">' +
+        '<div class="bar-lbl" title="' + esc(r.label) + '">' + esc(r.label) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill' + (idx > 0 ? ' sec' : '') + '" style="width:' + pct + '%"></div></div>' +
+        '<div class="bar-num">' + esc(r.display != null ? r.display : r.value) + '</div></div>';
+    }).join("");
+  }
+
+  function renderCurveSvg(series, xLabel, yLabel) {
+    if (!series || !series.length) {
+      return '<div class="empty-hint">곡선 좌표 데이터가 있으면 여기에 그려집니다.</div>';
+    }
+    var lines = series.map(function (s, idx) {
+      var pts = (s.points || []).map(function (pt) {
+        var x = 32 + Math.max(0, Math.min(1, pt[0])) * 196;
+        var y = 124 - Math.max(0, Math.min(1, pt[1])) * 108;
+        return x.toFixed(1) + "," + y.toFixed(1);
+      }).join(" ");
+      var stroke = idx === 0 ? "#111111" : "#888888";
+      var dash = idx === 0 ? "" : ' stroke-dasharray="5 3"';
+      return '<polyline points="' + pts + '" fill="none" stroke="' + stroke + '" stroke-width="2"' + dash + '/>';
+    }).join("");
+    var legend = series.map(function (s, idx) {
+      var y = 100 + idx * 14;
+      var stroke = idx === 0 ? "#111111" : "#888888";
+      return '<line x1="126" y1="' + y + '" x2="142" y2="' + y + '" stroke="' + stroke + '" stroke-width="2"/>' +
+        '<text x="146" y="' + (y + 3) + '" font-size="10" fill="#222">' + esc(s.name) + '</text>';
+    }).join("");
+    return '<svg viewBox="0 0 250 145" style="width:100%;height:auto;display:block;">' +
+      '<rect x="32" y="16" width="196" height="108" fill="#fff" stroke="#ddd"/>' +
+      '<line x1="32" y1="124" x2="228" y2="16" stroke="#ccc" stroke-dasharray="4 3"/>' +
+      lines + legend +
+      '<text x="130" y="140" text-anchor="middle" font-size="10" fill="#666">' + esc(xLabel) + '</text>' +
+      '<text x="12" y="72" text-anchor="middle" font-size="10" fill="#666" transform="rotate(-90 12 72)">' + esc(yLabel) + '</text>' +
+      '</svg>';
+  }
+
+  function renderConfusion(cm) {
+    if (!cm) return '<div class="empty-hint">혼동행렬(TP, FN, FP, TN) 데이터 자리입니다.</div>';
+    return '<div class="cm-grid">' +
+      '<div></div><div style="font-weight:700;color:#666;">예측 양성</div><div style="font-weight:700;color:#666;">예측 음성</div>' +
+      '<div style="font-weight:700;color:#666;padding-top:10px;">실제 양성</div>' +
+      '<div class="cm-cell cm-hi">TP ' + esc(cm.tp) + '</div><div class="cm-cell cm-lo">FN ' + esc(cm.fn) + '</div>' +
+      '<div style="font-weight:700;color:#666;padding-top:10px;">실제 음성</div>' +
+      '<div class="cm-cell cm-lo">FP ' + esc(cm.fp) + '</div><div class="cm-cell cm-hi">TN ' + esc(cm.tn) + '</div></div>';
+  }
+
+  function renderSideList(items) {
+    return '<ul class="chk-list">' + items.map(function (it) {
+      var cls = it[0] === "통과" ? "ok" : (it[0] === "주의" || it[0] === "보류" ? "warn" : "");
+      return '<li><span class="mark ' + cls + '">' + esc(it[0]) + '</span><span>' + esc(it[1]) + '</span></li>';
+    }).join("") + '</ul>';
+  }
+
+  function renderTable(headers, rows, emptyMsg) {
+    if (!rows || !rows.length) return '<div class="empty-hint">' + esc(emptyMsg) + '</div>';
+    return '<div class="tbl-wrap"><table class="ev"><thead><tr>' +
+      headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join("") +
+      '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div>';
+  }
+
+  function renderModalitySlot(ex) {
+    var vis = (ex && ex.visuals) || {};
+    if (MODALITY === "image") {
+      var imgs = vis.images || [];
+      if (!imgs.length) {
+        return '<div class="panel empty"><h3>영상 모델 전용 슬롯 (비식별 영상, 히트맵, 분할 비교)</h3>' +
+          '<div class="img-grid">' +
+          '<div class="img-card empty"><div class="img-frame empty">비식별 입력 영상 자리</div><div class="img-cap">입력 영상<span>이름과 등록번호 제거</span></div></div>' +
+          '<div class="img-card empty"><div class="img-frame empty">판단 근거 히트맵 자리</div><div class="img-cap">Grad-CAM 오버레이<span>모델 주목 영역</span></div></div>' +
+          '<div class="img-card empty"><div class="img-frame empty">해부학 분할 또는 오류 사례</div><div class="img-cap">케이스 비교<span>비공개 아티팩트 전용</span></div></div>' +
+          '</div></div>';
+      }
+      return '<div class="panel"><h3>영상 모델 케이스 비교 (비식별)</h3><div class="img-grid">' +
+        imgs.map(function (im) {
+          return '<div class="img-card"><div class="img-frame"><img src="' + esc(im.src) + '" alt="' + esc(im.title) + '"></div>' +
+            '<div class="img-cap">' + esc(im.title) + '<span>' + esc(im.caption || "") + '</span></div></div>';
+        }).join("") + '</div></div>';
+    }
+
+    var fi = vis.feature_importance || [];
+    var ct = vis.crosstab || null;
+    if (!fi.length && !ct) {
+      return '<div class="panel empty"><h3>CSV 테이블 전용 슬롯 (변수 기여도 + 하위군 교차 집계)</h3>' +
+        '<div class="empty-hint">CSV 테이블 연구에서는 영상 뷰어 대신 주요 변수 기여도와 하위군 교차표(소규모 칸 숨김)가 이 자리에 채워집니다.</div></div>';
+    }
+    return '<div class="panel"><h3>CSV 테이블 분석 상세 (환자 원본 행 비노출)</h3><div class="chart-grid">' +
+      '<div class="chart-box"><h4>주요 변수 기여도</h4>' + renderBars(fi.map(function (x) { return { label: x.feature, value: x.importance }; })) + '</div>' +
+      '<div class="chart-box"><h4>하위군 교차 집계</h4>' +
+        (ct ? renderTable(ct.headers || [], ct.rows || [], "교차표 없음") : '<div class="empty-hint">교차 집계표 자리</div>') +
+      '</div></div></div>';
+  }
+
+  function renderProfileView() {
+    var p = DOCS["data-profile.json"];
+    if (!p) {
+      return renderKpis([
+        ["기록 수", "—", "STEP 01 완료 후 표시"],
+        ["대상자 수", "—", "가명 키 기준"],
+        ["숨김 기준", "—", "min_cell_size"],
+        ["열 개수", "—", "역할별 분류"]
+      ], true) +
+      '<div class="split84">' +
+        '<div class="panel empty"><h3>열별 분포 차트 슬롯</h3><div class="empty-hint">STEP 01 요약 PR 머지 후 하위군과 라벨 분포가 여기에 표시됩니다.</div></div>' +
+        '<div class="panel empty"><h3>개인정보 보호 현황</h3>' + renderSideList([["대기", "식별 열과 자유 텍스트는 집계 제외"], ["대기", "소규모 범주는 이름까지 기타로 묶음"]]) + '</div>' +
+      '</div>' +
+      '<div class="panel empty"><h3>열별 요약 근거표</h3><div class="empty-hint">data-profile.json이 생성되면 전체 열 역할과 분포가 표시됩니다.</div></div>';
+    }
+    var cols = p.columns || [];
+    var withheldCount = cols.filter(function (c) { return !!c.withheld; }).length;
+    var barRows = [];
+    cols.forEach(function (c) {
+      if (!barRows.length && c.distribution && (c.role === "subgroup" || c.role === "label")) {
+        Object.keys(c.distribution).slice(0, 8).forEach(function (k) {
+          var v = c.distribution[k];
+          barRows.push({ label: c.name + ": " + k, value: typeof v === "number" ? v : 0, display: v });
+        });
+      }
+    });
+    var rows = cols.map(function (c) {
+      var detail = c.withheld ? ("숨김 (" + c.withheld + ")") :
+        Object.keys(c.distribution || {}).slice(0, 5).map(function (k) { return k + " " + c.distribution[k]; }).join(", ");
+      return [c.name, c.role, c.description || "—", ((c.missing_rate || 0) * 100).toFixed(1) + "%", detail];
+    });
+    return renderKpis([
+      ["기록 수", p.n_records, p.record_unit || "기록 단위"],
+      ["대상자 수", p.n_subjects, "가명 키 기준"],
+      ["숨김 기준", "<" + p.suppressed_below, "소규모 범주 숨김"],
+      ["열 개수", cols.length, "숨김 열 " + withheldCount + "개"]
+    ], false) +
+    '<div class="split84">' +
+      '<div class="panel"><h3>주요 열 분포</h3>' + renderBars(barRows) + '</div>' +
+      '<div class="panel"><h3>개인정보 보호 확인</h3>' + renderSideList([
+        ["통과", "숨김 열 " + withheldCount + "개 값 비노출"],
+        ["통과", p.suppressed_below + "건 미만 범주 이름까지 기타 처리"]
+      ]) + '</div>' +
+    '</div>' +
+    '<div class="panel"><h3>전체 열 요약</h3>' + renderTable(["열 이름", "역할", "임상 의미", "결측률", "분포 또는 숨김 사유"], rows, "열 없음") + '</div>';
+  }
+
+  function renderRecommendationView() {
+    var r = DOCS["recommendation.json"];
+    if (!r) {
+      return renderKpis([
+        ["추천 논문", "—", "STEP 02 대기"],
+        ["바로 실행 가능", "—", "CPU 기준"],
+        ["GPU 필요", "—", "Foundry 안내"],
+        ["진료과", "—", "검색 매체 기준"]
+      ], true) +
+      '<div class="panel empty"><h3>연구 선제시 슬롯</h3><div class="empty-hint">STEP 02(recommendation.json) 실행 후 우리 과 학술지 추천 후보가 채워집니다.</div></div>';
+    }
+    var cands = r.candidates || [];
+    var cpuCnt = cands.filter(function (c) { return c.execution_feasibility && c.execution_feasibility.status === "runnable_now"; }).length;
+    var gpuCnt = cands.filter(function (c) { return c.execution_feasibility && c.execution_feasibility.status === "needs_gpu_or_foundry"; }).length;
+    var rows = cands.map(function (c) {
+      return [c.title, c.venue + " (" + c.year + ")", (c.data_fit && c.data_fit.status) || "—", (c.execution_feasibility && c.execution_feasibility.runtime) || "—", c.clinical_question];
+    });
+    return renderKpis([
+      ["추천 논문", cands.length + "편", (r.venues || []).slice(0, 2).join(", ")],
+      ["바로 실행 가능", cpuCnt + "편", "Actions CPU"],
+      ["GPU 필요", gpuCnt + "편", "Foundry 안내"],
+      ["진료과", r.specialty, "설정 기준"]
+    ], false) +
+    '<div class="panel"><h3>추천 연구 후보</h3>' + renderTable(["논문 제목", "학술지", "데이터 적합성", "실행 환경", "임상 질문 후보"], rows, "추천 없음") + '</div>';
+  }
+
+  function renderPlanView() {
+    var pl = DOCS["plan.json"];
+    if (!pl) {
+      return renderKpis([
+        ["비교 조건", "—", "STEP 03 대기"],
+        ["평가지표", "—", "지표 수"],
+        ["결론 불가 한계", "—", "필수 항목"],
+        ["기록 단위", "—", "record_unit"]
+      ], true) +
+      '<div class="panel empty"><h3>연구 계획 슬롯</h3><div class="empty-hint">STEP 03 계획 PR 머지 후 확정된 임상 질문과 한계가 여기에 표시됩니다.</div></div>';
+    }
+    var comps = pl.comparisons || [];
+    var lims = (pl.cannot_conclude || []).map(function (x) { return ["주의", x]; });
+    var rows = comps.map(function (c) { return [c.name, c.column, (c.values || []).join(", ")]; });
+    return renderKpis([
+      ["비교 조건", comps.length + "개", "하위군 설계"],
+      ["평가지표", (pl.metrics || []).length + "개", (pl.metrics || []).join(", ")],
+      ["결론 불가 한계", lims.length + "건", "필수 명시"],
+      ["기록 단위", pl.record_unit, "분석 단위"]
+    ], false) +
+    '<div class="split84">' +
+      '<div class="panel"><h3>확정된 임상 질문</h3><p>' + esc(pl.research_question) + '</p></div>' +
+      '<div class="panel"><h3>결론 낼 수 없는 한계 (필수)</h3>' + renderSideList(lims.length ? lims : [["대기", "명시된 한계 없음"]]) + '</div>' +
+    '</div>' +
+    '<div class="panel"><h3>비교 조건 표</h3>' + renderTable(["비교군", "기준 열", "비교 값"], rows, "비교 조건 없음") + '</div>';
+  }
+
+  function renderAnalysisView() {
+    var an = DOCS["analysis.json"];
+    var vf = DOCS["verification.json"];
+    if (!an && !vf) {
+      return renderKpis([
+        ["데이터 판정", "—", "STEP 04a 대기"],
+        ["승인 쿼리", "—", "queries/*.sql"],
+        ["독립 검증", "—", "STEP 04b 대기"],
+        ["미해결 지적", "—", "0건 통과"]
+      ], true) +
+      '<div class="panel empty"><h3>사전 분석과 독립 검증 슬롯</h3><div class="empty-hint">STEP 04a/04b 산출물이 생성되면 승인 쿼리 결과와 검증 체크리스트가 표시됩니다.</div></div>';
+    }
+    var qrs = (an && an.query_results) || [];
+    var checks = (vf && vf.checks) || [];
+    var side = checks.length
+      ? checks.map(function (c) { return [c.passed ? "통과" : "보류", c.detail]; })
+      : [["대기", "독립 검증(verification.json) 대기"]];
+    var qRows = qrs.map(function (q) { return [q.query_name, q.summary, JSON.stringify(q.rows || []).slice(0, 120)]; });
+    return renderKpis([
+      ["데이터 판정", an ? an.verdict : "—", an ? an.verdict_reason : ""],
+      ["승인 쿼리", qrs.length + "건", an ? ("<" + an.suppressed_below + " 숨김") : ""],
+      ["독립 검증", vf ? (vf.passed ? "통과" : "보류") : "대기", checks.length + "개 항목"],
+      ["미해결 지적", vf ? (vf.blocking_issues || []).length + "건" : "—", "0건이어야 실행"]
+    ], false) +
+    '<div class="split84">' +
+      '<div class="panel"><h3>승인 쿼리 집계 결과</h3>' + renderTable(["쿼리 이름", "요약", "결과 미리보기"], qRows, "쿼리 결과 없음") + '</div>' +
+      '<div class="panel"><h3>독립 검증 체크리스트</h3>' + renderSideList(side) + '</div>' +
+    '</div>';
+  }
+
+  function renderExecutionView() {
+    var ex = DOCS["execution-result.json"];
+    if (!ex) {
+      return renderKpis([
+        ["실행 상태", "—", "STEP 05~06 대기"],
+        ["실행 환경", "—", "CPU / Foundry"],
+        ["모델", "—", "버전 미정"],
+        ["전달 방식", "비공개", "아티팩트 전용"]
+      ], true) +
+      '<div class="split84">' +
+        '<div class="panel empty"><h3>멀티 차트 슬롯 (막대, ROC, Calibration, 혼동행렬)</h3>' +
+          '<div class="chart-grid">' +
+            '<div class="chart-box"><h4>차트 슬롯 1 · 성능 막대 / ROC 곡선</h4><div class="empty-hint">실행 후 자동 표시</div></div>' +
+            '<div class="chart-box"><h4>차트 슬롯 2 · Calibration / 혼동행렬</h4><div class="empty-hint">실행 후 자동 표시</div></div>' +
+          '</div></div>' +
+        '<div class="panel empty"><h3>해석 한계와 환경 안내</h3>' + renderSideList([["대기", "실행 불가 시 Foundry 안내 표시"], ["대기", "해석 한계 필수 기록"]]) + '</div>' +
+      '</div>' +
+      renderModalitySlot(null) +
+      '<div class="panel empty"><h3>조건별 성능 근거표</h3><div class="empty-hint">execution-result.json 생성 후 조건별 표본 수와 지표가 표시됩니다.</div></div>';
+    }
+
+    var conds = ex.conditions || [];
+    var vis = ex.visuals || {};
+    var metricBars = [];
+    conds.forEach(function (c) {
+      var keys = Object.keys(c.metrics || {});
+      if (keys.length) {
+        var first = keys[0];
+        metricBars.push({ label: c.name + " (" + first + ")", value: c.metrics[first], display: c.metrics[first] });
+      }
+    });
+
+    var chartLeft = vis.roc_curves
+      ? renderCurveSvg(vis.roc_curves, "False Positive Rate", "TPR")
+      : renderBars(metricBars);
+    var chartRight = vis.calibration_curves
+      ? renderCurveSvg(vis.calibration_curves, "예측 확률", "실제 비율")
+      : renderConfusion(vis.confusion_matrix);
+
+    var sideItems = (ex.limitations || []).map(function (x) { return ["주의", x]; });
+    if (ex.capability_guidance) sideItems.unshift(["보류", ex.capability_guidance]);
+
+    var rows = conds.map(function (c) {
+      var mTxt = Object.keys(c.metrics || {}).map(function (k) { return k + "=" + c.metrics[k]; }).join(", ");
+      return [c.name, c.n_records, mTxt || "—"];
+    });
+
+    return renderKpis([
+      ["실행 상태", ex.status, ex.model ? (ex.model.name + " " + ex.model.version) : ""],
+      ["실행 환경", ex.runtime, ex.model && ex.model.is_substitute ? "대체 모델 비교" : "원 모델"],
+      ["비교 조건", conds.length + "개", "<" + ex.suppressed_below + " 숨김"],
+      ["전달 방식", ex.delivery || "artifact", "비공개 전용"]
+    ], false) +
+    '<div class="split84">' +
+      '<div class="panel"><h3>핵심 성능 시각화</h3><div class="chart-grid">' +
+        '<div class="chart-box"><h4>' + (vis.roc_curves ? "ROC 곡선 비교" : "조건별 핵심 지표") + '</h4>' + chartLeft + '</div>' +
+        '<div class="chart-box"><h4>' + (vis.calibration_curves ? "Calibration 곡선" : "혼동행렬") + '</h4>' + chartRight + '</div>' +
+      '</div></div>' +
+      '<div class="panel"><h3>해석 한계와 안내</h3>' + renderSideList(sideItems.length ? sideItems : [["대기", "기록 없음"]]) + '</div>' +
+    '</div>' +
+    renderModalitySlot(ex) +
+    '<div class="panel"><h3>조건별 성능 근거표</h3>' + renderTable(["조건", "표본 수 (n)", "평가지표"], rows, "실행 조건 결과 없음") + '</div>';
+  }
+
+  function renderSummaryView() {
+    var included = MANIFEST.included_files || Object.keys(DOCS);
+    var rows = included.map(function (f) { return [f, MANIFEST.delivery || "artifact"]; });
+    return renderKpis([
+      ["포함 산출물", Object.keys(DOCS).length + "개", "JSON 기준"],
+      ["데이터 형태", MODALITY === "image" ? "영상" : "CSV 테이블", "자동 감지"],
+      ["전달 방식", MANIFEST.delivery || "artifact", "비공개 아티팩트"],
+      ["생성 시각", MANIFEST.generated_at ? MANIFEST.generated_at.slice(0, 10) : "—", "UTC 기준"]
+    ], !Object.keys(DOCS).length) +
+    '<div class="panel"><h3>묶음 포함 파일 목록</h3>' + renderTable(["파일 이름", "전달 방식"], rows, "아직 묶인 산출물이 없습니다.") + '</div>';
+  }
+
+  function render() {
+    document.getElementById("brandTitle").textContent = DATA.title || "Medical SDLC";
+    document.getElementById("crumbProject").textContent = DATA.title || "Medical SDLC";
+    document.getElementById("modBadge").textContent = MODALITY === "image" ? "모드: 영상 모델 (image)" : "모드: CSV 테이블 (tabular)";
+
+    document.getElementById("stageNav").innerHTML = STAGES.map(function (s) {
+      var st = statusFor(s.id);
+      return '<button class="nav-btn' + (s.id === activeStage ? ' active' : '') + '" data-stage="' + s.id + '">' +
+        '<span>' + esc(s.name) + '</span><span class="st ' + st[1] + '">' + esc(st[0]) + '</span></button>';
+    }).join("");
+
+    document.querySelectorAll("#stageNav .nav-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeStage = btn.getAttribute("data-stage");
+        render();
+      });
+    });
+
+    var cur = STAGES.filter(function (s) { return s.id === activeStage; })[0] || STAGES[0];
+    document.getElementById("stageTitle").textContent = cur.name;
+    document.getElementById("stageContract").textContent = cur.contract;
+
+    var body = "";
+    if (activeStage === "profile") body = renderProfileView();
+    else if (activeStage === "recommendation") body = renderRecommendationView();
+    else if (activeStage === "plan") body = renderPlanView();
+    else if (activeStage === "analysis") body = renderAnalysisView();
+    else if (activeStage === "execution") body = renderExecutionView();
+    else body = renderSummaryView();
+    document.getElementById("stageBody").innerHTML = body;
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

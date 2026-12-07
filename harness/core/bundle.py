@@ -6,19 +6,24 @@ analysis/<이슈 번호>/ 에 모인 단계별 산출물(plan, analysis, verific
 """
 import html
 import json
+import os
 import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
 from harness.core.checks import VALUE_PATTERNS
+from harness.core.spec import ROOT
 
 BUNDLE_FILES = (
+    "data-profile.json",
+    "recommendation.json",
     "plan.json",
     "analysis.json",
     "verification.json",
     "execution-result.json",
 )
+TEMPLATE_PATH = ROOT / "site" / "dashboard.template.html"
 
 
 class BundleError(Exception):
@@ -104,11 +109,49 @@ def render_report_html(title: str, markdown_text: str) -> str:
     )
 
 
+def detect_modality(docs: dict[str, dict]) -> str:
+    """산출물에서 영상(image)인지 CSV 테이블(tabular)인지 자동 판별한다."""
+    ex = docs.get("execution-result.json") or {}
+    if ex.get("modality") in ("image", "tabular"):
+        return ex["modality"]
+    if (ex.get("visuals") or {}).get("images"):
+        return "image"
+    prof = docs.get("data-profile.json") or {}
+    for col in prof.get("columns", []):
+        if col.get("role") == "image" or col.get("withheld") == "image":
+            return "image"
+    return "tabular"
+
+
+def render_dashboard_html(
+    title: str,
+    docs: dict[str, dict],
+    manifest: dict,
+    *,
+    modality: str | None = None,
+    template_path: Path = TEMPLATE_PATH,
+) -> str:
+    """site/dashboard.template.html 에 JSON 페이로드를 주입해 오프라인 단일 대시보드를 만든다."""
+    tpl = template_path
+    if os.name == "nt" and len(str(tpl)) >= 250:
+        tpl = Path("\\\\?\\" + str(tpl))
+    payload = {
+        "title": title,
+        "modality": modality or detect_modality(docs),
+        "docs": docs,
+        "manifest": manifest,
+    }
+    serialized = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    return tpl.read_text(encoding="utf-8").replace("__PAYLOAD__", serialized, 1)
+
+
 def create_bundle(
     issue_dir: str | Path,
     out_dir: str | Path,
     *,
     generated_at: str | None = None,
+    profile_path: str | Path | None = None,
+    modality: str | None = None,
 ) -> dict:
     """analysis/<이슈>/ 산출물을 검사하고 Private 아티팩트 묶음 폴더를 생성한다."""
     src = Path(issue_dir)
@@ -121,23 +164,37 @@ def create_bundle(
         if doc is not None:
             docs[fname] = doc
 
+    if "data-profile.json" not in docs and profile_path:
+        prof = _read_optional_json(Path(profile_path))
+        if prof is not None:
+            docs["data-profile.json"] = prof
+
     if not docs:
         raise BundleError(f"묶을 산출물 JSON 파일이 없습니다: {issue_dir}")
 
     dest = Path(out_dir)
     dest.mkdir(parents=True, exist_ok=True)
     for fname in docs:
-        shutil.copy2(src / fname, dest / fname)
+        src_file = src / fname
+        if src_file.is_file():
+            shutil.copy2(src_file, dest / fname)
+        else:
+            (dest / fname).write_text(json.dumps(docs[fname], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    md = render_report_markdown(src, docs)
-    (dest / "report.md").write_text(md, encoding="utf-8")
-    (dest / "index.html").write_text(render_report_html(f"연구 결과 ({src.name})", md), encoding="utf-8")
-
+    detected_modality = modality or detect_modality(docs)
     manifest = {
         "source_dir": str(src.name),
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "delivery": "artifact",
+        "modality": detected_modality,
         "included_files": sorted(list(docs.keys()) + ["report.md", "index.html"]),
     }
+
+    md = render_report_markdown(src, docs)
+    (dest / "report.md").write_text(md, encoding="utf-8")
+    (dest / "index.html").write_text(
+        render_dashboard_html(f"연구 결과 ({src.name})", docs, manifest, modality=detected_modality),
+        encoding="utf-8",
+    )
     (dest / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
