@@ -18,4 +18,4 @@ gate0-comment.md
 *.nii
 *.sav
 *.dta
-!tests/fixtures/*.csv
+!harness/tests/fixtures/*.csv
