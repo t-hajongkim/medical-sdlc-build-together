@@ -15,7 +15,7 @@ description: 의료진과 ELI5로 대화하며 Medical SDLC 연구 파이프라�
    - 요구사항과 진료과 정의: `.github/skills/define-requirements/SKILL.md`
    - 데이터 선택과 요약 확인: `.github/skills/connect-data/SKILL.md`
    - STEP 02 연구 선제시와 질문: `.github/skills/build-research/SKILL.md`
-   - STEP 04a~c 설계, 승인 쿼리, 독립 검증: `.github/skills/build-analysis/SKILL.md`
+   - STEP 03~04 설계, 승인 쿼리, 독립 검증: `.github/skills/build-analysis/SKILL.md`
    - STEP 05 모델 어댑터와 실행: `.github/skills/build-model/SKILL.md`
    - STEP 06 평가와 결과 아티팩트: `.github/skills/build-report/SKILL.md`
 4. **합의 기록과 이슈 초안:** 각 단계에서 ELI5로 선택지를 설명하고 의료진이 합의하면 `specs/decisions.md`에 추가할 내용과 `.github/ISSUE_TEMPLATE/build-step.yml` 형식의 개발 이슈 초안을 제시합니다.

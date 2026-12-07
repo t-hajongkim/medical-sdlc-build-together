@@ -14,9 +14,9 @@ body:
       label: 구축할 단계
       options:
         - STEP 02 - 연구 선제시와 학술지 설정
-        - STEP 04a - 연구 조건 설계
-        - STEP 04b - 승인 쿼리와 사전 분석
-        - STEP 04c - 독립 검증
+        - STEP 03 - 연구 조건 설계
+        - STEP 04a - 승인 쿼리와 사전 분석
+        - STEP 04b - 독립 검증
         - STEP 05 - 모델 어댑터와 실행
         - STEP 06 - 모델 평가와 아티팩트 리포트
     validations:

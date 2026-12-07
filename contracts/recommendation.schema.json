@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/recommendation.schema.json",
+  "title": "recommendation (STEP 02 연구 선제시)",
+  "description": "STEP 02에서 data-profile.json과 진료과 학술지를 대조해 추천한 연구 후보 목록. 임상 관련성, 데이터 적합성, 현재 실행 가능성을 반드시 분리해 기록한다.",
+  "type": "object",
+  "required": ["generated_at", "profile_source", "specialty", "venues", "candidates"],
+  "additionalProperties": false,
+  "properties": {
+    "generated_at": { "type": "string", "minLength": 10 },
+    "profile_source": {
+      "description": "참조한 요약표 경로 (예: analysis/_profile/data-profile.json)",
+      "type": "string",
+      "minLength": 1
+    },
+    "specialty": {
+      "description": "진료과 또는 연구 분야 (예: 영상의학, 흉부외과)",
+      "type": "string",
+      "minLength": 1
+    },
+    "venues": {
+      "description": "검색에 사용한 학술지와 학회 목록",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "candidates": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/candidate" }
+    }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "venue",
+        "year",
+        "clinical_question",
+        "clinical_relevance",
+        "data_fit",
+        "execution_feasibility"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 2 },
+        "venue": { "type": "string", "minLength": 1 },
+        "year": { "type": "integer", "minimum": 1990, "maximum": 2100 },
+        "url": { "type": "string", "pattern": "^https?://" },
+        "clinical_question": {
+          "description": "우리 데이터로 답할 수 있는 한 문장 임상 질문 후보",
+          "type": "string",
+          "minLength": 5
+        },
+        "clinical_relevance": {
+          "description": "임상적 관련성과 추천 이유",
+          "type": "string",
+          "minLength": 5
+        },
+        "data_fit": {
+          "type": "object",
+          "required": ["status", "matched_columns", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["fit", "partial", "insufficient"] },
+            "matched_columns": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "reason": { "type": "string", "minLength": 2 }
+          }
+        },
+        "execution_feasibility": {
+          "description": "현재 실행 가능성. 실행 불가 모델도 추천에서 숨기지 않고 필요 인프라를 명시한다.",
+          "type": "object",
+          "required": ["status", "runtime", "note"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["runnable_now", "needs_gpu_or_foundry", "analysis_only"] },
+            "runtime": { "enum": ["github-actions-cpu", "azure-ai-foundry", "sql-only"] },
+            "note": { "type": "string", "minLength": 2 }
+          }
+        }
+      }
+    }
+  }
+}

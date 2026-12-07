@@ -1,0 +1,143 @@
+"""STEP 06 Private 아티팩트 리포트 묶음 생성기 (고정 부품).
+
+analysis/<이슈 번호>/ 에 모인 단계별 산출물(plan, analysis, verification, execution-result)을
+검사하고, Private 레포에서 GitHub Actions 아티팩트로 안전하게 내려받을 수 있는
+요약 리포트(report.md, index.html)와 manifest.json 묶음을 만든다.
+"""
+import html
+import json
+import re
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+from core.checks import VALUE_PATTERNS
+
+BUNDLE_FILES = (
+    "plan.json",
+    "analysis.json",
+    "verification.json",
+    "execution-result.json",
+)
+
+
+class BundleError(Exception):
+    """아티팩트 묶음 생성 중 필수 파일 누락 또는 식별자 노출 위험을 발견함."""
+
+
+def scan_for_identifiers(text: str) -> list[str]:
+    """포장 직전 텍스트에 주민번호·전화번호·이메일 패턴이 섞였는지 최종 검사한다."""
+    return [label for label, pat in VALUE_PATTERNS.items() if re.search(pat, text)]
+
+
+def _read_optional_json(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    raw = path.read_text(encoding="utf-8")
+    hits = scan_for_identifiers(raw)
+    if hits:
+        raise BundleError(
+            f"{path.name} 에서 식별 정보 의심 패턴({', '.join(hits)})이 발견되어 묶음 생성을 중단합니다."
+        )
+    return json.loads(raw)
+
+
+def render_report_markdown(issue_dir: Path, docs: dict[str, dict]) -> str:
+    """의료진이 바로 읽을 수 있는 통합 요약 Markdown 리포트를 만든다."""
+    lines = [f"# 연구 결과 아티팩트 리포트 ({issue_dir.name})", ""]
+    plan = docs.get("plan.json")
+    if plan:
+        lines += [
+            "## 1. 임상 질문과 한계 (STEP 03)",
+            f"- 질문: {plan.get('research_question', '—')}",
+            f"- 기록 단위: {plan.get('record_unit', '—')}",
+            "- 결론 낼 수 없는 한계:",
+        ] + [f"  - {x}" for x in plan.get("cannot_conclude", [])] + [""]
+
+    analysis = docs.get("analysis.json")
+    if analysis:
+        lines += [
+            "## 2. 사전 분석 판정 (STEP 04a)",
+            f"- 판정: **{analysis.get('verdict', '—')}** ({analysis.get('verdict_reason', '')})",
+            f"- 소규모 칸 숨김 기준: `<{analysis.get('suppressed_below', '?')}`",
+            "",
+        ]
+
+    verif = docs.get("verification.json")
+    if verif:
+        state = "통과" if verif.get("passed") else "보류"
+        lines += [
+            "## 3. 독립 검증 (STEP 04b)",
+            f"- 결과: **{state}** (항목 {len(verif.get('checks', []))}건)",
+            "",
+        ]
+
+    res = docs.get("execution-result.json")
+    if res:
+        lines += [
+            "## 4. 모델 실행과 평가 (STEP 05~06)",
+            f"- 상태: **{res.get('status', '—')}** / 실행 환경: `{res.get('runtime', '—')}`",
+            f"- 전달 방식: `{res.get('delivery', 'artifact')}`",
+        ]
+        if res.get("capability_guidance"):
+            lines.append(f"- 환경 안내: {res['capability_guidance']}")
+        if res.get("conditions"):
+            lines += ["", "| 조건 | 표본 수 | 지표 |", "|---|---|---|"]
+            for c in res["conditions"]:
+                m_txt = ", ".join(f"{k}={v}" for k, v in c.get("metrics", {}).items())
+                lines.append(f"| {c['name']} | {c['n_records']} | {m_txt} |")
+        lines += ["", "- 해석 한계:"] + [f"  - {x}" for x in res.get("limitations", [])]
+    return "\n".join(lines) + "\n"
+
+
+def render_report_html(title: str, markdown_text: str) -> str:
+    """오프라인 아티팩트 압축 해제 후 브라우저로 바로 여는 단일 HTML."""
+    escaped = html.escape(markdown_text)
+    return (
+        "<!DOCTYPE html><html lang='ko'><head><meta charset='UTF-8'>"
+        f"<title>{html.escape(title)}</title>"
+        "<style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Malgun Gothic',sans-serif;"
+        "max-width:860px;margin:24px auto;padding:0 16px;line-height:1.6;color:#1f2328;}"
+        "pre{white-space:pre-wrap;background:#f6f8fa;border:1px solid #d0d7de;padding:18px;border-radius:8px;}"
+        "</style></head><body>"
+        f"<h1>{html.escape(title)}</h1><pre>{escaped}</pre></body></html>\n"
+    )
+
+
+def create_bundle(
+    issue_dir: str | Path,
+    out_dir: str | Path,
+    *,
+    generated_at: str | None = None,
+) -> dict:
+    """analysis/<이슈>/ 산출물을 검사하고 Private 아티팩트 묶음 폴더를 생성한다."""
+    src = Path(issue_dir)
+    if not src.is_dir():
+        raise BundleError(f"연구 산출물 폴더를 찾을 수 없습니다: {issue_dir}")
+
+    docs: dict[str, dict] = {}
+    for fname in BUNDLE_FILES:
+        doc = _read_optional_json(src / fname)
+        if doc is not None:
+            docs[fname] = doc
+
+    if not docs:
+        raise BundleError(f"묶을 산출물 JSON 파일이 없습니다: {issue_dir}")
+
+    dest = Path(out_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    for fname in docs:
+        shutil.copy2(src / fname, dest / fname)
+
+    md = render_report_markdown(src, docs)
+    (dest / "report.md").write_text(md, encoding="utf-8")
+    (dest / "index.html").write_text(render_report_html(f"연구 결과 ({src.name})", md), encoding="utf-8")
+
+    manifest = {
+        "source_dir": str(src.name),
+        "generated_at": generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "delivery": "artifact",
+        "included_files": sorted(list(docs.keys()) + ["report.md", "index.html"]),
+    }
+    (dest / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return manifest

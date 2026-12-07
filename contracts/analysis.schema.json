@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/analysis.schema.json",
+  "title": "analysis (STEP 04a 사전 분석과 모델 실행 요청)",
+  "description": "승인된 쿼리로 코호트 적합성을 사전 분석하고, 모델로만 답할 수 있는 부분은 실행 요청서로 작성한다. 이 단계에서 모델 성능을 지어내지 않는다.",
+  "type": "object",
+  "required": [
+    "issue_number",
+    "generated_at",
+    "verdict",
+    "verdict_reason",
+    "suppressed_below",
+    "query_results",
+    "evidence",
+    "model_request"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "issue_number": { "type": "integer", "minimum": 1 },
+    "generated_at": { "type": "string", "minLength": 10 },
+    "verdict": {
+      "description": "데이터 적합성 판정: applicable(적용 가능), conditional(조건부), insufficient(불충분)",
+      "enum": ["applicable", "conditional", "insufficient"]
+    },
+    "verdict_reason": { "type": "string", "minLength": 5 },
+    "suppressed_below": {
+      "description": "소규모 칸 숨김 기준 (data-source.json의 min_cell_size 이상)",
+      "type": "integer",
+      "minimum": 2
+    },
+    "query_results": {
+      "description": "승인된 쿼리 목록(queries/)을 실행한 집계 결과만 기록",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["query_name", "summary", "rows"],
+        "additionalProperties": false,
+        "properties": {
+          "query_name": { "type": "string", "pattern": "^[a-z0-9_/-]+$" },
+          "params": { "type": "object" },
+          "summary": { "type": "string", "minLength": 2 },
+          "rows": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "description": "숫자와 근거 출처(쿼리 이름 또는 파일 경로)를 함께 기록",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["claim", "source_ref"],
+        "additionalProperties": false,
+        "properties": {
+          "claim": { "type": "string", "minLength": 3 },
+          "source_ref": { "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "model_request": {
+      "description": "STEP 05 모델 실행 주문서. 불충분 판정이면 required=false로 둔다.",
+      "type": "object",
+      "required": ["required", "target_runtime", "conditions"],
+      "additionalProperties": false,
+      "properties": {
+        "required": { "type": "boolean" },
+        "adapter": { "type": "string", "minLength": 1 },
+        "target_runtime": { "enum": ["github-actions-cpu", "azure-ai-foundry", "none"] },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "filter"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "filter": { "type": "object" }
+            }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

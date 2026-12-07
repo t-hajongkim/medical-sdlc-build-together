@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/plan.schema.json",
+  "title": "plan (STEP 03 연구 조건 설계)",
+  "description": "GATE 1에서 고른 연구 질문을 실행 가능한 비교 조건과 평가지표로 고정한다. 결론 낼 수 없는 한계를 반드시 먼저 명시한다.",
+  "type": "object",
+  "required": [
+    "issue_number",
+    "created_at",
+    "research_question",
+    "record_unit",
+    "cohort_criteria",
+    "comparisons",
+    "metrics",
+    "limitations",
+    "cannot_conclude"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "issue_number": { "type": "integer", "minimum": 1 },
+    "created_at": { "type": "string", "minLength": 10 },
+    "reference_paper": { "type": "string" },
+    "research_question": {
+      "description": "의료진이 확정한 한 문장 임상 질문",
+      "type": "string",
+      "minLength": 5
+    },
+    "record_unit": {
+      "description": "분석 단위 (data-profile.json의 record_unit과 일치)",
+      "type": "string",
+      "minLength": 2
+    },
+    "cohort_criteria": {
+      "type": "object",
+      "required": ["inclusion", "exclusion"],
+      "additionalProperties": false,
+      "properties": {
+        "inclusion": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 2 }
+        },
+        "exclusion": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 2 }
+        }
+      }
+    },
+    "comparisons": {
+      "description": "비교할 조건 또는 하위군 목록 (예: 전체, AP, PA)",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "column", "values"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "column": { "type": "string", "minLength": 1 },
+          "values": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "metrics": {
+      "description": "평가에 사용할 지표 목록 (예: AUROC, 합병증 발생률, Calibration)",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "planned_model": {
+      "type": "object",
+      "required": ["name", "runtime", "is_substitute"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "runtime": { "enum": ["github-actions-cpu", "azure-ai-foundry", "none"] },
+        "is_substitute": {
+          "description": "원 논문 모델 대신 대체 모델이면 true (별도 비교 실험임을 표시)",
+          "type": "boolean"
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "limitations": {
+      "description": "표본 규모, 교란변수, 선택 편향 등 연구 한계",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 5 }
+    },
+    "cannot_conclude": {
+      "description": "이 연구 설계로는 절대 결론 낼 수 없는 항목 (예: 관측 차이를 인과 효과로 단정 금지)",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 5 }
+    }
+  }
+}

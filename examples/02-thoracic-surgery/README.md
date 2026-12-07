@@ -18,6 +18,6 @@
 - 학술지 매체: *Journal of Thoracic and Cardiovascular Surgery (JTCS)*, *Annals of Thoracic Surgery*, *European Journal of Cardio-Thoracic Surgery*
 - 평가지표: 합병증 발생률, AUROC, Calibration, 하위군별 표본 수(`n < min_cell_size`는 숨김)
 
-## 4. 결론 낼 수 없는 것 먼저 명시 (STEP 04a)
+## 4. 결론 낼 수 없는 것 먼저 명시 (STEP 03)
 - 수술 접근법 선택에는 종양 크기와 기저질환 등 교란변수가 작용하므로, 단순 합병증률 차이를 **수술법 우열의 인과적 증거로 해석하지 않는다.**
 - 소규모 하위군(`n < 5`)은 개인 식별 방지를 위해 `<5`와 "기타"로 묶어 보고한다.

@@ -15,10 +15,13 @@ import sys
 from pathlib import Path
 
 from core import gates
+from core.bundle import BundleError, create_bundle
+from core.capability import assess_capability
 from core.checks import role_counts, run_checks
 from core.profile import profile, same_content, summary_markdown
+from core.query import QueryError, run_approved_query
 from core.sources import NotVerified, open_source
-from core.spec import SpecError, load
+from core.spec import SpecError, draft_spec, load
 
 
 def _fail(message: str) -> None:
@@ -54,6 +57,26 @@ def _build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--file")
 
     sub.add_parser("summary").add_argument("profile")
+
+    q = sub.add_parser("query")
+    q.add_argument("spec")
+    q.add_argument("name")
+    q.add_argument("--file")
+    q.add_argument("--queries-dir", default="queries")
+    q.add_argument("--param", action="append", default=[])
+
+    ds = sub.add_parser("draft-spec")
+    ds.add_argument("file")
+    ds.add_argument("--out", required=True)
+    ds.add_argument("--record-unit", default="기록 1건 (확인 후 수정)")
+    ds.add_argument("--approval", default="#1")
+
+    cap = sub.add_parser("capability")
+    cap.add_argument("analysis")
+
+    bn = sub.add_parser("bundle")
+    bn.add_argument("issue_dir")
+    bn.add_argument("--out", required=True)
 
     g = sub.add_parser("gate0")
     g.add_argument("--comment-file", default="gate0-comment.md")
@@ -118,6 +141,54 @@ def _cmd_summary(a: argparse.Namespace) -> None:
     print(summary_markdown(json.loads(Path(a.profile).read_text(encoding="utf-8"))))
 
 
+def _parse_params(items: list[str]) -> dict:
+    out = {}
+    for item in items:
+        if "=" not in item:
+            _fail(f"매개변수는 이름=값 형식이어야 합니다: {item}")
+        k, v = item.split("=", 1)
+        out[k] = v
+    return out
+
+
+def _cmd_query(a: argparse.Namespace) -> None:
+    spec, source = _open(a.spec, a.file)
+    try:
+        result = run_approved_query(
+            source, spec, a.name, _parse_params(a.param), queries_dir=a.queries_dir
+        )
+    except QueryError as error:
+        _fail(str(error))
+    finally:
+        source.close()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def _cmd_draft_spec(a: argparse.Namespace) -> None:
+    try:
+        doc = draft_spec(a.file, record_unit=a.record_unit, approval=a.approval)
+    except SpecError as error:
+        _fail(str(error))
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"OK {out} · 열 {len(doc['columns'])}개 추론 완료 (역할과 의미를 확인해 주세요)")
+
+
+def _cmd_capability(a: argparse.Namespace) -> None:
+    doc = json.loads(Path(a.analysis).read_text(encoding="utf-8"))
+    verdict = assess_capability(doc.get("model_request", {}))
+    print(json.dumps(verdict, ensure_ascii=False, indent=2))
+
+
+def _cmd_bundle(a: argparse.Namespace) -> None:
+    try:
+        manifest = create_bundle(a.issue_dir, a.out)
+    except BundleError as error:
+        _fail(str(error))
+    print(f"OK {a.out} · 파일 {len(manifest['included_files'])}개 묶음 완료")
+
+
 def _cmd_gate0(a: argparse.Namespace) -> None:
     result = gates.parse_issue(os.environ.get("BODY", ""))
     with open(a.comment_file, "w", encoding="utf-8") as f:
@@ -145,6 +216,10 @@ HANDLERS = {
     "check": _cmd_check,
     "profile": _cmd_profile,
     "summary": _cmd_summary,
+    "query": _cmd_query,
+    "draft-spec": _cmd_draft_spec,
+    "capability": _cmd_capability,
+    "bundle": _cmd_bundle,
     "gate0": _cmd_gate0,
     "setup-report": _cmd_setup_report,
 }
