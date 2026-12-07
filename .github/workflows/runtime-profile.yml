@@ -21,7 +21,7 @@ concurrency:
 
 env:
   BRANCH: profile/data-profile
-  OUT: research/research/analysis/_profile/data-profile.json
+  OUT: research/analysis/_profile/data-profile.json
 
 jobs:
   profile:
