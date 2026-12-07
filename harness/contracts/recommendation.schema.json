@@ -9,7 +9,7 @@
   "properties": {
     "generated_at": { "type": "string", "minLength": 10 },
     "profile_source": {
-      "description": "참조한 요약표 경로 (예: analysis/_profile/data-profile.json)",
+      "description": "참조한 요약표 경로 (예: research/analysis/_profile/data-profile.json)",
       "type": "string",
       "minLength": 1
     },

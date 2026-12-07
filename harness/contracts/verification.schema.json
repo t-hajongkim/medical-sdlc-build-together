@@ -17,7 +17,7 @@
     "issue_number": { "type": "integer", "minimum": 1 },
     "verified_at": { "type": "string", "minLength": 10 },
     "target_file": {
-      "description": "검증 대상 파일 (예: analysis/12/analysis.json)",
+      "description": "검증 대상 파일 (예: research/analysis/12/analysis.json)",
       "type": "string",
       "minLength": 1
     },

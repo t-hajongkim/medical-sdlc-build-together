@@ -20,8 +20,8 @@
     "issue_number": { "type": "integer", "minimum": 1 },
     "executed_at": { "type": "string", "minLength": 10 },
     "status": {
-      "description": "completed(실행 완료), blocked_capability(GPU/Foundry 등 환경 부족으로 미실행), failed(실행 오류)",
-      "enum": ["completed", "blocked_capability", "failed"]
+      "description": "completed(실행 완료), not_applicable(모델 미적용 연구), blocked_capability(GPU/Foundry 등 환경 부족으로 미실행), failed(실행 오류)",
+      "enum": ["completed", "not_applicable", "blocked_capability", "failed"]
     },
     "runtime": { "enum": ["github-actions-cpu", "azure-ai-foundry", "none"] },
     "model": {

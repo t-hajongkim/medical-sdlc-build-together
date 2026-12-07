@@ -20,7 +20,7 @@
 - `.github/workflows/ci.yml`, `gate0-connect.yml`, `runtime-profile.yml`, `setup-check.yml`
 - `.github/ISSUE_TEMPLATE/connect-data.yml`, `.github/CODEOWNERS`
 
-수정이 필요하다고 판단되면 코드를 고치지 말고 PR 본문에 이유와 제안만 적습니다.
+수정이 필요하다고 판단되면 코드를 고치지 말고 PR 본문에 이유와 제안만 적습니다. `allow-core-change` 라벨은 관리자 검토가 끝난 보호 파일 수정에만 쓰며, 일반 연구 단계 PR의 우회 수단으로 안내하지 않습니다.
 
 ## 3. 공동 구축 원칙
 
