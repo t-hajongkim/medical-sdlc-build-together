@@ -1,6 +1,7 @@
 /harness/core/ @t-hajongkim
 /harness/contracts/ @t-hajongkim
 /.github/CODEOWNERS @t-hajongkim
+/.github/hooks/ @t-hajongkim
 /.github/actions/fetch-data/ @t-hajongkim
 /.github/ISSUE_TEMPLATE/connect-data.yml @t-hajongkim
 /.github/workflows/ci.yml @t-hajongkim

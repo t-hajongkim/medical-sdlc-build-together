@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "python -m harness.core.guard --hook",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

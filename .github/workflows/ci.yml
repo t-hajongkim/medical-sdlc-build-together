@@ -25,6 +25,12 @@ jobs:
 
       - run: pip install -r requirements-dev.txt
 
+      - name: 안전 바닥(고정 부품) 변경 여부 확인
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-core-change')
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          python -m harness.core.guard --diff-base "origin/${{ github.base_ref }}"
+
       - name: 단위 테스트 (계약 · 고정 부품 · 안전)
         run: python -m pytest -c harness/pytest.ini -q -m "not integration"
 
