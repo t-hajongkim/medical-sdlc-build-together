@@ -1,38 +1,47 @@
 # Medical SDLC Build Together
 
-의료진과 AI가 함께 우리 과에 맞는 연구 파이프라인(Medical SDLC)을 한 단계씩 만들어 쓰는 템플릿입니다.
+### 주의
+이 템플릿은 의료진과 AI가 연구 파이프라인을 함께 만들어 보는 출발점입니다. 공개 템플릿에는 환자 데이터가 들어 있지 않으며, 실제 데이터를 연결할 때는 반드시 **Private** 저장소로 복사한 뒤 기관 보안 기준에 맞춰 운영하셔야 합니다.
 
-완성된 특정 과 파이프라인을 그대로 복사해 쓰는 대신, **안전한 바닥과 제작 규칙(Skeleton + Harness)**만 미리 깔아 두고 **STEP 02 이후의 연구 내용(학술지, SQL, 모델, 평가지표)**은 ELI5 대화와 합의를 거쳐 함께 채웁니다.
+---
 
-## 3계층 구조
+완성된 특정 과 파이프라인을 그대로 가져다 쓰는 대신, **안전한 데이터 바닥과 협업 규칙**만 미리 깔아 두고 우리 과에 맞는 연구 단계를 의료진과 AI가 한 단계씩 함께 채워 가는 템플릿입니다.
 
-| 계층 | 포함 내용 | 누가 만드나 |
+코드를 직접 쓰지 않으셔도 됩니다. 의료진은 Builder 에이전트와 쉬운 말로 방향을 합의하고, GitHub의 이슈와 PR에서 내용을 읽고 승인합니다. 머지가 곧 의사의 승인입니다.
+
+> 따라 하기 실습 안내는 **[instructions.md](instructions.md)**를 참고해 주세요.
+
+## 어떻게 함께 만드나요
+
+하나의 연구 단계마다 아래 순서로 대화를 나누며 기능을 하나씩 채워 넣습니다.
+
+```mermaid
+flowchart LR
+    A["의료진과 AI 대화<br/>쉬운 말로 연구 방향 합의"] --> B["합의 내용 정리<br/>만들 기능과 조건 기록"]
+    B --> C["AI가 기능 구현<br/>자동 검사 통과 후 제안"]
+    C --> D{"의료진 검토와 승인"}
+    D -->|승인 완료| E["내 저장소에 반영<br/>다음 단계로 이동"]
+```
+
+## 완성되는 연구 파이프라인
+
+앞의 데이터 연결과 요약은 AI 없이 정해진 프로그램이 먼저 처리해 환자 원본 정보를 가립니다. AI는 요약표와 허락된 결과만 보고 연구를 돕습니다.
+
+![Medical SDLC Build Together 연구 파이프라인](site/pipeline.svg)
+
+## 미리 들어 있는 것과 같이 채우는 것
+
+| 구분 | 내용 | 누가 만드나 |
 |---|---|---|
-| **Layer 1 (Skeleton)** | 폴더 구조, 입출력 계약(`contracts/`), 합의 기록(`specs/decisions.md`), 산출물 자리(`analysis/`, `recommended/`) | 템플릿에 포함 |
-| **Layer 2a (기본 하네스)** | 고정 안전 코드(`core/`), `fetch-data`, GATE 0, `setup-check`, STEP 00과 01 실행, CI, pytest | 템플릿에 포함 (AI 수정 금지) |
-| **Layer 2b (방법 하네스)** | 공통 지침, Builder Agent, 6개 Skills, 개발 이슈 양식, 규칙 문서(`harness/`), Few-shot 예시(`examples/`) | 템플릿에 포함 |
-| **Layer 3 (연구별 내용)** | 진료과별 학술지와 추천 기준, 승인 쿼리, 모델 어댑터, 평가지표와 리포트 | 의료진과 AI가 함께 구축 |
+| **미리 깔린 안전 바닥** | 비공개 보안 점검, 개인정보 가림 요약, 허락된 데이터 조회, 비공개 결과 저장, 자동 안전 검사 | 템플릿에 포함 (AI가 임의로 못 바꿈) |
+| **미리 깔린 협업 가이드** | 단계별 대화 도우미, 진료과별 예시(영상의학과, 흉부외과), 입출력 약속 | 템플릿에 포함 |
+| **함께 채우는 연구 단계** | 우리 과 논문 추천 기준, 연구 계획과 분석 조건, 실제 돌릴 AI 모델, 평가지표와 리포트 | 의료진과 AI가 함께 제작 |
 
-## 시작 순서
+## 주요 문서
 
-1. **Private 레포로 복사:** 이 Public 템플릿에서 **Private** 저장소를 만듭니다. 실데이터는 절대 Public 레포에 연결하지 않습니다.
-2. **Actions 권한 켜기:** `Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests`를 체크합니다.
-3. **환경 점검:** `Actions -> Setup check -> Run workflow`를 실행해 데모 연결과 레포 정책을 확인합니다.
-4. **데이터 선택 (GATE 0):** `Issues -> New issue -> 데이터 연결 (GATE 0)`에서 데모 또는 가명화한 내 데이터를 선택합니다.
-5. **데이터 요약 확인 (STEP 01):** 자동으로 열린 `Profile: 우리 데이터 요약` PR에서 기록 단위와 열 역할을 확인하고 머지합니다.
-6. **함께 만들기 시작:** Copilot에서 `medical-sdlc-builder` 에이전트를 열고 **"medical sdlc 같이 만들자"**라고 시작합니다.
+- **[instructions.md](instructions.md)**: 템플릿 복사부터 첫 PR 머지까지 단계별 실습 안내
+- **[data/README.md](data/README.md)**: 가명화 기준과 `data-source.json` 작성 방법
+- **[harness/build-protocol.md](harness/build-protocol.md)**: Build-time과 Runtime 분리 절차
+- **[harness/safety-and-coding.md](harness/safety-and-coding.md)**: 보안 3층 방어선과 코딩 규칙
+- **[specs/decisions.md](specs/decisions.md)**: 프로젝트 합의 기록
 
-## 전체 파이프라인
-
-```
-GATE 0 (데이터 선택과 보안 체크)
-  -> STEP 00 (데이터 원천 연결과 사전 점검, 코드 실행)
-  -> STEP 01 (요약표 생성, 코드 실행) -> 사람 검토
-  -> STEP 02 (연구 선제시) -> GATE 1 (연구 선택과 질문)
-  -> STEP 03 (연구 설계) -> GATE 2 (계획 PR 승인)
-  -> STEP 04a (사전 분석과 모델 실행 요청) -> STEP 04b (독립 검증) -> GATE 3
-  -> STEP 05 (모델 실행: Actions CPU 기본, GPU 필요 시 Foundry 안내)
-  -> STEP 06 (평가와 아티팩트 결과 묶음)
-```
-
-자세한 협업 절차는 `harness/build-protocol.md`, 보안과 코딩 규칙은 `harness/safety-and-coding.md`를 참고하세요.

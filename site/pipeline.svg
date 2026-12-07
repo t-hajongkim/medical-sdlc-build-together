@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 920" style="max-width:100%;height:auto;display:block;margin:0 auto;">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3b3a39"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1720" height="920" fill="#ffffff"/>
+
+  <!-- Left Callout Box -->
+  <rect x="40" y="100" width="232" height="84" fill="#faf9f8" stroke="#a19f9d" stroke-dasharray="4 3"/>
+  <g transform="translate(54 113) scale(0.833)" fill="#605e5c">
+    <path d="M8 11 V8 a4 4 0 0 1 8 0 V11" fill="none" stroke="#605e5c" stroke-width="2"/>
+    <rect x="5.5" y="11" width="13" height="9.5" rx="1.5" fill="#605e5c"/>
+  </g>
+  <text x="84" y="128" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="13.5" font-weight="600" fill="#201f1e">한 번만 구성하면 끝</text>
+  <text x="84" y="149" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">이 영역은 자동으로 유지됩니다.</text>
+  <text x="84" y="168" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">AI가 원본을 보지 못하게 막습니다.</text>
+  <path d="M272,142 H294" fill="none" stroke="#8a8886" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ah)"/>
+
+  <!-- TOP CONTAINER: Basic Safety Floor -->
+  <rect x="300" y="40" width="1380" height="210" fill="#0078d4" fill-opacity="0.035" stroke="#0078d4" stroke-width="1.6"/>
+  <g transform="translate(316 51) scale(0.625)" fill="#0078d4">
+    <path d="M23.99 2.115A12.223 12.223 0 0 0 12 10.149 12.223 12.223 0 0 0 .01 2.115a12.23 12.23 0 0 0 5.32 10.604 6.562 6.562 0 0 1 2.845 5.423v3.754h7.65v-3.754a6.561 6.561 0 0 1 2.844-5.423 12.223 12.223 0 0 0 5.32-10.604Z"/>
+  </g>
+  <text x="339" y="65" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#0067b8">기본 안전 바닥 (자동 처리, AI 개입 없음)</text>
+
+  <!-- Top Card 1: 데이터 선택 (360..600) -->
+  <rect x="360" y="100" width="240" height="120" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(460 117) scale(0.833)">
+    <ellipse cx="24" cy="12" rx="15" ry="6" fill="#50e6ff"/>
+    <path d="M9 12 V36 A15 6 0 0 0 39 36 V12" fill="#0078d4"/>
+    <ellipse cx="24" cy="24" rx="15" ry="6" fill="#a3e8ff" opacity="0.85"/>
+    <ellipse cx="24" cy="12" rx="15" ry="6" fill="#50e6ff"/>
+  </g>
+  <text x="480" y="181" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">데이터 선택</text>
+  <text x="480" y="200" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">데모 또는 내 데이터 고르기</text>
+
+  <!-- Top Card 2: 보안 자동 점검 (690..930) -->
+  <rect x="690" y="100" width="240" height="120" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(792 117) scale(1.5)" fill="#0078d4">
+    <path d="M3 5.75C3 5.33579 3.33579 5 3.75 5C6.41341 5 9.00797 4.05652 11.55 2.15C11.8167 1.95 12.1833 1.95 12.45 2.15C14.992 4.05652 17.5866 5 20.25 5C20.6642 5 21 5.33579 21 5.75V11C21 11.3381 20.9865 11.6701 20.9595 11.9961C20.5062 11.7106 20.0152 11.4795 19.4955 11.3121C19.4985 11.2087 19.5 11.1047 19.5 11V6.47793C16.9227 6.32585 14.4192 5.38829 12 3.67782C9.58084 5.38829 7.07735 6.32585 4.5 6.47793V11C4.5 15.1488 6.83178 18.2214 11.625 20.2846C11.8882 20.839 12.2276 21.3503 12.6297 21.8048C12.5126 21.8531 12.3944 21.9007 12.2749 21.9478C12.0982 22.0174 11.9018 22.0174 11.7251 21.9478C5.95756 19.6757 3 16.0012 3 11V5.75ZM23 17.5C23 20.5376 20.5376 23 17.5 23C14.4624 23 12 20.5376 12 17.5C12 14.4624 14.4624 12 17.5 12C20.5376 12 23 14.4624 23 17.5ZM20.8536 15.1464C20.6583 14.9512 20.3417 14.9512 20.1464 15.1464L16.5 18.7929L14.8536 17.1464C14.6583 16.9512 14.3417 16.9512 14.1464 17.1464C13.9512 17.3417 13.9512 17.6583 14.1464 17.8536L16.1464 19.8536C16.3417 20.0488 16.6583 20.0488 16.8536 19.8536L20.8536 15.8536C21.0488 15.6583 21.0488 15.3417 20.8536 15.1464Z"/>
+  </g>
+  <text x="810" y="181" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">보안 자동 점검</text>
+  <text x="810" y="200" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">비공개 설정과 이상 여부 확인</text>
+
+  <!-- Top Card 3: 데이터 요약표 (1020..1260) -->
+  <rect x="1020" y="100" width="240" height="120" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1120 117) scale(0.833)">
+    <rect x="7" y="10" width="34" height="28" rx="3" fill="#fff" stroke="#0078d4" stroke-width="2"/>
+    <rect x="7" y="10" width="34" height="8" rx="3" fill="#0078d4"/>
+    <rect x="12" y="23" width="24" height="2.4" fill="#8a8886"/>
+    <rect x="12" y="29" width="24" height="2.4" fill="#8a8886"/>
+  </g>
+  <text x="1140" y="181" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">데이터 요약표</text>
+  <text x="1140" y="200" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">개인정보를 가린 통계표 생성</text>
+
+  <!-- Top Card 4: 확인 요청 (1350..1590) -->
+  <rect x="1350" y="100" width="240" height="120" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1450 117) scale(0.833)">
+    <circle cx="14" cy="12" r="4.5" fill="none" stroke="#0078d4" stroke-width="2.4"/>
+    <circle cx="14" cy="36" r="4.5" fill="none" stroke="#0078d4" stroke-width="2.4"/>
+    <circle cx="34" cy="24" r="4.5" fill="none" stroke="#0078d4" stroke-width="2.4"/>
+    <path d="M14 16.5 V31.5" fill="none" stroke="#0078d4" stroke-width="2.4"/>
+    <path d="M14 20 h10 a6 6 0 0 1 6 6 v-2" fill="none" stroke="#50e6ff" stroke-width="2.4"/>
+  </g>
+  <text x="1470" y="181" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">확인 요청 (PR)</text>
+  <text x="1470" y="200" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">의료진 검토 대기</text>
+
+  <!-- MIDDLE-RIGHT CONTAINER: Human Approval -->
+  <rect x="1210" y="285" width="470" height="150" fill="#0078d4" fill-opacity="0.035" stroke="#0078d4" stroke-width="1.6"/>
+  <g transform="translate(1226 296) scale(0.583)" fill="#0067b8">
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M3 22 a9 7 0 0 1 18 0 z"/>
+  </g>
+  <text x="1247" y="310" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#0067b8">의료진의 확인과 승인</text>
+
+  <rect x="1240" y="324" width="410" height="90" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1262 352) scale(1.416)" fill="#24292f">
+    <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+  </g>
+  <text x="1312" y="366" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">읽고 승인 (머지)</text>
+  <text x="1312" y="386" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">승인된 요약표만 연구 단계로 넘어갑니다</text>
+
+  <!-- LEFT PERSONA: Clinician -->
+  <g transform="translate(105 545) scale(1.125)">
+    <circle cx="24" cy="16" r="8.5" fill="#8a8886"/>
+    <path d="M6 44 a18 14 0 0 1 36 0 z" fill="#8a8886"/>
+  </g>
+  <text x="132" y="622" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">의료진</text>
+  <text x="132" y="642" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">질문 선택과 승인</text>
+
+  <!-- BOTTOM-LEFT CONTAINER: Research Pipeline -->
+  <rect x="300" y="485" width="900" height="250" fill="#0078d4" fill-opacity="0.035" stroke="#0078d4" stroke-width="1.6"/>
+  <text x="318" y="512" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#0067b8">연구 파이프라인</text>
+
+  <!-- Bottom Card 1: 연구 추천 (327..507) -->
+  <rect x="327" y="544" width="180" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(399 565) scale(1.5)" fill="#0078d4">
+    <path d="M14.8185 11.795C15.2156 11.2028 15.4474 10.49 15.4474 9.72368C15.4474 7.66715 13.7802 6 11.7237 6C9.66715 6 8 7.66715 8 9.72368C8 11.7802 9.66715 13.4474 11.7237 13.4474C12.49 13.4474 13.2028 13.2156 13.795 12.8185L16.2711 15.2945L16.3381 15.3524L16.3455 15.3579C16.629 15.5682 17.031 15.5451 17.288 15.288C17.5707 15.0054 17.5707 14.5472 17.288 14.2646L14.8185 11.795ZM11.7237 7.44737C12.9809 7.44737 14 8.46651 14 9.72368C14 10.9809 12.9809 12 11.7237 12C10.4665 12 9.44737 10.9809 9.44737 9.72368C9.44737 8.46651 10.4665 7.44737 11.7237 7.44737ZM6.5 2C5.11929 2 4 3.11929 4 4.5V19.5C4 20.8807 5.11929 22 6.5 22H19.75C20.1642 22 20.5 21.6642 20.5 21.25C20.5 20.8358 20.1642 20.5 19.75 20.5H6.5C5.94772 20.5 5.5 20.0523 5.5 19.5H19.75C20.1642 19.5 20.5 19.1642 20.5 18.75V4.5C20.5 3.11929 19.3807 2 18 2H6.5ZM19 18H5.5V4.5C5.5 3.94772 5.94772 3.5 6.5 3.5H18C18.5523 3.5 19 3.94772 19 4.5V18Z"/>
+  </g>
+  <text x="417" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">연구 추천</text>
+  <text x="417" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">해볼 만한 논문 제안</text>
+
+  <!-- Bottom Card 2: 계획과 사전 분석 (549..729) -->
+  <rect x="549" y="544" width="180" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(621 565) scale(1.5)" fill="#0078d4">
+    <path d="M17.0303 11.0303C17.3232 10.7374 17.3232 10.2626 17.0303 9.96967C16.7374 9.67678 16.2626 9.67678 15.9697 9.96967L11 14.9393L9.03033 12.9697C8.73744 12.6768 8.26256 12.6768 7.96967 12.9697C7.67678 13.2626 7.67678 13.7374 7.96967 14.0303L10.4697 16.5303C10.7626 16.8232 11.2374 16.8232 11.5303 16.5303L17.0303 11.0303ZM15.994 4.08449C15.9093 2.91913 14.937 2 13.75 2H10.25C9.09205 2 8.13841 2.87472 8.01379 3.99944L6.25 4C5.00736 4 4 5.00736 4 6.25V19.75C4 20.9926 5.00736 22 6.25 22H17.75C18.9926 22 20 20.9926 20 19.75V6.25C20 5.00736 18.9926 4 17.75 4L15.9862 3.99944C15.9893 4.02764 15.9919 4.05599 15.994 4.08449ZM15.9948 4.09595L16 4.25C16 4.19822 15.9983 4.14685 15.9948 4.09595ZM10.25 6.5H13.75C14.53 6.5 15.2174 6.10307 15.621 5.50016L17.75 5.5C18.1642 5.5 18.5 5.83579 18.5 6.25V19.75C18.5 20.1642 18.1642 20.5 17.75 20.5H6.25C5.83579 20.5 5.5 20.1642 5.5 19.75V6.25C5.5 5.83579 5.83579 5.5 6.25 5.5L8.37902 5.5002C8.78267 6.1031 9.46997 6.5 10.25 6.5ZM10.25 3.5H13.75C14.1642 3.5 14.5 3.83579 14.5 4.25C14.5 4.66421 14.1642 5 13.75 5H10.25C9.83579 5 9.5 4.66421 9.5 4.25C9.5 3.83579 9.83579 3.5 10.25 3.5Z"/>
+  </g>
+  <text x="639" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">계획과 사전 분석</text>
+  <text x="639" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">조건 설계와 데이터 확인</text>
+
+  <!-- Bottom Card 3: 독립 검증 (771..951) -->
+  <rect x="771" y="544" width="180" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(843 565) scale(1.5)" fill="#107c10">
+    <path d="M3 5.75C3 5.33579 3.33579 5 3.75 5C6.41341 5 9.00797 4.05652 11.55 2.15C11.8167 1.95 12.1833 1.95 12.45 2.15C14.992 4.05652 17.5866 5 20.25 5C20.6642 5 21 5.33579 21 5.75V11C21 11.3381 20.9865 11.6701 20.9595 11.9961C20.5062 11.7106 20.0152 11.4795 19.4955 11.3121C19.4985 11.2087 19.5 11.1047 19.5 11V6.47793C16.9227 6.32585 14.4192 5.38829 12 3.67782C9.58084 5.38829 7.07735 6.32585 4.5 6.47793V11C4.5 15.1488 6.83178 18.2214 11.625 20.2846C11.8882 20.839 12.2276 21.3503 12.6297 21.8048C12.5126 21.8531 12.3944 21.9007 12.2749 21.9478C12.0982 22.0174 11.9018 22.0174 11.7251 21.9478C5.95756 19.6757 3 16.0012 3 11V5.75ZM23 17.5C23 20.5376 20.5376 23 17.5 23C14.4624 23 12 20.5376 12 17.5C12 14.4624 14.4624 12 17.5 12C20.5376 12 23 14.4624 23 17.5ZM20.8536 15.1464C20.6583 14.9512 20.3417 14.9512 20.1464 15.1464L16.5 18.7929L14.8536 17.1464C14.6583 16.9512 14.3417 16.9512 14.1464 17.1464C13.9512 17.3417 13.9512 17.6583 14.1464 17.8536L16.1464 19.8536C16.3417 20.0488 16.6583 20.0488 16.8536 19.8536L20.8536 15.8536C21.0488 15.6583 21.0488 15.3417 20.8536 15.1464Z"/>
+  </g>
+  <text x="861" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">독립 검증</text>
+  <text x="861" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">다른 AI가 수치 재확인</text>
+
+  <!-- Bottom Card 4: AI 모델 실행 (993..1173) -->
+  <rect x="993" y="544" width="180" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1063 564) scale(0.833)">
+    <rect x="9" y="9" width="30" height="30" rx="7" fill="#0078d4"/>
+    <path d="M24 15 L26.6 21.4 L33 24 L26.6 26.6 L24 33 L21.4 26.6 L15 24 L21.4 21.4 z" fill="#fff"/>
+  </g>
+  <text x="1083" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">AI 모델 실행</text>
+  <text x="1083" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">합의된 조건으로 측정</text>
+
+  <!-- BOTTOM-RIGHT CONTAINER: Result Delivery -->
+  <rect x="1230" y="485" width="450" height="250" fill="#0078d4" fill-opacity="0.035" stroke="#0078d4" stroke-width="1.6"/>
+  <g transform="translate(1246 497) scale(0.583)" fill="#0067b8">
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M3 22 a9 7 0 0 1 18 0 z"/>
+  </g>
+  <text x="1267" y="512" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#0067b8">결과 확인 (의료진 전용 비공개)</text>
+
+  <!-- Result Card 1: 평가 보고서 (1255..1440) -->
+  <rect x="1255" y="544" width="185" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1330 565) scale(1.5)" fill="#0078d4">
+    <path d="M8.75 11.5C8.33579 11.5 8 11.8358 8 12.25C8 12.6642 8.33579 13 8.75 13H15.25C15.6642 13 16 12.6642 16 12.25C16 11.8358 15.6642 11.5 15.25 11.5H8.75ZM8.75 14.25C8.33579 14.25 8 14.5858 8 15C8 15.4142 8.33579 15.75 8.75 15.75H15.25C15.6642 15.75 16 15.4142 16 15C16 14.5858 15.6642 14.25 15.25 14.25H8.75ZM8.75 17C8.33579 17 8 17.3358 8 17.75C8 18.1642 8.33579 18.5 8.75 18.5H15.25C15.6642 18.5 16 18.1642 16 17.75C16 17.3358 15.6642 17 15.25 17H8.75ZM13.585 2.586L19.414 8.414C19.789 8.789 20 9.298 20 9.828V20C20 21.104 19.104 22 18 22H6C4.896 22 4 21.104 4 20V4C4 2.896 4.896 2 6 2H12.172C12.6865 2 13.2194 2.22035 13.585 2.586ZM18 20.5C18.276 20.5 18.5 20.275 18.5 20V10H14C12.896 10 12 9.104 12 8V3.5H6C5.724 3.5 5.5 3.725 5.5 4V20C5.5 20.275 5.724 20.5 6 20.5H18ZM17.378 8.5L13.5 4.621V8C13.5 8.275 13.724 8.5 14 8.5H17.378Z"/>
+  </g>
+  <text x="1347.5" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">평가 보고서</text>
+  <text x="1347.5" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">성능표와 오류 사례</text>
+
+  <!-- Result Card 2: 비공개 결과 확인 (1475..1660) -->
+  <rect x="1475" y="544" width="185" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
+  <g transform="translate(1550 565) scale(1.5)" fill="#107c10">
+    <path d="M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM12 3.5C7.30558 3.5 3.5 7.30558 3.5 12C3.5 16.6944 7.30558 20.5 12 20.5C16.6944 20.5 20.5 16.6944 20.5 12C20.5 7.30558 16.6944 3.5 12 3.5ZM10.75 13.4393L15.2197 8.96967C15.5126 8.67678 15.9874 8.67678 16.2803 8.96967C16.5466 9.23594 16.5708 9.6526 16.3529 9.94621L16.2803 10.0303L11.2803 15.0303C11.0141 15.2966 10.5974 15.3208 10.3038 15.1029L10.2197 15.0303L7.71967 12.5303C7.42678 12.2374 7.42678 11.7626 7.71967 11.4697C7.98594 11.2034 8.4026 11.1792 8.69621 11.3971L8.78033 11.4697L10.75 13.4393L15.2197 8.96967L10.75 13.4393Z"/>
+  </g>
+  <text x="1567.5" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">비공개 결과 확인</text>
+  <text x="1567.5" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">외부 웹에 공개 안 함</text>
+
+  <!-- ALL ARROWS (drawn on top with consistent 8px target gap) -->
+  <g fill="none" stroke="#3b3a39" stroke-width="1.6" marker-end="url(#ah)">
+    <!-- Top row -->
+    <path d="M600,160 H682"/>
+    <path d="M930,160 H1012"/>
+    <path d="M1260,160 H1342"/>
+    <!-- Top Card 4 -> Approval Card -->
+    <path d="M1470,220 V316"/>
+    <!-- Approval Card -> Bottom Card 1 (Research recommend) -->
+    <path d="M1470,414 V458 H460 V536"/>
+    <!-- Clinician -> Bottom Card 1 -->
+    <path d="M200,610 H319"/>
+    <!-- Bottom-left row -->
+    <path d="M507,610 H541"/>
+    <path d="M729,610 H763"/>
+    <path d="M951,610 H985"/>
+    <!-- Bottom-left -> Bottom-right -->
+    <path d="M1173,610 H1247"/>
+    <path d="M1440,610 H1467"/>
+  </g>
+
+  <!-- Edge Labels (all clear of borders and lines) -->
+  <text x="1482" y="270" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">검토 요청</text>
+  <text x="920" y="448" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">승인된 요약표 전달 (개인정보 제외)</text>
+  <text x="255" y="596" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">질문과 승인</text>
+
+  <!-- Footer -->
+  <g transform="translate(40 842) scale(1.25)" fill="#24292f">
+    <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+  </g>
+  <text x="80" y="864" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="21" font-weight="600" fill="#24292f">GitHub</text>
+  <text x="860" y="862" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="13" fill="#0067b8">Medical SDLC Build Together 연구 파이프라인</text>
+</svg>
