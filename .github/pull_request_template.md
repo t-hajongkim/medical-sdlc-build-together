@@ -1,3 +1,8 @@
+## 진행 현황
+
+<!-- 이번 PR이 어느 단계인지 표시합니다. `python -m harness.core progress` 결과를 붙여 넣어도 됩니다. -->
+- 현재 단계: `STEP 00~01 (데이터 요약)` -> `STEP 02 (연구 추천)` -> `STEP 03 (계획)` -> `STEP 04a/b (분석과 검증)` -> `STEP 05~06 (실행과 결과)`
+
 ## 한눈에 보기
 
 <!-- 의료진이 30초 안에 이해할 수 있게 쉬운 말 3줄로 적습니다 (.github/skills/explain-plainly/SKILL.md 참고). -->

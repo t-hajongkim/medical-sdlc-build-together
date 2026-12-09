@@ -78,6 +78,9 @@ def _build_parser() -> argparse.ArgumentParser:
     bn.add_argument("issue_dir")
     bn.add_argument("--out", required=True)
 
+    pg = sub.add_parser("progress")
+    pg.add_argument("--root", default=".")
+
     g = sub.add_parser("gate0")
     g.add_argument("--comment-file", default="gate0-comment.md")
 
@@ -189,6 +192,10 @@ def _cmd_bundle(a: argparse.Namespace) -> None:
     print(f"OK {a.out} · 파일 {len(manifest['included_files'])}개 묶음 완료")
 
 
+def _cmd_progress(a: argparse.Namespace) -> None:
+    print(gates.progress_markdown(a.root))
+
+
 def _cmd_gate0(a: argparse.Namespace) -> None:
     result = gates.parse_issue(os.environ.get("BODY", ""))
     with open(a.comment_file, "w", encoding="utf-8") as f:
@@ -220,6 +227,7 @@ HANDLERS = {
     "draft-spec": _cmd_draft_spec,
     "capability": _cmd_capability,
     "bundle": _cmd_bundle,
+    "progress": _cmd_progress,
     "gate0": _cmd_gate0,
     "setup-report": _cmd_setup_report,
 }

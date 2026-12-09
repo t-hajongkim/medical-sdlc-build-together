@@ -5,7 +5,9 @@
 - 사전 점검(preflight): 모든 런타임 실행의 첫 단계에서 레포 정책을 확인한다.
 - setup-check 요약: 복사 직후 점검 결과를 사람이 읽는 표로 만든다.
 """
+import json
 import re
+from pathlib import Path
 
 QUESTION = "### 실제 데이터가 있나요?"
 DEMO_MARK = "데모 데이터로 시작"
@@ -128,3 +130,62 @@ def setup_report(*, demo_ok: bool, chosen: bool, source_type: str, private: str,
     if failures:
         lines += ["", "### 실패 이유"] + [f"- {f}" for f in dict.fromkeys(failures)]
     return "\n".join(lines) + "\n", not failures
+
+
+def _has_any(base: Path, pattern: str) -> list[Path]:
+    return sorted(p for p in base.glob(pattern) if p.is_file())
+
+
+def progress_markdown(root: str | Path = ".") -> str:
+    """저장소의 실제 산출물을 읽어 파이프라인 진행 현황 표와 진행 바를 만든다."""
+    base = Path(root)
+    has_source = (base / "data" / "data-source.json").is_file()
+    has_profile = (base / "research" / "analysis" / "_profile" / "data-profile.json").is_file()
+    rec_files = [
+        p for p in _has_any(base, "research/recommended/**/*")
+        if p.name != ".gitkeep"
+    ]
+    plan_files = _has_any(base, "research/analysis/*/plan.json")
+    analysis_files = _has_any(base, "research/analysis/*/analysis.json")
+    verif_files = _has_any(base, "research/analysis/*/verification.json")
+    exec_files = _has_any(base, "research/analysis/*/execution-result.json")
+
+    exec_state = "대기"
+    if exec_files:
+        try:
+            latest = json.loads(exec_files[-1].read_text(encoding="utf-8"))
+            st = latest.get("status")
+            if st == "completed":
+                exec_state = "완료"
+            elif st == "not_applicable":
+                exec_state = "미적용"
+            elif st == "blocked_capability":
+                exec_state = "환경 필요"
+            else:
+                exec_state = "확인 필요"
+        except (OSError, json.JSONDecodeError):
+            exec_state = "확인 필요"
+
+    stages = [
+        ("STEP 00", "데이터 선택과 보안 점검", "완료" if has_source else "대기", "data/data-source.json"),
+        ("STEP 01", "데이터 요약표", "완료" if has_profile else "대기", "research/analysis/_profile/data-profile.json"),
+        ("STEP 02", "연구 추천", "완료" if rec_files else "대기", "research/recommended/"),
+        ("STEP 03", "연구 계획", "완료" if plan_files else "대기", "research/analysis/<이슈>/plan.json"),
+        ("STEP 04a", "사전 분석", "완료" if analysis_files else "대기", "research/analysis/<이슈>/analysis.json"),
+        ("STEP 04b", "독립 검증", "완료" if verif_files else "대기", "research/analysis/<이슈>/verification.json"),
+        ("STEP 05~06", "모델 실행과 결과 정리", exec_state, "research/analysis/<이슈>/execution-result.json"),
+    ]
+
+    done_count = sum(1 for _, _, st, _ in stages if st in ("완료", "미적용"))
+    bar = " -> ".join(f"[{st}] {code}" for code, _, st, _ in stages)
+    lines = [
+        f"## 연구 파이프라인 진행 현황 ({done_count}/{len(stages)})",
+        "",
+        f"`{bar}`",
+        "",
+        "| 단계 | 내용 | 상태 | 기준 파일 |",
+        "|---|---|---|---|",
+    ]
+    for code, title, st, path in stages:
+        lines.append(f"| {code} | {title} | {st} | `{path}` |")
+    return "\n".join(lines) + "\n"

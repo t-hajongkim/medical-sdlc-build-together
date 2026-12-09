@@ -47,3 +47,7 @@ jobs:
         env:
           DEMO_DB: "1"
         run: python -m pytest -c harness/pytest.ini -q -m integration
+
+      - name: 연구 파이프라인 진행 현황 요약
+        if: always()
+        run: python -m harness.core progress >> "$GITHUB_STEP_SUMMARY"

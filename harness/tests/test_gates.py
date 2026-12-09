@@ -97,3 +97,24 @@ def test_fetch_data_action_runs_preflight_before_connecting():
     assert action.index("python -m harness.core preflight") < action.index("python -m harness.core check")
     workflow = (ROOT / ".github/workflows/runtime-profile.yml").read_text(encoding="utf-8")
     assert "./.github/actions/fetch-data" in workflow
+
+
+def test_progress_markdown_tracks_completed_and_not_applicable_stages(tmp_path):
+    empty_md = gates.progress_markdown(tmp_path)
+    assert "(0/7)" in empty_md
+    assert "[대기] STEP 00" in empty_md
+
+    (tmp_path / "data").mkdir(parents=True)
+    (tmp_path / "data" / "data-source.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "research" / "analysis" / "_profile").mkdir(parents=True)
+    (tmp_path / "research" / "analysis" / "_profile" / "data-profile.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "research" / "analysis" / "12").mkdir(parents=True)
+    (tmp_path / "research" / "analysis" / "12" / "execution-result.json").write_text(
+        '{"status": "not_applicable"}', encoding="utf-8"
+    )
+
+    md = gates.progress_markdown(tmp_path)
+    assert "(3/7)" in md
+    assert "[완료] STEP 00" in md
+    assert "[완료] STEP 01" in md
+    assert "[미적용] STEP 05~06" in md
