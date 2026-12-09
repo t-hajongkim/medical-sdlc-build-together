@@ -17,6 +17,5 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 3. **실행 불가 모델 원칙:** 현재 환경에서 바로 못 돌리는 모델이라도 추천 목록에서 빼지 않고, 필요한 인프라를 함께 안내한다.
 
 ## 산출물과 검증
-- `build-step.yml` 이슈를 만들어 Cloud Agent에 할당 (`One Stage -> One Issue -> One PR`)
-- `research/recommended/` 출력 계약 검증 테스트를 `harness/tests/`에 추가하고 pytest 통과 확인
-- GATE 1에서 의료진이 연구 주제 1개와 핵심 질문 1문장을 고정하면 `build-analysis`로 넘긴다.
+- 합의가 끝나면 현재 작업 Draft PR에 STEP 02 코드와 `research/recommended/` 출력 검증 테스트(`harness/tests/`)를 추가하고 pytest 통과를 확인한다. (팀 비동기 요청 시에만 `build-step.yml` 이슈 사용)
+- 이어서 추천 후보 표를 의료진에게 보여 주고 `build-analysis`(STEP 03) 합의로 넘긴다.
