@@ -3,6 +3,8 @@
 **GitHub 웹페이지에서 진행합니다.** 개인 PC에 프로그램을 설치하거나 코드를 직접 쓸 필요는 없습니다.
 AI와 쉬운 말로 연구 방향을 합의하고, AI가 만든 결과를 확인한 뒤 승인(Merge)하며 우리 과에 맞는 연구 파이프라인을 한 단계씩 완성합니다.
 
+이미지는 실제 실습 화면 예시입니다. 저장소 이름과 Issue·PR 번호는 본인 화면의 값을 사용하세요. **이미지를 누르면 크게 볼 수 있습니다.**
+
 처음이라면 **1장부터 순서대로** 따라 하세요.
 중간에 멈췄다면 **7. 자동 검사 실행 승인하고 최종 반영하기**와 **10. 막혔을 때 확인하기**를 먼저 보세요.
 
@@ -75,10 +77,15 @@ AI와 쉬운 말로 연구 방향을 합의하고, AI가 만든 결과를 확인
 
 1. GitHub에 로그인되어 있는지 먼저 확인합니다.
 2. 원본 저장소 상단의 초록색 **Use this template** -> **Create a new repository**를 누릅니다.
+
+[![Use this template 메뉴에서 Create a new repository 선택](site/img/01-01-use-this-template.png)](site/img/01-01-use-this-template.png)
+
 3. **Owner**에서 본인 계정을 선택합니다.
 4. **Repository name**에 저장소 이름을 적습니다. 공백은 쓸 수 없습니다 (예: `my-medical-sdlc`).
 5. 공개 범위를 반드시 **Private**로 선택합니다.
 6. **Create repository**를 누릅니다.
+
+[![Private 비공개 저장소 생성 화면](site/img/01-02-create-private-repository.png)](site/img/01-02-create-private-repository.png)
 
 저장소가 만들어지면 주소가 `github.com/본인계정/방금만든이름`인지 확인합니다.
 여기부터는 원본이 아니라 방금 만든 내 저장소에서 진행합니다. 원본 저장소에 이슈를 남기지 마세요.
@@ -98,6 +105,8 @@ AI와 쉬운 말로 연구 방향을 합의하고, AI가 만든 결과를 확인
 3. **Allow GitHub Actions to create and approve pull requests**를 체크합니다.
 4. 바로 아래 **Save**를 누릅니다.
 
+[![Actions의 PR 자동 생성 허용 체크박스와 Save 버튼](site/img/02-01-workflow-permissions.png)](site/img/02-01-workflow-permissions.png)
+
 > 위쪽의 `Read and write permissions`를 억지로 바꿀 필요는 없습니다. 아래 체크박스와 **Save**만 맞추면 됩니다.
 
 ### 2-2. 외부 웹 공개(Pages)가 꺼져 있는지 확인하기
@@ -107,6 +116,8 @@ AI와 쉬운 말로 연구 방향을 합의하고, AI가 만든 결과를 확인
 1. 왼쪽 메뉴에서 **Pages**를 누릅니다.
 2. 내 데이터를 쓸 때는 Pages가 **꺼져 있어야(비활성화)** 정상입니다.
 3. 켜져 있다면 끄세요. 우리 결과는 공개 웹사이트가 아니라 **비공개 파일 묶음**으로 내려받아 확인합니다.
+
+[![GitHub Pages가 꺼져 있는 상태 확인](site/img/02-02-pages-disabled.png)](site/img/02-02-pages-disabled.png)
 
 ### 2-3. 라벨 정리 (선택)
 
@@ -123,7 +134,12 @@ GATE 0은 라벨이 아니라 이슈 제목과 작성자 권한으로 동작하�
 
 1. 왼쪽 목록에서 **Setup check**를 누릅니다.
 2. 오른쪽 **Run workflow** -> 펼쳐진 창의 **Run workflow**를 누릅니다.
+
+[![Setup check 수동 실행 버튼](site/img/03-01-setup-check-run.png)](site/img/03-01-setup-check-run.png)
+
 3. 실행이 끝나면(초록 체크) 실행 제목을 눌러 **요약표**를 확인합니다.
+
+[![Setup check 실행 요약표](site/img/03-02-setup-check-summary.png)](site/img/03-02-setup-check-summary.png)
 
 - **데모 연결:** 초록 체크면 정상입니다.
 - **데이터 선택:** 처음에는 `아직 안 함`으로 나오는 게 정상입니다. 다음 장에서 고릅니다.
@@ -137,14 +153,25 @@ GATE 0은 라벨이 아니라 이슈 제목과 작성자 권한으로 동작하�
 **현재 화면: 탭 1 (내 저장소 -> Issues)**
 
 1. **New issue** -> **데이터 연결 (GATE 0)**을 선택합니다.
+
+[![데이터 연결 (GATE 0) 이슈 템플릿 선택](site/img/04-01-choose-issue-template.png)](site/img/04-01-choose-issue-template.png)
+
 2. **"실제 데이터가 있나요?"**에서 하나를 고릅니다.
    - **처음 체험할 때 (합성 데모):** `아니요 - 데모 데이터로 시작` 선택 (체크리스트 없이 바로 등록 가능)
    - **내 데이터를 연결할 때 (실데이터):** `예 - 가명 처리한 내 데이터를 연결` 선택 후 아래 6개 확인 항목을 직접 읽고 **모두 체크** (현재 Azure Blob 연결은 미검증 상태입니다)
 3. **Submit new issue**를 누릅니다.
 
+[![합성 데모 데이터 선택 화면](site/img/04-02-select-synthetic-demo.png)](site/img/04-02-select-synthetic-demo.png)
+
 ### 데모를 골랐을 때
 잠시 뒤 **Pull requests** 탭에 `Data: 데모 데이터로 시작` 제안(PR)이 자동으로 열립니다.
 **이 PR을 Merge해야 데모 데이터 선택이 기록됩니다.** 이슈만 열어 둔 상태에서는 아직 선택 전입니다.
+
+[![GATE 0 데이터 선택 PR의 자동 검사 승인](site/img/04-03-gate0-approve.png)](site/img/04-03-gate0-approve.png)
+
+[![Confirm merge 버튼](site/img/04-04-confirm-merge.png)](site/img/04-04-confirm-merge.png)
+
+[![GATE 0 PR 병합 완료 상태](site/img/04-05-gate0-merged.png)](site/img/04-05-gate0-merged.png)
 
 <details>
 <summary>내 데이터(CSV, JSON)를 연결할 때 지켜야 할 3가지</summary>
@@ -180,6 +207,8 @@ PR 본문의 표를 읽고 아래 4가지를 확인합니다.
 - [ ] **집계할 열과 하위군:** 비교에 쓸 하위군 열이 빠지지 않았나요?
 - [ ] **숨겨야 할 열:** 개인정보나 판독문 원문이 분포에 나와 있지 않나요?
 
+[![STEP 01 데이터 요약표 PR 확인 화면](site/img/05-01-profile-review.png)](site/img/05-01-profile-review.png)
+
 모두 맞으면 **Merge pull request -> Confirm merge**를 누릅니다.
 이제부터 AI는 여기서 승인된 요약표(`research/analysis/_profile/data-profile.json`)만 보고 일합니다.
 
@@ -198,11 +227,16 @@ PR 본문의 표를 읽고 아래 4가지를 확인합니다.
 2. 대상 저장소 선택란에서 **내 비공개 실습 저장소**를 고릅니다.
 3. 입력창의 **에이전트 선택 메뉴**에서 **`medical-sdlc-builder`**를 선택합니다.
    - 목록에 보이지 않으면 선택한 저장소의 `main` 브랜치에 `.github/agents/medical-sdlc-builder.agent.md`가 있는지 확인하세요. 다른 저장소에만 있으면 표시되지 않습니다.
+
+[![에이전트 선택 메뉴에서 medical-sdlc-builder 선택](site/img/06-01-select-builder.png)](site/img/06-01-select-builder.png)
+
 4. 첫 메시지로 아래 문장을 입력합니다.
 
 ```text
 medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, 현재 단계 확인과 합의만 진행해 주세요.
 ```
+
+[![medical-sdlc-builder에 첫 대화 입력 화면](site/img/06-02-builder-prompt.png)](site/img/06-02-builder-prompt.png)
 
 5. Builder가 승인된 요약표(`research/analysis/_profile/data-profile.json`)를 읽고, **현황·이유·비교표·추천 선택지**를 쉬운 말로 먼저 보여 줍니다.
    - 만약 `hook errored` 등으로 요약표를 읽지 못하면 **원자료를 채팅에 붙여 넣지 말고 즉시 중단**하세요.
@@ -214,6 +248,12 @@ medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, �
 <summary>선택: 팀 협업 시 이슈 양식(build-step.yml)으로 단계별 요청하기</summary>
 
 여러 명이 비동기로 단계를 나눠 맡길 때는 기존처럼 **Issues -> New issue -> 단계 구축 요청 (Build Step)**을 작성하고 오른쪽 **Assignees**에 **Copilot**을 할당해 단계별 PR을 받을 수도 있습니다.
+
+[![단계 구축 요청 이슈 양식](site/img/07-01-build-step-form.png)](site/img/07-01-build-step-form.png)
+
+[![Assignees에서 Copilot 선택](site/img/07-02-select-copilot.png)](site/img/07-02-select-copilot.png)
+
+[![Copilot 에이전트 할당 확인](site/img/07-03-assign-agent-confirmation.png)](site/img/07-03-assign-agent-confirmation.png)
 
 </details>
 
@@ -227,15 +267,34 @@ medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, �
 
 ### 7-1. 변경 내용과 검수 결과 확인하기
 1. PR 본문 맨 위의 **진행 현황**, **한눈에 보기**, **독립 검수 결과(Reviewer)**, **가정 사항**을 읽습니다.
+
+[![Builder가 생성한 작업 Draft PR 화면](site/img/07-04-copilot-draft-pr.png)](site/img/07-04-copilot-draft-pr.png)
+
 2. **Files changed** 탭에서 안전 바닥(`harness/core/`와 기본 보안 파일)을 건드리지 않았는지 확인합니다.
+
+[![PR 상단의 Files changed 탭](site/img/08-03-files-changed.png)](site/img/08-03-files-changed.png)
+
 3. 고치고 싶은 내용이 있으면 **같은 PR의 Conversation 탭에 `@copilot`을 붙여 새 댓글**로 남깁니다. (예전 댓글을 수정(Edit)하면 AI가 다시 읽지 않을 수 있으니 꼭 새 댓글로 적으세요.)
 
 ### 7-2. 자동 검사 승인 후 Merge하기
 1. PR이 임시 상태(Draft)라면 **Ready for review**를 누릅니다. (Draft 해제는 아직 반영이 아닙니다.)
+
+[![Draft 해제를 위한 Ready for review 버튼](site/img/09-01-ready-for-review.png)](site/img/09-01-ready-for-review.png)
+
 2. PR 아래쪽에 **Approve workflows to run** (또는 **Approve and run workflows**) 버튼이 보이면 누릅니다.
+
+[![PR에서 자동 검사 실행을 허용하는 Approve workflows to run 버튼](site/img/08-01-copilot-approve-ci.png)](site/img/08-01-copilot-approve-ci.png)
+
 3. **최신 커밋의 `pull_request` 검사**가 초록 체크로 끝나는지 기다립니다. (약 2~3분) 완료된 CI 실행 요약 화면에서도 전체 파이프라인 진행 현황 표를 바로 볼 수 있습니다.
+
+[![CI 실행 요약 화면의 연구 파이프라인 진행 현황 표](site/img/08-02-ci-pipeline-progress.png)](site/img/08-02-ci-pipeline-progress.png)
+
+[![PR의 모든 CI 검사가 통과한 초록 체크 화면](site/img/08-04-pr-ci-passed.png)](site/img/08-04-pr-ci-passed.png)
+
    - **대기 시간 줄이기 팁:** `Settings -> General -> Allow auto-merge`를 켜 두면, PR에서 **Enable auto-merge**를 눌러 놓고 화면을 닫아도 검사가 통과하는 즉시 자동 머지됩니다.
 4. 초록 체크 확인 후 **Merge pull request -> Confirm merge**를 누릅니다.
+
+[![PR 최종 반영(Merged) 완료 상태](site/img/09-02-copilot-pr-merged.png)](site/img/09-02-copilot-pr-merged.png)
 
 자동 생성 PR에서는 Actions에 `workflow_dispatch`(수동 실행)와 `pull_request` 검사가 함께 표시될 수 있습니다.
 **보호 경로(안전 바닥) 검사는 `pull_request` 검사에서만 실행**되므로, 수동 실행만 성공한 상태에서는 PR을 머지하지 마세요.
@@ -251,6 +310,9 @@ medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, �
 
 - **GATE 1 (연구 선택):** STEP 02 추천 목록에서 질문 1문장 선택
 - **GATE 2 (계획 승인):** STEP 03 계획 PR에서 비교 조건과 **결론 낼 수 없는 한계** 확인 후 Merge
+
+[![GATE 2 연구 계획 PR 병합 완료 예시](site/img/09-03-gate2-plan-merged.png)](site/img/09-03-gate2-plan-merged.png)
+
 - **GATE 3 (검증 승인):** STEP 04a 사전 분석과 STEP 04b 독립 검증 PR 확인 후 Merge
 - **주의:** 연구 계획이나 보고서를 Merge하는 것은 저장소 반영이며, **실제 임상 진료 사용 승인이 아닙니다.**
 
@@ -263,7 +325,12 @@ medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, �
 **현재 화면: 탭 2 (Actions -> 완료된 실행 -> Artifacts)**
 
 1. 완료된 실행 화면 맨 아래 **Artifacts**에서 결과 묶음을 내려받습니다.
+
+[![Actions 실행 화면 하단의 비공개 대시보드 아티팩트 다운로드 예시](site/img/10-06-dashboard-artifact.png)](site/img/10-06-dashboard-artifact.png)
+
 2. 압축을 풀고 **`index.html`**을 브라우저로 엽니다. (인터넷 연결 없이 오프라인으로 열립니다.)
+
+[![오프라인 대시보드 index.html 실행 화면 예시](site/img/10-07-offline-dashboard.png)](site/img/10-07-offline-dashboard.png)
 3. 연구 유형에 맞춰 아래 항목을 확인합니다.
    - **집계 전용 결과(모델 미적용):** 분모, 비율, 최소 숨김 기준(합성 데모 `k=2`, 실데이터 `k>=5` 권고), 해석 한계
    - **모델 실행 결과:** 조건별 AUROC, Calibration, 혼동행렬, 영상 모델이면 비식별 영상과 히트맵 비교, CSV 모델이면 변수 기여도와 교차표
@@ -301,6 +368,17 @@ medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, �
 | **Approve workflows to run**이나 **Ready for review**를 눌렀는데 반영이 안 됩니다 | 검사 승인과 Draft 해제는 반영이 아닙니다. 최신 검사 통과 후 **Merge pull request**를 누르세요 |
 | PR에서 댓글을 고쳤는데 AI가 반응하지 않습니다 | 댓글 수정(Edit) 대신 `@copilot`을 붙여 **새 댓글**로 요청하세요 |
 | 완료한 PR이 목록에서 사라졌습니다 | Pull requests 상단의 **Closed** 탭을 누르면 보입니다 |
+
+<details>
+<summary>화면 예시: Chat/Agents에서 hook errored로 중단됐을 때</summary>
+
+훅 오류로 요약표를 읽지 못하면 원자료를 붙여 넣지 말고 중단한 뒤 오류 진단을 확인합니다.
+
+[![hook 오류로 작업이 중단된 화면 예시](site/img/11-01-builder-hook-stopped.png)](site/img/11-01-builder-hook-stopped.png)
+
+[![hook 오류 상세 진단 화면 예시](site/img/11-02-builder-hook-diagnostic.png)](site/img/11-02-builder-hook-diagnostic.png)
+
+</details>
 
 ### 10-3. 운영자에게 도움 요청할 때
 

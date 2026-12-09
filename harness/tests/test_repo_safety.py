@@ -9,6 +9,8 @@ from harness.tests.conftest import ROOT
 SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
 DATA_EXTENSIONS = {".csv", ".tsv", ".parquet", ".xlsx", ".xls", ".png", ".jpg", ".jpeg", ".dcm", ".nii", ".sav", ".dta"}
 ALLOWED_DATA_DIR = ROOT / "harness" / "tests" / "fixtures"
+ALLOWED_DOC_IMAGE_DIR = ROOT / "site" / "img"
+DOC_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg"}
 
 SECRET_PATTERNS = {
     "GitHub 토큰": re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}"),
@@ -44,8 +46,13 @@ def _text(path):
 
 
 def test_no_data_files_committed():
-    found = [str(p.relative_to(ROOT)) for p in _files()
-             if p.suffix.lower() in DATA_EXTENSIONS and ALLOWED_DATA_DIR not in p.parents]
+    found = [
+        str(p.relative_to(ROOT))
+        for p in _files()
+        if p.suffix.lower() in DATA_EXTENSIONS
+        and ALLOWED_DATA_DIR not in p.parents
+        and not (p.suffix.lower() in DOC_IMAGE_EXTENSIONS and ALLOWED_DOC_IMAGE_DIR in p.parents)
+    ]
     assert found == [], f"데이터 파일은 레포에 두지 않습니다: {found}"
 
 
