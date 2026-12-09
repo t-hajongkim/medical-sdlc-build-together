@@ -4,8 +4,8 @@
     "preToolUse": [
       {
         "type": "command",
-        "bash": "python -m harness.core.guard --hook",
-        "powershell": "python -m harness.core.guard --hook",
+        "bash": "if command -v python3 >/dev/null 2>&1; then exec python3 -m harness.core.guard --hook; elif command -v python >/dev/null 2>&1; then exec python -m harness.core.guard --hook; else input=$(cat); case \"$input\" in *\"edit\"*|*\"create\"*|*\"write\"*|*\"apply_patch\"*|*\"--no-verify\"*|*\"core.hooksPath\"*) case \"$input\" in *harness/core/*|*.github/hooks/*|*.github/actions/fetch-data/*|*.github/CODEOWNERS*|*.github/workflows/ci.yml*|*.github/workflows/gate0-connect.yml*|*.github/workflows/runtime-profile.yml*|*.github/workflows/setup-check.yml*|*.github/ISSUE_TEMPLATE/connect-data.yml*|*data-source.schema.json*|*data-profile.schema.json*|*--no-verify*|*core.hooksPath*) printf '{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Python이 없는 환경에서 보호된 안전 바닥 수정 시도가 감지되어 차단되었습니다.\"}\\n' ;; esac ;; esac; fi",
+        "powershell": "if (Get-Command python -ErrorAction SilentlyContinue) { python -m harness.core.guard --hook } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { python3 -m harness.core.guard --hook } elseif (Get-Command py -ErrorAction SilentlyContinue) { py -3 -m harness.core.guard --hook }",
         "cwd": ".",
         "timeoutSec": 10
       }

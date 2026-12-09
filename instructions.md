@@ -190,23 +190,28 @@ PR 본문의 표를 읽고 아래 4가지를 확인합니다.
 
 이제 우리 과에 맞는 연구 단계를 한 번에 하나씩 채웁니다.
 
-**현재 화면: 탭 3 (GitHub 상단 Copilot 아이콘 -> Chat 패널)**
+**현재 화면: 탭 3 (GitHub Agents — https://github.com/copilot/agents)**
 
-1. Copilot을 사용할 수 있는 계정과 내 비공개 저장소가 맞는지 먼저 확인합니다.
-2. GitHub 상단의 **Copilot 아이콘**을 눌러 **Chat** 패널을 열고, **`medical-sdlc-builder`** 에이전트를 선택한 뒤 아래 문장을 입력합니다.
+> **일반 Chat과 Agents는 다른 화면입니다.** 상단 Copilot 아이콘으로 여는 일반 Chat 패널에서는 사용자 지정 에이전트 선택지가 보이지 않을 수 있습니다. `medical-sdlc-builder`를 쓰려면 **GitHub Agents** 화면에서 여세요.
+
+1. Copilot을 사용할 수 있는 계정인지 확인하고, [GitHub Agents](https://github.com/copilot/agents)를 엽니다.
+2. 대상 저장소 선택란에서 **내 비공개 실습 저장소**를 고릅니다.
+3. 입력창의 **에이전트 선택 메뉴**에서 **`medical-sdlc-builder`**를 선택합니다.
+   - 목록에 보이지 않으면 선택한 저장소의 `main` 브랜치에 `.github/agents/medical-sdlc-builder.agent.md`가 있는지 확인하세요. 다른 저장소에만 있으면 표시되지 않습니다.
+4. 첫 메시지로 아래 문장을 입력합니다. 대화로 방향만 먼저 정하고 싶다면 파일 수정 없이 합의만 요청하세요.
 
 ```text
-medical sdlc 같이 만들자
+medical sdlc 같이 만들자. 지금은 파일 수정이나 PR 생성 없이, 현재 단계 확인과 합의만 진행해 주세요.
 ```
 
-3. Builder가 승인된 요약표(`research/analysis/_profile/data-profile.json`)를 읽고 다음 단계를 쉬운 말로 묻습니다.
-   - 만약 Builder가 오류로 요약표를 읽지 못하면 **원자료를 채팅에 붙여 넣지 말고 즉시 중단**하세요.
-4. 단계 선후 관계를 지켜 합의합니다.
+5. Builder가 승인된 요약표(`research/analysis/_profile/data-profile.json`)를 읽고 다음 단계를 쉬운 말로 묻습니다.
+   - 만약 `hook errored` 등으로 요약표를 읽지 못하면 **원자료를 채팅에 붙여 넣지 말고 즉시 중단**하세요.
+6. 단계 선후 관계를 지켜 합의합니다.
    - **GATE 1 (STEP 02):** 우리 과 학술지 추천 후 연구 질문 1문장 선택
    - **GATE 2 (STEP 03):** 비교 조건, 평가지표, 결론 낼 수 없는 한계를 담은 계획 PR 머지
    - **GATE 3 (STEP 04a, 04b):** 승인 쿼리 사전 분석과 다른 AI의 독립 검증 통과 후 머지
    - **STEP 05, 06:** 실제 AI 모델 실행(필요 없는 연구는 미적용으로 기록)과 비공개 결과 정리
-5. 대화가 끝나면 Builder가 **합의 내용**과 **작업 요청(Issue) 초안**을 만들어 줍니다.
+7. 대화가 끝나면 Builder가 **합의 내용**과 **작업 요청(Issue) 초안**을 만들어 줍니다.
 
 ---
 
@@ -298,6 +303,8 @@ AI가 올린 PR은 바로 합치지 않고, 먼저 자동 안전 검사를 돌�
 
 | 상황 | 먼저 확인할 것 |
 |---|---|
+| `medical-sdlc-builder`가 에이전트 목록에 안 보입니다 | 일반 Chat 패널이 아니라 [GitHub Agents](https://github.com/copilot/agents)에서 **내 비공개 저장소**를 선택했는지, `main`에 `.github/agents/medical-sdlc-builder.agent.md`가 있는지 확인합니다 |
+| Chat/Agents에서 `hook errored`가 뜨며 파일 읽기가 막힙니다 | **원자료를 채팅에 붙여 넣지 말고 중단**하세요. `.github/hooks/harness.json`이 Linux 환경의 `python3`를 우선 호출하는지(구버전 `python` 단독 호출 시 오류) 운영자와 확인합니다 |
 | **Settings** 탭이 안 보입니다 | 원본 저장소가 아니라 **내 저장소**인지 확인합니다 |
 | 자동 PR 생성이 `403` 오류로 실패합니다 | **2-1**의 `Allow GitHub Actions to create and approve pull requests` 체크와 **Save**를 다시 확인합니다 |
 | Copilot PR 실행 승인이 API `403`으로 거절됩니다 | PR 생성 권한 오류와 다릅니다. GitHub PR 웹 화면의 **Approve workflows to run** 버튼을 직접 누르세요 |

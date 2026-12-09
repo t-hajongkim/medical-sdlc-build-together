@@ -81,3 +81,12 @@ def test_hook_cli_outputs_copilot_deny_json_with_exit_zero():
     decision = json.loads(proc.stdout)
     assert decision["permissionDecision"] == "deny"
     assert "profile.py" in decision["permissionDecisionReason"]
+
+
+def test_hooks_json_prefers_python3_on_bash():
+    from harness.tests.conftest import read_json
+
+    cfg = read_json(".github/hooks/harness.json")
+    hook = cfg["hooks"]["preToolUse"][0]
+    assert "python3" in hook["bash"]
+    assert "powershell" in hook
