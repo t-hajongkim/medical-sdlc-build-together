@@ -61,8 +61,8 @@
   <g transform="translate(292 422) scale(1.5)" fill="#0078d4">
     <path d="M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C10.3817 22 8.81782 21.6146 7.41286 20.888L3.58704 21.9553C2.92212 22.141 2.23258 21.7525 2.04691 21.0876C1.98546 20.8676 1.98549 20.6349 2.04695 20.4151L3.11461 16.5922C2.38637 15.186 2 13.6203 2 12C2 6.47715 6.47715 2 12 2ZM12 3.5C7.30558 3.5 3.5 7.30558 3.5 12C3.5 13.4696 3.87277 14.8834 4.57303 16.1375L4.72368 16.4072L3.61096 20.3914L7.59755 19.2792L7.86709 19.4295C9.12006 20.1281 10.5322 20.5 12 20.5C16.6944 20.5 20.5 16.6944 20.5 12C20.5 7.30558 16.6944 3.5 12 3.5ZM8.75 13H13.2483C13.6625 13 13.9983 13.3358 13.9983 13.75C13.9983 14.1297 13.7161 14.4435 13.35 14.4932L13.2483 14.5H8.75C8.33579 14.5 8 14.1642 8 13.75C8 13.3703 8.28215 13.0565 8.64823 13.0068L8.75 13H13.2483H8.75ZM8.75 9.5H15.2545C15.6687 9.5 16.0045 9.83579 16.0045 10.25C16.0045 10.6297 15.7223 10.9435 15.3563 10.9932L15.2545 11H8.75C8.33579 11 8 10.6642 8 10.25C8 9.8703 8.28215 9.55651 8.64823 9.50685L8.75 9.5H15.2545H8.75Z"/>
   </g>
-  <text x="310" y="488" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#201f1e">4. Builder 채팅 합의 · 임시 작업함(Draft PR) 누적</text>
-  <text x="310" y="510" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12.5" fill="#605e5c">비교표와 선택지 확인 -> 합의 단계를 하나의 PR에 누적</text>
+  <text x="310" y="488" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#201f1e">4. Builder 채팅 고정 · 임시 작업함(Draft PR) 누적</text>
+  <text x="310" y="510" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12.5" fill="#605e5c">데이터·고정 모델(.sh) 확정 -> 하나의 PR에 누적</text>
 
   <!-- Card 5 (630..1090) -->
   <rect x="630" y="402" width="460" height="144" fill="#f3f2f1" stroke="#d2d0ce"/>
@@ -84,8 +84,8 @@
   <g transform="translate(1397 422) scale(1.5)" fill="#107c10">
     <path d="M8.75 11.5C8.33579 11.5 8 11.8358 8 12.25C8 12.6642 8.33579 13 8.75 13H15.25C15.6642 13 16 12.6642 16 12.25C16 11.8358 15.6642 11.5 15.25 11.5H8.75ZM8.75 14.25C8.33579 14.25 8 14.5858 8 15C8 15.4142 8.33579 15.75 8.75 15.75H15.25C15.6642 15.75 16 15.4142 16 15C16 14.5858 15.6642 14.25 15.25 14.25H8.75ZM8.75 17C8.33579 17 8 17.3358 8 17.75C8 18.1642 8.33579 18.5 8.75 18.5H15.25C15.6642 18.5 16 18.1642 16 17.75C16 17.3358 15.6642 17 15.25 17H8.75ZM13.585 2.586L19.414 8.414C19.789 8.789 20 9.298 20 9.828V20C20 21.104 19.104 22 18 22H6C4.896 22 4 21.104 4 20V4C4 2.896 4.896 2 6 2H12.172C12.6865 2 13.2194 2.22035 13.585 2.586ZM18 20.5C18.276 20.5 18.5 20.275 18.5 20V10H14C12.896 10 12 9.104 12 8V3.5H6C5.724 3.5 5.5 3.725 5.5 4V20C5.5 20.275 5.724 20.5 6 20.5H18ZM17.378 8.5L13.5 4.621V8C13.5 8.275 13.724 8.5 14 8.5H17.378Z"/>
   </g>
-  <text x="1415" y="488" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#201f1e">6. GATE 1~3 단계별 승인 · 비공개 대시보드 확인</text>
-  <text x="1415" y="510" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12.5" fill="#605e5c">실제 연구 실행 -> 비공개 결과 파일 내려받아 index.html 열람</text>
+  <text x="1415" y="488" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="15" font-weight="600" fill="#201f1e">6. GATE 1~3 승인 · 나란히 비교 대시보드 확인</text>
+  <text x="1415" y="510" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12.5" fill="#605e5c">분기 없이 실행 -> 딥다이브 vs 우리 결과 index.html 열람</text>
 
   <!-- ARROWS -->
   <g fill="none" stroke="#3b3a39" stroke-width="1.6" marker-end="url(#ah)">

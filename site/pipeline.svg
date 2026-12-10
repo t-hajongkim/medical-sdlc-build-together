@@ -125,8 +125,8 @@
     <rect x="9" y="9" width="30" height="30" rx="7" fill="#0078d4"/>
     <path d="M24 15 L26.6 21.4 L33 24 L26.6 26.6 L24 33 L21.4 26.6 L15 24 L21.4 21.4 z" fill="#fff"/>
   </g>
-  <text x="1083" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">AI 모델 실행</text>
-  <text x="1083" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">합의된 조건으로 측정</text>
+  <text x="1083" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">고정 모델 (선택)</text>
+  <text x="1083" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">사전 고정 · .sh 연결</text>
 
   <!-- BOTTOM-RIGHT CONTAINER: Result Delivery -->
   <rect x="1230" y="485" width="450" height="250" fill="#0078d4" fill-opacity="0.035" stroke="#0078d4" stroke-width="1.6"/>
@@ -141,8 +141,8 @@
   <g transform="translate(1330 565) scale(1.5)" fill="#0078d4">
     <path d="M8.75 11.5C8.33579 11.5 8 11.8358 8 12.25C8 12.6642 8.33579 13 8.75 13H15.25C15.6642 13 16 12.6642 16 12.25C16 11.8358 15.6642 11.5 15.25 11.5H8.75ZM8.75 14.25C8.33579 14.25 8 14.5858 8 15C8 15.4142 8.33579 15.75 8.75 15.75H15.25C15.6642 15.75 16 15.4142 16 15C16 14.5858 15.6642 14.25 15.25 14.25H8.75ZM8.75 17C8.33579 17 8 17.3358 8 17.75C8 18.1642 8.33579 18.5 8.75 18.5H15.25C15.6642 18.5 16 18.1642 16 17.75C16 17.3358 15.6642 17 15.25 17H8.75ZM13.585 2.586L19.414 8.414C19.789 8.789 20 9.298 20 9.828V20C20 21.104 19.104 22 18 22H6C4.896 22 4 21.104 4 20V4C4 2.896 4.896 2 6 2H12.172C12.6865 2 13.2194 2.22035 13.585 2.586ZM18 20.5C18.276 20.5 18.5 20.275 18.5 20V10H14C12.896 10 12 9.104 12 8V3.5H6C5.724 3.5 5.5 3.725 5.5 4V20C5.5 20.275 5.724 20.5 6 20.5H18ZM17.378 8.5L13.5 4.621V8C13.5 8.275 13.724 8.5 14 8.5H17.378Z"/>
   </g>
-  <text x="1347.5" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">평가 보고서</text>
-  <text x="1347.5" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">성능표와 오류 사례</text>
+  <text x="1347.5" y="630" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="14.5" font-weight="600" fill="#201f1e">나란히 비교 리포트</text>
+  <text x="1347.5" y="649" text-anchor="middle" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="12" fill="#605e5c">논문 딥다이브 vs 우리 결과</text>
 
   <!-- Result Card 2: 비공개 결과 확인 (1475..1660) -->
   <rect x="1475" y="544" width="185" height="132" fill="#f3f2f1" stroke="#d2d0ce"/>
