@@ -16,7 +16,7 @@ from pathlib import Path
 
 from harness.core import gates
 from harness.core.bundle import BundleError, create_bundle
-from harness.core.capability import assess_capability
+from harness.core.capability import assess_capability, check_build_time_target
 from harness.core.checks import role_counts, run_checks
 from harness.core.profile import profile, same_content, summary_markdown
 from harness.core.query import QueryError, run_approved_query
@@ -73,6 +73,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     cap = sub.add_parser("capability")
     cap.add_argument("analysis")
+
+    ct = sub.add_parser("check-target")
+    ct.add_argument("target", choices=["none", "github-actions-cpu", "azure-ai-foundry"])
 
     bn = sub.add_parser("bundle")
     bn.add_argument("issue_dir")
@@ -184,6 +187,13 @@ def _cmd_capability(a: argparse.Namespace) -> None:
     print(json.dumps(verdict, ensure_ascii=False, indent=2))
 
 
+def _cmd_check_target(a: argparse.Namespace) -> None:
+    verdict = check_build_time_target(a.target)
+    print(json.dumps(verdict, ensure_ascii=False, indent=2))
+    if not verdict["ready"]:
+        sys.exit(1)
+
+
 def _cmd_bundle(a: argparse.Namespace) -> None:
     try:
         manifest = create_bundle(a.issue_dir, a.out)
@@ -226,6 +236,7 @@ HANDLERS = {
     "query": _cmd_query,
     "draft-spec": _cmd_draft_spec,
     "capability": _cmd_capability,
+    "check-target": _cmd_check_target,
     "bundle": _cmd_bundle,
     "progress": _cmd_progress,
     "gate0": _cmd_gate0,

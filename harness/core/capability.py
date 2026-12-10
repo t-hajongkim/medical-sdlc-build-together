@@ -1,9 +1,9 @@
-"""STEP 05 실행 가능성 판단기 (고정 부품).
+"""STEP 05 실행 환경 점검기 (고정 부품).
 
-STEP 04a 의 모델 실행 요청서(model_request)와 현재 실행 환경
-(GitHub Actions CPU 기본 vs Azure AI Foundry 연결 여부)을 비교한다.
-실행할 수 없는 모델은 에러로 중단하지 않고, execution-result.schema.json 규격의
-blocked_capability 결과와 필요한 인프라 안내를 만든다.
+D-021 원칙에 따라 모델 선택과 환경 연결 확인(Actions CPU Custom vs Azure AI Foundry)은
+Build-time 채팅 시점에 `check_build_time_target()` 으로 1회 확정·고정한다.
+기존 `assess_capability()` 와 `build_blocked_result()` 는 하위 호환성과
+계약(`execution-result.schema.json`) 검증을 위해 유지한다.
 """
 import os
 from datetime import datetime, timezone
@@ -18,6 +18,51 @@ def detect_environment() -> dict:
         "github-actions-cpu": True,
         "azure-ai-foundry": foundry_connected,
         "none": True,
+    }
+
+
+def check_build_time_target(target: str, env: dict | None = None) -> dict:
+    """Build-time 채팅에서 선택한 고정 모델 옵션의 연결 상태를 1회 점검한다."""
+    avail = env if env is not None else detect_environment()
+    if target == "none":
+        return {
+            "model_mode": "literature-only",
+            "target": "none",
+            "ready": True,
+            "requires_converter_script": False,
+            "guidance": "모델 없음(문헌 딥다이브 전용): 모델 실행 없이 후보 논문(Candidate)과 딥다이브·승인 쿼리 분석으로 고정합니다.",
+        }
+    if target == "github-actions-cpu":
+        return {
+            "model_mode": "fixed-model",
+            "target": "github-actions-cpu",
+            "ready": bool(avail.get("github-actions-cpu", True)),
+            "requires_converter_script": True,
+            "guidance": "고정 모델(Actions CPU Custom): GitHub Actions Ubuntu CPU 러너에서 바로 실행할 수 있습니다. Build-time에 데이터-모델 변환 스크립트(.sh)를 생성해 고정하세요.",
+        }
+    if target == "azure-ai-foundry":
+        connected = bool(avail.get("azure-ai-foundry", False))
+        if connected:
+            return {
+                "model_mode": "fixed-model",
+                "target": "azure-ai-foundry",
+                "ready": True,
+                "requires_converter_script": True,
+                "guidance": "고정 모델(Azure AI Foundry): AZURE_FOUNDRY_ENDPOINT 연결이 확인되었습니다. Build-time에 변환 스크립트(.sh)를 생성해 고정하세요.",
+            }
+        return {
+            "model_mode": "fixed-model",
+            "target": "azure-ai-foundry",
+            "ready": False,
+            "requires_converter_script": True,
+            "guidance": "AZURE_FOUNDRY_ENDPOINT가 설정되지 않았습니다. Settings -> Secrets/Variables에 Foundry 연결 정보를 먼저 등록하거나, Actions CPU Custom(또는 모델 없음)으로 고정해 주세요.",
+        }
+    return {
+        "model_mode": "unknown",
+        "target": target,
+        "ready": False,
+        "requires_converter_script": False,
+        "guidance": f"지원하지 않는 실행 환경입니다({target}). none, github-actions-cpu, azure-ai-foundry 중 하나를 선택하세요.",
     }
 
 

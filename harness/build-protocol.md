@@ -4,9 +4,9 @@
 
 ## 1. Build-time(제작)과 Runtime(실제 연구)의 분리
 
-- **Build-time (함께 만들기):** 의료진이 GitHub Agents에서 `medical-sdlc-builder`와 대화하며 한 단계씩 합의하고, **하나의 작업 Draft PR**에 STEP 02~06을 차례로 누적합니다. 조립이 끝나면 `medical-sdlc-reviewer`로 검수를 받은 뒤 **마지막에 1번**만 CI 실행 승인과 Merge를 진행합니다.
-- **PR 이후 CI:** 에이전트가 자체 환경에서 돌린 테스트와 별개로, 권한자가 `Approve workflows to run`을 눌러 최신 커밋의 `pull_request` CI(보호 경로 검사 + pytest)를 통과시킨 뒤 머지합니다.
-- **Runtime (실제 연구 실행):** 완성된 파이프라인을 실제 데이터에 돌릴 때는 `GATE 1(질문 선택) -> GATE 2(계획 승인) -> GATE 3(사전 분석과 독립 검증)` 단계마다 의료진이 직접 확인하고 Merge합니다.
+- **Build-time (함께 만들기 — Input/Output 고정):** 의료진이 GitHub Agents에서 `medical-sdlc-builder`와 대화하며 단일 파이프라인의 **Input(데이터·문헌 소스)**과 **Output(고정 모델 옵션: 없음 / 기본 데모 모델 / 연구자 지참 모델 + `.sh` 변환 스크립트)**을 확정·고정(Freeze)합니다. 합의된 단계는 **하나의 작업 Draft PR**에 차례로 누적하며, 조립이 끝나면 `medical-sdlc-reviewer`로 검수를 받은 뒤 **마지막에 1번**만 CI 실행 승인과 Merge를 진행합니다.
+- **PR 이후 CI:** 에이전트가 자체 환경에서 돌린 테스트와 별개로, 권한자가 `Approve workflows to run`을 눌러 최신 커밋의 `pull_request` CI(보호 경로 검사 + 정합성·안전 `pytest`)를 통과시킨 뒤 머지합니다.
+- **Runtime (실제 연구 실행 — 분기 0):** 완성된 파이프라인을 실제 데이터에 돌릴 때는 런타임 모델 분기 없이 `GATE 1(후보 논문 선택) -> GATE 2(계획 승인) -> GATE 3(딥다이브·승인 쿼리·독립 검증)` 단계마다 의료진이 확인하고 Merge합니다. 결과는 **논문 딥다이브 vs 우리 고정 모델/데이터 결과**를 나란히 비교합니다. 데이터 스키마나 모델을 바꾸고 싶으면 채팅으로 새 파이프라인을 다시 생성합니다.
 
 ## 2. 채팅 중심 제작 루프 (1단계 = 1합의, 단일 Draft PR 누적)
 
