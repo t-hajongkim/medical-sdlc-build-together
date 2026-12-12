@@ -10,8 +10,9 @@ Build-time 채팅에서 확정한 **고정 모델 1종**과 **데이터-모델 �
 
 ## 합의할 항목 (Build-time 1회 고정, D-021)
 1. **고정 모델 1종 선택 및 1회 연결 점검:**
-   - **원칙 (연구자 지참):** 실제 연구에서는 연구자 본인이 쓸 모델(Actions CPU Custom 또는 Azure AI Foundry)을 가져온다.
-   - **실습 해피 패스:** 현장 실습용으로 데모 데이터셋(`demo-postgres`)에 알맞은 기본 모델 1종을 미리 준비해 두고, 채팅에서 선택하면 `.sh`로 바로 세팅한다.
+   - **실습 해피 패스 (추천 A):** 템플릿에 미리 내장된 기본 데모 모델(`harness/demo_model/baseline.py`, GitHub Actions CPU)을 고정하고, `harness/demo_model/prepare_model_input.sh`를 참고해 `research/scripts/prepare_model_input.sh`를 스키마에 맞게 세팅한다.
+   - **원칙 (연구자 지참 B):** 실제 연구에서는 연구자 본인이 쓸 모델(Actions CPU Custom 또는 Azure AI Foundry)을 가져온다.
+   - **모델 미적용 (C):** 모델 없이 문헌 딥다이브와 승인 집계만 진행할 때는 `not_applicable`로 기록한다.
    - 채팅 단계에서 `python -m harness.core check-target <target>`으로 연결 가능 여부를 **1회 사전 점검**하고, 런타임에서는 모델/환경 분기를 하지 않는다.
    - 모델이나 데이터 스키마가 바뀌면 런타임에서 분기하지 않고 채팅으로 새 파이프라인을 다시 생성한다.
 2. **데이터-모델 변환 스크립트(`.sh`) 사전 생성:**

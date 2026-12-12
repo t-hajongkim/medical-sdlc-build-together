@@ -5,16 +5,22 @@
   "description": "분석 에이전트와 분리된 검증 단계가 analysis.json의 수치 일치, 근거 누락, 과장된 인과 해석, 소규모 칸 보호를 재검증한 결과.",
   "type": "object",
   "required": [
-    "issue_number",
     "verified_at",
     "target_file",
     "passed",
     "checks",
     "blocking_issues"
   ],
+  "anyOf": [
+    { "required": ["issue_number"] },
+    { "required": ["study_id"] }
+  ],
   "additionalProperties": false,
   "properties": {
     "issue_number": { "type": "integer", "minimum": 1 },
+    "study_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "build_pr": { "type": "integer", "minimum": 1 },
+    "data_connection_issue": { "type": "integer", "minimum": 1 },
     "verified_at": { "type": "string", "minLength": 10 },
     "target_file": {
       "description": "검증 대상 파일 (예: research/analysis/12/analysis.json)",

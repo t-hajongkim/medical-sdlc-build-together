@@ -5,7 +5,6 @@
   "description": "승인된 쿼리로 코호트 적합성을 사전 분석하고, 모델로만 답할 수 있는 부분은 실행 요청서로 작성한다. 이 단계에서 모델 성능을 지어내지 않는다.",
   "type": "object",
   "required": [
-    "issue_number",
     "generated_at",
     "verdict",
     "verdict_reason",
@@ -14,9 +13,20 @@
     "evidence",
     "model_request"
   ],
+  "anyOf": [
+    { "required": ["issue_number"] },
+    { "required": ["study_id"] }
+  ],
   "additionalProperties": false,
   "properties": {
     "issue_number": { "type": "integer", "minimum": 1 },
+    "study_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "build_pr": { "type": "integer", "minimum": 1 },
+    "data_connection_issue": { "type": "integer", "minimum": 1 },
+    "disclosure_status": {
+      "description": "결과 공개 상태: not_run(미실행), withheld(실행했으나 최소 건수 기준 미달로 공개 보류), publishable(공개 가능한 집계)",
+      "enum": ["not_run", "withheld", "publishable"]
+    },
     "generated_at": { "type": "string", "minLength": 10 },
     "verdict": {
       "description": "데이터 적합성 판정: applicable(적용 가능), conditional(조건부), insufficient(불충분)",

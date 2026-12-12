@@ -98,6 +98,30 @@ def preflight(source_type: str, *, private: str, pages: str) -> list[str]:
     return problems
 
 
+def verify_approved_execution(
+    spec: dict,
+    *,
+    plan_id: str,
+    merge_sha: str,
+    private: str,
+    pages: str,
+    expected_demo_image: str | None = None,
+) -> list[str]:
+    """승인된 계획 식별자, 머지 커밋, 데이터 원천과 레포 정책을 공통으로 검증한다."""
+    problems = preflight(spec["type"], private=private, pages=pages)
+    if not (plan_id or "").strip():
+        problems.append("승인된 연구 계획 식별자(plan_id)가 비어 있습니다.")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", (merge_sha or "").strip()):
+        problems.append("승인된 머지 커밋 SHA(merge_sha)가 올바르지 않습니다.")
+    if spec["type"] == "demo-postgres" and expected_demo_image:
+        actual = spec.get("demo", {}).get("image", "")
+        if actual != expected_demo_image:
+            problems.append(
+                f"연결된 데모 이미지({actual})가 승인된 데모 이미지({expected_demo_image})와 다릅니다."
+            )
+    return problems
+
+
 def setup_report(*, demo_ok: bool, chosen: bool, source_type: str, private: str, pages: str,
                  chosen_ok: bool) -> tuple[str, bool]:
     rows, failures = [], []

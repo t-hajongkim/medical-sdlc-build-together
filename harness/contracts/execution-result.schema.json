@@ -5,7 +5,6 @@
   "description": "STEP 05 모델 실행과 STEP 06 평가 결과를 묶는 출력 계약. 실행 불가 시에도 필요 환경(Azure AI Foundry 등)을 구조화해 기록한다.",
   "type": "object",
   "required": [
-    "issue_number",
     "executed_at",
     "status",
     "runtime",
@@ -15,9 +14,20 @@
     "conditions",
     "limitations"
   ],
+  "anyOf": [
+    { "required": ["issue_number"] },
+    { "required": ["study_id"] }
+  ],
   "additionalProperties": false,
   "properties": {
     "issue_number": { "type": "integer", "minimum": 1 },
+    "study_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "build_pr": { "type": "integer", "minimum": 1 },
+    "data_connection_issue": { "type": "integer", "minimum": 1 },
+    "disclosure_status": {
+      "description": "결과 공개 상태: not_run(미실행), withheld(실행했으나 최소 건수 기준 미달로 공개 보류), publishable(공개 가능한 집계)",
+      "enum": ["not_run", "withheld", "publishable"]
+    },
     "executed_at": { "type": "string", "minLength": 10 },
     "status": {
       "description": "completed(실행 완료), not_applicable(모델 미적용 연구), blocked_capability(GPU/Foundry 등 환경 부족으로 미실행), failed(실행 오류)",

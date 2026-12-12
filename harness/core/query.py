@@ -128,6 +128,48 @@ def execute_query(source, sql: str, params: dict | None = None, *, min_cell_size
     return suppress_rows(rows, min_cell_size)
 
 
+def check_publishability(rows: list[dict], min_cell_size: int) -> dict:
+    """조회 결과가 최소 건수 기준을 충족해 공개 가능한지 판정하고 안전한 행만 분리한다."""
+    if not rows:
+        return {
+            "disclosure_status": "not_run",
+            "safe_rows": [],
+            "withheld_count": 0,
+            "reason": "집계된 행이 없어 아직 공개할 결과가 없습니다.",
+        }
+
+    suppressed_marker = f"<{min_cell_size}"
+    safe_rows = []
+    withheld_count = 0
+    for row in rows:
+        has_suppressed = any(
+            v == suppressed_marker
+            or (isinstance(v, int) and not isinstance(v, bool) and 0 < v < min_cell_size)
+            for v in row.values()
+        )
+        if has_suppressed:
+            withheld_count += 1
+        else:
+            safe_rows.append(row)
+
+    if withheld_count > 0:
+        return {
+            "disclosure_status": "withheld",
+            "safe_rows": safe_rows,
+            "withheld_count": withheld_count,
+            "reason": (
+                f"전체 {len(rows)}행 중 {withheld_count}행이 최소 숨김 기준(k={min_cell_size})에 "
+                "미달해 해당 행의 표 공개를 보류했습니다. 임계값은 낮추지 않습니다."
+            ),
+        }
+    return {
+        "disclosure_status": "publishable",
+        "safe_rows": safe_rows,
+        "withheld_count": 0,
+        "reason": f"모든 {len(rows)}행이 최소 숨김 기준(k={min_cell_size})을 충족합니다.",
+    }
+
+
 def run_approved_query(
     source,
     spec: dict,

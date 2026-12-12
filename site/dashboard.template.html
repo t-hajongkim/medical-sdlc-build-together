@@ -542,12 +542,31 @@
 
     var conds = ex.conditions || [];
     var vis = ex.visuals || {};
+    var disc = ex.disclosure_status || (ex.status === "not_applicable" ? "not_run" : "publishable");
+    var isSuppressedVal = function (v) { return typeof v === "string" && /^<[0-9]+$/.test(v); };
+    var safeConds = conds.filter(function (c) {
+      if (isSuppressedVal(c.n_records)) return false;
+      var vals = Object.keys(c.metrics || {}).map(function (k) { return c.metrics[k]; });
+      return !vals.some(isSuppressedVal);
+    });
+    var withheldCondCount = conds.length - safeConds.length;
+    if (withheldCondCount > 0 && disc === "publishable") disc = "withheld";
+
+    var discLabel = disc === "publishable" ? "공개 가능" : (disc === "withheld" ? "공개 보류 (정상 결과)" : "미실행");
+    var discBanner = disc === "withheld"
+      ? '<div class="panel" style="border-color:#e6c675;background:#fff4ce;"><h3>표 공개 보류 안내 (정상 결과)</h3><p>최소 숨김 기준(k=' + esc(ex.suppressed_below) + ')에 미달한 ' + withheldCondCount + '개 조건은 안전을 위해 표시하지 않습니다. 기준을 낮추지 않고 안전한 행만 보여 줍니다.</p></div>'
+      : (ex.status === "not_applicable"
+        ? '<div class="panel"><h3>모델 미적용 연구 (정상 결과)</h3><p>이 연구는 모델 실행 없이 문헌 딥다이브와 승인 집계만으로 완료되었습니다.</p></div>'
+        : "");
+
     var metricBars = [];
-    conds.forEach(function (c) {
+    safeConds.forEach(function (c) {
       var keys = Object.keys(c.metrics || {});
       if (keys.length) {
         var first = keys[0];
-        metricBars.push({ label: c.name + " (" + first + ")", value: c.metrics[first], display: c.metrics[first] });
+        if (typeof c.metrics[first] === "number") {
+          metricBars.push({ label: c.name + " (" + first + ")", value: c.metrics[first], display: c.metrics[first] });
+        }
       }
     });
 
@@ -561,15 +580,15 @@
     var sideItems = (ex.limitations || []).map(function (x) { return ["주의", x]; });
     if (ex.capability_guidance) sideItems.unshift(["보류", ex.capability_guidance]);
 
-    var rows = conds.map(function (c) {
+    var rows = safeConds.map(function (c) {
       var mTxt = Object.keys(c.metrics || {}).map(function (k) { return k + "=" + c.metrics[k]; }).join(", ");
       return [c.name, c.n_records, mTxt || "—"];
     });
 
-    return renderKpis([
+    return discBanner + renderKpis([
       ["실행 상태", ex.status, ex.model ? (ex.model.name + " " + ex.model.version) : ""],
-      ["실행 환경", ex.runtime, ex.model && ex.model.is_substitute ? "대체 모델 비교" : "원 모델"],
-      ["비교 조건", conds.length + "개", "<" + ex.suppressed_below + " 숨김"],
+      ["공개 상태", discLabel, "<" + ex.suppressed_below + " 숨김"],
+      ["실행 환경", ex.runtime, ex.model && ex.model.is_substitute ? "기본 기준선 비교" : "원 모델"],
       ["전달 방식", ex.delivery || "artifact", "비공개 전용"]
     ], false) +
     '<div class="split84">' +
@@ -580,7 +599,7 @@
       '<div class="panel"><h3>해석 한계와 안내</h3>' + renderSideList(sideItems.length ? sideItems : [["대기", "기록 없음"]]) + '</div>' +
     '</div>' +
     renderModalitySlot(ex) +
-    '<div class="panel"><h3>조건별 성능 근거표</h3>' + renderTable(["조건", "표본 수 (n)", "평가지표"], rows, "실행 조건 결과 없음") + '</div>';
+    '<div class="panel"><h3>조건별 성능 근거표</h3>' + renderTable(["조건", "표본 수 (n)", "평가지표"], rows, "최소 건수 기준을 충족한 공개 가능 조건이 없어 표를 보류했습니다.") + '</div>';
   }
 
   function renderSummaryView() {

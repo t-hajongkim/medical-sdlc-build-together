@@ -5,7 +5,6 @@
   "description": "GATE 1에서 고른 연구 질문을 실행 가능한 비교 조건과 평가지표로 고정한다. 결론 낼 수 없는 한계를 반드시 먼저 명시한다.",
   "type": "object",
   "required": [
-    "issue_number",
     "created_at",
     "research_question",
     "record_unit",
@@ -15,9 +14,20 @@
     "limitations",
     "cannot_conclude"
   ],
+  "anyOf": [
+    { "required": ["issue_number"] },
+    { "required": ["study_id"] }
+  ],
   "additionalProperties": false,
   "properties": {
     "issue_number": { "type": "integer", "minimum": 1 },
+    "study_id": {
+      "description": "단일 PR 구축처럼 연구 이슈가 없을 때 쓰는 연구 식별자 (예: cxr-no-finding-ap-pa)",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "build_pr": { "type": "integer", "minimum": 1 },
+    "data_connection_issue": { "type": "integer", "minimum": 1 },
     "created_at": { "type": "string", "minLength": 10 },
     "reference_paper": { "type": "string" },
     "research_question": {

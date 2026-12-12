@@ -1,10 +1,25 @@
-"""D-021 Build-time Input/Output 고정 및 CI 정합성 검사 테스트."""
+"""D-021/D-022 Build-time Input/Output 고정, 기본 데모 모델, 공통 실행 검증 테스트."""
+import json
+import os
 import re
 from pathlib import Path
 
-from harness.core.capability import check_build_time_target
+from jsonschema import Draft202012Validator
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from harness.core.capability import check_build_time_target
+from harness.core.gates import verify_approved_execution
+from harness.core.query import check_publishability
+from harness.demo_model.baseline import run_demo_baseline
+from harness.tests.conftest import ROOT as REPO_ROOT
+
+FIXTURES = REPO_ROOT / "harness" / "tests" / "fixtures"
+
+
+def _read_text(path: Path) -> str:
+    raw = str(path.resolve())
+    if os.name == "nt" and not raw.startswith("\\\\?\\"):
+        raw = "\\\\?\\" + raw
+    return Path(raw).read_text(encoding="utf-8")
 
 SECRET_PATTERNS = [
     re.compile(r"(?:api[_-]?key|secret|password|token)\s*=\s*['\"][^'\"$]{8,}['\"]", re.IGNORECASE),
@@ -49,21 +64,92 @@ def test_d021_guidance_consistency():
     decisions = (REPO_ROOT / "research" / "specs" / "decisions.md").read_text(encoding="utf-8")
     builder = (REPO_ROOT / ".github" / "agents" / "medical-sdlc-builder.agent.md").read_text(encoding="utf-8")
     build_model = (REPO_ROOT / ".github" / "skills" / "build-model" / "SKILL.md").read_text(encoding="utf-8")
+    copilot_inst = (REPO_ROOT / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
 
     assert "## D-021" in decisions
+    assert "## D-022" in decisions
     assert "단일 파이프라인" in builder
+    assert "한 화면에 결정 하나" in builder
+    assert "[skip ci]" in builder and "[skip ci]" in copilot_inst
     assert "check-target" in builder and "check-target" in build_model
     assert "prepare_model_input.sh" in build_model
 
 
 def test_research_shell_scripts_follow_safety_rules():
-    """Build-time 에 생성된 research/scripts/*.sh 가 안전 규칙을 지키는지 CI 에서 검사한다."""
-    scripts_dir = REPO_ROOT / "research" / "scripts"
-    if not scripts_dir.exists():
-        return
+    """Build-time 에 생성된 research/scripts/*.sh 와 기본 데모 .sh 가 안전 규칙을 지키는지 검사한다."""
+    candidates = []
+    for folder in (REPO_ROOT / "research" / "scripts", REPO_ROOT / "harness" / "demo_model"):
+        if folder.exists():
+            candidates.extend(folder.glob("*.sh"))
 
-    for script in scripts_dir.glob("*.sh"):
+    assert candidates, "기본 데모 .sh 스크립트가 harness/demo_model/ 에 있어야 합니다."
+    for script in candidates:
         text = script.read_text(encoding="utf-8")
         assert "set -euo pipefail" in text, f"{script.name} 에 'set -euo pipefail' 이 필요합니다."
         for pat in SECRET_PATTERNS:
             assert not pat.search(text), f"{script.name} 에 비밀 값 하드코딩 의심 패턴이 있습니다."
+
+
+def test_builtin_demo_model_runs_and_matches_execution_contract():
+    result = run_demo_baseline(
+        FIXTURES / "tiny-source.json",
+        label_col="complication",
+        positive_label="none",
+        group_col="sex",
+        group_values=["F", "M"],
+        file_path=str(FIXTURES / "tiny.csv"),
+        study_id="demo-surgery-sex-complication",
+    )
+    schema = json.loads(
+        _read_text(REPO_ROOT / "harness" / "contracts" / "execution-result.schema.json")
+    )
+    errors = list(Draft202012Validator(schema).iter_errors(result))
+    assert errors == [], f"기본 데모 모델 출력이 계약을 위반함: {errors}"
+    assert result["runtime"] == "github-actions-cpu"
+    assert result["model"]["is_substitute"] is True
+    assert result["study_id"] == "demo-surgery-sex-complication"
+    assert result["disclosure_status"] in ("publishable", "withheld")
+
+
+def test_check_publishability_three_states():
+    assert check_publishability([], 2)["disclosure_status"] == "not_run"
+
+    ok = check_publishability([{"group": "AP", "n": 10}, {"group": "PA", "n": 20}], 2)
+    assert ok["disclosure_status"] == "publishable"
+    assert len(ok["safe_rows"]) == 2
+
+    held = check_publishability([{"group": "AP", "n": "<2"}, {"group": "PA", "n": 20}], 2)
+    assert held["disclosure_status"] == "withheld"
+    assert held["withheld_count"] == 1
+    assert held["safe_rows"] == [{"group": "PA", "n": 20}]
+
+
+def test_verify_approved_execution_checks_lineage_and_policy():
+    demo_spec = {
+        "type": "demo-postgres",
+        "demo": {"image": "ghcr.io/hy2219/medical-sdlc-db@sha256:" + "a" * 64},
+    }
+    assert verify_approved_execution(
+        demo_spec,
+        plan_id="cxr-no-finding",
+        merge_sha="0764021",
+        private="true",
+        pages="disabled",
+        expected_demo_image=demo_spec["demo"]["image"],
+    ) == []
+
+    bad = verify_approved_execution(
+        demo_spec,
+        plan_id="",
+        merge_sha="not-a-sha",
+        private="true",
+        pages="disabled",
+        expected_demo_image="ghcr.io/hy2219/medical-sdlc-db@sha256:" + "b" * 64,
+    )
+    assert len(bad) == 3
+
+
+def test_dashboard_template_handles_withheld_safely():
+    html = (REPO_ROOT / "site" / "dashboard.template.html").read_text(encoding="utf-8")
+    assert "disclosure_status" in html
+    assert "표 공개 보류 안내 (정상 결과)" in html
