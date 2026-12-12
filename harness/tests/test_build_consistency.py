@@ -153,3 +153,24 @@ def test_dashboard_template_handles_withheld_safely():
     html = (REPO_ROOT / "site" / "dashboard.template.html").read_text(encoding="utf-8")
     assert "disclosure_status" in html
     assert "표 공개 보류 안내 (정상 결과)" in html
+
+
+def test_cli_verify_execution_and_check_publish(tmp_path, capsys):
+    from harness.core.__main__ import main as cli_main
+
+    cli_main([
+        "verify-execution",
+        str(FIXTURES / "tiny-source.json"),
+        "--plan-id", "surgery-sex-complication",
+        "--merge-sha", "a1db8ab",
+        "--private", "true",
+        "--pages", "disabled",
+    ])
+    assert "OK 승인 실행 검증" in capsys.readouterr().out
+
+    rows_file = tmp_path / "rows.json"
+    rows_file.write_text(json.dumps({"rows": [{"group": "AP", "n": "<2"}, {"group": "PA", "n": 10}]}), encoding="utf-8")
+    cli_main(["check-publish", str(rows_file), "--min-cell-size", "2"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["disclosure_status"] == "withheld"
+    assert out["withheld_count"] == 1

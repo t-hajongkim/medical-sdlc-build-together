@@ -19,7 +19,7 @@ from harness.core.bundle import BundleError, create_bundle
 from harness.core.capability import assess_capability, check_build_time_target
 from harness.core.checks import role_counts, run_checks
 from harness.core.profile import profile, same_content, summary_markdown
-from harness.core.query import QueryError, run_approved_query
+from harness.core.query import QueryError, check_publishability, run_approved_query
 from harness.core.sources import NotVerified, open_source
 from harness.core.spec import SpecError, draft_spec, load
 
@@ -76,6 +76,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
     ct = sub.add_parser("check-target")
     ct.add_argument("target", choices=["none", "github-actions-cpu", "azure-ai-foundry"])
+
+    ve = sub.add_parser("verify-execution")
+    ve.add_argument("spec")
+    ve.add_argument("--plan-id", required=True)
+    ve.add_argument("--merge-sha", required=True)
+    ve.add_argument("--private", required=True, choices=["true", "false", "unknown"])
+    ve.add_argument("--pages", required=True, choices=list(gates.PAGES_STATES))
+    ve.add_argument("--expected-demo-image", default=None)
+
+    cp = sub.add_parser("check-publish")
+    cp.add_argument("rows_json")
+    cp.add_argument("--min-cell-size", type=int, required=True)
 
     bn = sub.add_parser("bundle")
     bn.add_argument("issue_dir")
@@ -194,6 +206,31 @@ def _cmd_check_target(a: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _cmd_verify_execution(a: argparse.Namespace) -> None:
+    try:
+        spec = load(a.spec)
+    except SpecError as error:
+        _fail(str(error))
+    problems = gates.verify_approved_execution(
+        spec,
+        plan_id=a.plan_id,
+        merge_sha=a.merge_sha,
+        private=a.private,
+        pages=a.pages,
+        expected_demo_image=a.expected_demo_image,
+    )
+    if problems:
+        _fail("승인 실행 검증 실패:\n" + "\n".join(f"- {x}" for x in problems))
+    print("OK 승인 실행 검증")
+
+
+def _cmd_check_publish(a: argparse.Namespace) -> None:
+    raw = json.loads(Path(a.rows_json).read_text(encoding="utf-8"))
+    rows = raw.get("rows", []) if isinstance(raw, dict) else raw
+    verdict = check_publishability(rows, a.min_cell_size)
+    print(json.dumps(verdict, ensure_ascii=False, indent=2))
+
+
 def _cmd_bundle(a: argparse.Namespace) -> None:
     try:
         manifest = create_bundle(a.issue_dir, a.out)
@@ -237,6 +274,8 @@ HANDLERS = {
     "draft-spec": _cmd_draft_spec,
     "capability": _cmd_capability,
     "check-target": _cmd_check_target,
+    "verify-execution": _cmd_verify_execution,
+    "check-publish": _cmd_check_publish,
     "bundle": _cmd_bundle,
     "progress": _cmd_progress,
     "gate0": _cmd_gate0,
