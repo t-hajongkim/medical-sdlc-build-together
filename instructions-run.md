@@ -37,7 +37,7 @@
 
 [![Research collect 워크플로 실행 화면](site/img/run-01-collect-dispatch.png)](site/img/run-01-collect-dispatch.png)
 
-3. 완료되면 **Pull requests** 탭에 우리 데이터 요약표와 진료과 학술지를 바탕으로 자유롭게 조사한 **후보 논문 목록 PR**(`research/recommended/`)이 열립니다.
+3. 완료되면 **Pull requests** 탭에 우리 데이터 요약표와 진료과 프리셋(및 추가 학술지·학회)을 바탕으로 **학술지(OpenAlex)와 학회(arXiv)**에서 실제 수집한 **후보 논문 목록 PR**(`research/recommended/`)이 열립니다.
 4. PR 본문의 **한국어 후보 논문 표**에서 제목, 요약, 데이터 관련성을 읽어 보고 깊게 분석해 볼 논문 1편을 고른 뒤 Merge합니다.
 
 ---
@@ -48,7 +48,7 @@
 
 1. **New issue** -> **`논문 분석 요청 (paper-analysis)`**을 선택합니다.
 2. 2장에서 고른 논문 1편의 **후보 ID, 링크(또는 제목)**와 집중해서 비교하고 싶은 임상 질문, 범위를 적습니다.
-3. **Submit new issue**를 누릅니다.
+3. **Submit new issue**를 누릅니다. (이후 계획 PR과 결과 PR이 열릴 때마다 **봇이 이 이슈에 안내 댓글과 링크를 자동으로 달아 드립니다.**)
 
 [![GATE 1 논문 분석 요청 이슈 작성 화면](site/img/run-03-gate1-paper-choice.png)](site/img/run-03-gate1-paper-choice.png)
 

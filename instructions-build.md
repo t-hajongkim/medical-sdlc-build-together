@@ -178,13 +178,14 @@ PR 본문의 표에서 아래 4가지를 확인한 뒤 **Merge pull request -> C
 
 [![고정 모델 옵션 선택지 화면](site/img/build-11-model-button-options.png)](site/img/build-11-model-button-options.png)
 
+   - **학술지와 학회 선택:** 내장된 주요 진료과 프리셋 6종(영상의학과, 흉부외과, 순환기내과, 종양내과, 응급·중환자의학, 공통 의료 AI)을 기본으로 추천하며, 의료진이 추가로 보고 싶은 학술지, 학회, 키워드를 말하면 그대로 덧붙입니다.
    - 만약 `hook errored` 등으로 요약표를 읽지 못하면 **원자료를 채팅에 붙여 넣지 말고 즉시 중단**하세요.
 4. 의료진은 버튼 또는 **`A` 한 글자**만 답하면 됩니다.
    - 조립 중 `Approve once` 도구 실행 허용 팝업이 뜨면 작업 운영자가 확인 후 허용합니다.
 
 [![Builder 도구 실행 허용 Approve once 화면](site/img/build-12-approve-once.png)](site/img/build-12-approve-once.png)
 
-   - Builder가 **하나의 Draft PR**에 GATE 1 이슈 양식(`paper-analysis.yml`), 연구 실행 워크플로(`research-collect.yml`, `research-plan.yml`, `research-run.yml`), 설정, 승인 쿼리, `.sh` 스크립트, 테스트를 누적합니다.
+   - Builder가 합의된 설정(`research/config.json`), 승인 쿼리, `.sh` 스크립트만 작성한 뒤 내장된 **`scaffold-workflows`** 도구로 검증된 실행 틀 5개(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)를 빠르게 생성해 **하나의 Draft PR**에 누적합니다.
    - 조립이 끝나면 읽기 전용 **`medical-sdlc-reviewer`**가 실행 틀 누락 여부와 안전 규칙을 검수해 결과를 PR 본문에 첨부합니다.
 
 ---

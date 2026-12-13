@@ -141,3 +141,11 @@
   - **데모 모델 PostgreSQL 런타임 수정 (`harness/demo_model/baseline.py`):** `source.view` 대신 `source._table`과 `source._sql.Identifier`를 사용하고 Docker 통합 테스트(`test_demo_integration.py`)로 CI에서 검증한다.
   - **Reviewer와 청사진 보강:** 빈 후보 목록 스텁, `private=true, pages=disabled` 하드코딩, 2줄짜리 빈 PR 본문을 차단하고, GATE 3 머지 후 대시보드만 재빌드하는 `research-report.yml` 패턴을 청사진에 추가한다.
 - 이유: 비공개 완주 실습(`test-26-1213-01`)에서 확인된 `baseline.py` PostgreSQL 오류, 2줄짜리 빈 PR 본문, 대시보드 1·2·4·5번 탭 빈 화면 문제를 원본 템플릿에서 근본 해결하기 위해서다.
+
+## D-025 · 진료과 프리셋 논문 수집기(OpenAlex+arXiv)와 워크플로 자동 스캐폴더 내장
+- 날짜: 2026-12-13
+- 합의:
+  - **진료과 프리셋 + 의사 확장 논문 수집기 (`harness/core/papers.py`, `collect-papers`):** 주요 6개 분야(`radiology`, `thoracic-surgery`, `cardiology`, `oncology`, `emergency-icu`, `medical-ai`)를 미리 내장하고, 의사가 추가한 학술지·학회·키워드를 `research/config.json`으로 확장한다. 학술지는 OpenAlex, 학회(MICCAI, CVPR 등)는 arXiv 공개 API를 함께 조회해 제목 기준 중복을 제거한다.
+  - **실행 틀 자동 생성기 (`harness/core/scaffold.py`, `scaffold-workflows`):** Builder 가 400줄짜리 YAML 4개를 백지에서 타이핑하느라 50분 이상 지연되거나 `candidates=[]`·`fetch-data` 누락·`issue-comment` 누락을 일으키지 않도록, `research/config.json` 기반으로 검증된 5개 실행 틀 파일을 1초 만에 생성한다.
+  - **Build와 Run의 완전 분리 유지:** `scaffold-workflows`는 Build 단계에서 Run용 파일만 조립하며, 실제 논문 수집·쿼리·모델 실행은 Merge 후 Run Pipeline에서만 수행한다.
+- 이유: `1213-medical-test` 실습에서 Builder 가 워크플로 4개와 수집 코드를 백지에서 작성하느라 50분 이상 소요되고 `candidates=[]`·`fetch-data` 누락 버그가 발생한 병목을 근본 해결하기 위해서다.

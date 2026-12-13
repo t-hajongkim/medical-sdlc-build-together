@@ -72,6 +72,8 @@ def test_d021_guidance_consistency():
     assert "## D-022" in decisions
     assert "## D-023" in decisions
     assert "## D-024" in decisions
+    assert "## D-025" in decisions
+    assert "scaffold-workflows" in builder and "scaffold-workflows" in blueprint
     assert "단일 파이프라인" in builder
     assert "한 화면에 결정 하나" in builder
     assert "안녕" in builder and "안녕" in copilot_inst
@@ -183,3 +185,19 @@ def test_cli_verify_execution_and_check_publish(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["disclosure_status"] == "withheld"
     assert out["withheld_count"] == 1
+
+
+def test_generated_research_workflows_have_no_empty_stubs_or_missing_fetch_data():
+    """Build Together 로 생성된 research-*.yml 이 필수 단계를 빠뜨리지 않았는지 CI 에서 자동 검사한다."""
+    wf_dir = REPO_ROOT / ".github" / "workflows"
+    collect = wf_dir / "research-collect.yml"
+    if collect.is_file():
+        txt = _read_text(collect)
+        assert "candidates = []" not in txt, "research-collect.yml 에 빈 후보 스텁(candidates = [])을 둘 수 없습니다."
+        assert "pr-body" in txt, "research-collect.yml 에 한국어 PR 본문 생성(pr-body)이 필요합니다."
+    run_wf = wf_dir / "research-run.yml"
+    if run_wf.is_file():
+        txt = _read_text(run_wf)
+        assert "./.github/actions/fetch-data" in txt, "research-run.yml 에 fetch-data 가 빠져 DB 연결이 실패합니다."
+        assert "upload-artifact" in txt, "research-run.yml 에 비공개 아티팩트 업로드가 필요합니다."
+        assert "pr-body" in txt and "issue-comment" in txt, "research-run.yml 에 pr-body 와 issue-comment 연결이 필요합니다."

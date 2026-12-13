@@ -45,10 +45,10 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
    - `B. 연구자 지참 모델 연결 (Actions CPU Custom 또는 Azure AI Foundry)`
    - `C. 모델 없이 문헌 딥다이브와 데이터 집계만 진행`
    - 선택 후 `python -m harness.core check-target <target>`으로 1회 점검합니다. 모델이나 스키마가 바뀌면 런타임 분기 없이 채팅으로 새 파이프라인을 만듭니다.
-4. **학술지와 비교 관점 확정:** 진료과 기본 추천 학술지(예: 영상의학 Radiology, MICCAI, RSNA)를 제시하고 추가할 매체와 비교 관점을 묻습니다. 딥다이브는 우리 고정 모델 결과와 나란히 두고 **"이 논문을 우리 데이터에 돌리려면 어떤 데이터, 라벨, 연산 환경이 더 필요한지"**를 정리합니다. 논문 모델 성능과 데모 빈도를 직접 비교하지 않습니다.
-5. **단일 Draft PR에 실행 틀 누적 구현 (Build Together vs Run Pipeline 분리):**
-   - 실제 논문 대량 검색이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
-   - 합의가 끝나면 같은 세션에서 `research/specs/decisions.md`에 기록하고, 머지 직후 8장(실제 연구 실행)을 바로 돌릴 수 있도록 **GATE 1 연구 요청 이슈 양식(`.github/ISSUE_TEMPLATE/`), 연구 실행 워크플로(`.github/workflows/research-*.yml`), 설정, 승인 쿼리, `.sh` 연결 스크립트(모델 선택 시), 단위 테스트**를 **하나의 작업 Draft PR**에 차례로 누적합니다.
+4. **학술지·학회와 비교 관점 확정:** 내장된 진료과 프리셋(`radiology`, `thoracic-surgery`, `cardiology`, `oncology`, `emergency-icu`, `medical-ai`)을 먼저 추천하고, 의료진이 추가로 보고 싶은 학술지·학회·키워드가 있으면 `research/config.json`의 `extra_venues`, `extra_conferences`, `extra_keywords`에 바로 덧붙입니다. 딥다이브는 우리 고정 모델 결과와 나란히 두고 **"이 논문을 우리 데이터에 돌리려면 어떤 데이터, 라벨, 연산 환경이 더 필요한지"**를 정리합니다. 논문 모델 성능과 데모 빈도를 직접 비교하지 않습니다.
+5. **단일 Draft PR에 실행 틀 빠르게 조립 (Build Together vs Run Pipeline 분리):**
+   - 실제 논문 수집이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
+   - 합의가 끝나면 400줄짜리 YAML 4개를 백지에서 타이핑하지 말고, **`research/specs/decisions.md`, `research/config.json`, 승인 쿼리(`research/queries/*.sql`), `.sh` 연결 스크립트(모델 선택 시)**만 작성한 뒤 **`python -m harness.core scaffold-workflows research/config.json`** 1줄로 검증된 5개 실행 틀(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)을 즉시 생성하고 단위 테스트를 추가합니다.
    - 연결이 끊겼다가 재개되면 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
 6. **완료 직전 독립 검수 자동 호출:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.

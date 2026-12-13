@@ -1,7 +1,7 @@
 # 연구 실행 워크플로 표준 청사진 (Run Pipeline Blueprint)
 
-Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(8장 GATE 1~3)을 조립할 때 참고하는 표준 구조입니다.
-이 청사진을 따르면 PR 머지 직후 Actions와 Issues에서 바로 **자유 논문 추천 -> 1편 선택(GATE 1) -> 계획 승인(GATE 2) -> 딥리서치와 고정 모델 비교 및 독립 검증(GATE 3) -> 비공개 대시보드(`index.html`)**까지 이어집니다.
+Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(Run Pipeline)을 조립할 때 참고하는 표준 구조입니다.
+YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작성한 뒤 **`python -m harness.core scaffold-workflows research/config.json`**을 실행하면 아래 5개 파일이 검증된 형태로 1초 만에 생성됩니다. (필요한 부분만 진료과에 맞게 미세 조정합니다.)
 
 ## 1. `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1 연구 요청 양식)
 - **역할:** `research-collect.yml`이 자유롭게 추천한 논문 목록 중 의료진이 딥리서치할 **논문 1편**을 고르는 화면.

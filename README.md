@@ -29,7 +29,7 @@
 
 | 구분 | 내용 | 누가 만드나 |
 |---|---|---|
-| **미리 깔린 안전 바닥** | 비공개 보안 점검, 개인정보 가림 요약, 허락된 데이터 조회, Build-time 연결 점검(`check-target`), 승인 실행 검증(`verify-execution`), 공개 보류 판정(`check-publish`), 기본 CPU 데모 모델, 비공개 아티팩트 묶음, 자동 안전 검사 | 템플릿에 포함 (AI가 임의로 못 바꿈) |
+| **미리 깔린 안전 바닥** | 비공개 보안 점검, 개인정보 가림 요약, 허락된 데이터 조회, Build-time 연결 점검(`check-target`), 승인 실행 검증(`verify-execution`), 공개 보류 판정(`check-publish`), 진료과 프리셋 논문 수집기(`collect-papers`, OpenAlex와 arXiv), 실행 틀 자동 조립기(`scaffold-workflows`), 한국어 PR/Issue 자동 보고(`pr-body`, `issue-comment`), 기본 CPU 데모 모델, 비공개 아티팩트 묶음, 자동 안전 검사 | 템플릿에 포함 (AI가 임의로 못 바꿈) |
 | **미리 깔린 협업 가이드** | 선택형 대화 도우미(Builder), 독립 검수관(Reviewer), 워크플로 표준 청사진, 진료과별 예시(영상의학과, 흉부외과), 파일 계약 양식 | 템플릿에 포함 |
 | **함께 채우는 실행 틀 (Build)** | GATE 1 연구 요청 이슈 양식, 자유 논문 추천과 딥리서치 실행 워크플로(`research-*.yml`), 승인 쿼리, 고정 모델 `.sh` 변환 스크립트, 단위 테스트 | 의료진과 AI가 함께 제작 |
 

@@ -9,7 +9,7 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 우리 데이터 요약표(`research/analysis/_profile/data-profile.json`)와 진료과 학술지를 대조해 **수행 가능한 연구 후보(Candidate)를 수집하고 GATE 1 연구 요청을 받는 실행 틀**을 함께 만든다. (실제 논문 대량 수집은 Build 단계가 아니라 완성된 워크플로에서 실행한다.)
 
 ## 합의할 항목 (선택형 1질문)
-1. **진료과별 검색 매체 (추천 + 자유 추가):** 영상의학(Radiology, MICCAI, RSNA) 또는 흉부외과(JTCS, Annals of Thoracic Surgery) 기본 추천 목록을 A/B 선택지로 먼저 제시하고, 추가하고 싶은 저널이나 웹사이트가 있을 때만 받는다.
+1. **진료과별 검색 매체 (내장 프리셋 6종 + 의사 자유 추가):** `harness/core/papers.py`에 미리 내장된 프리셋(`radiology`, `thoracic-surgery`, `cardiology`, `oncology`, `emergency-icu`, `medical-ai`)을 A/B 선택지로 먼저 제시하고, 의료진이 추가로 보고 싶은 학술지·학회·키워드를 `research/config.json`의 `extra_venues` / `extra_conferences` / `extra_keywords`에 덧붙인다. (학술지는 OpenAlex, 학회는 arXiv를 함께 조회)
 2. **후보(Candidate) 출력 형식:** 기존 계약 스키마(`harness/contracts/recommendation.schema.json`)에 새 필수 필드를 임의로 추가하지 않고, 기존 필드를 사용해 `research/recommended/`에 저장되도록 구성한다.
    - 임상적 관련성 (우리 데이터 열과 맞는지)
    - 데이터 적합성 (표본 수, 라벨 유무, 요약표에 없는 교차 분포는 추정 금지)

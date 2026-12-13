@@ -18,6 +18,7 @@ from harness.core import gates
 from harness.core.bundle import BundleError, create_bundle
 from harness.core.capability import assess_capability, check_build_time_target
 from harness.core.checks import role_counts, run_checks
+from harness.core.papers import collect_papers
 from harness.core.profile import profile, same_content, summary_markdown
 from harness.core.pr_report import (
     candidates_pr_body,
@@ -26,6 +27,7 @@ from harness.core.pr_report import (
     result_pr_body,
 )
 from harness.core.query import QueryError, check_publishability, run_approved_query
+from harness.core.scaffold import scaffold_workflows
 from harness.core.sources import NotVerified, open_source
 from harness.core.spec import SpecError, draft_spec, load
 
@@ -112,6 +114,15 @@ def _build_parser() -> argparse.ArgumentParser:
     ic.add_argument("--pr-url", default="")
     ic.add_argument("--summary", default="")
     ic.add_argument("--out", default=None)
+
+    col = sub.add_parser("collect-papers")
+    col.add_argument("config")
+    col.add_argument("--limit", type=int, default=20)
+    col.add_argument("--out", required=True)
+
+    sc = sub.add_parser("scaffold-workflows")
+    sc.add_argument("config")
+    sc.add_argument("--root", default=".")
 
     bn = sub.add_parser("bundle")
     bn.add_argument("issue_dir")
@@ -298,6 +309,20 @@ def _cmd_issue_comment(a: argparse.Namespace) -> None:
         print(body)
 
 
+def _cmd_collect_papers(a: argparse.Namespace) -> None:
+    cfg = json.loads(Path(a.config).read_text(encoding="utf-8"))
+    doc = collect_papers(cfg, limit=a.limit)
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"OK {out} · 후보 {len(doc['candidates'])}편 ({doc['source']})")
+
+
+def _cmd_scaffold_workflows(a: argparse.Namespace) -> None:
+    created = scaffold_workflows(a.config, root=a.root)
+    print(f"OK 실행 틀 {len(created)}개 생성: {', '.join(created)}")
+
+
 def _cmd_bundle(a: argparse.Namespace) -> None:
     try:
         manifest = create_bundle(a.issue_dir, a.out)
@@ -345,6 +370,8 @@ HANDLERS = {
     "check-publish": _cmd_check_publish,
     "pr-body": _cmd_pr_body,
     "issue-comment": _cmd_issue_comment,
+    "collect-papers": _cmd_collect_papers,
+    "scaffold-workflows": _cmd_scaffold_workflows,
     "bundle": _cmd_bundle,
     "progress": _cmd_progress,
     "gate0": _cmd_gate0,
