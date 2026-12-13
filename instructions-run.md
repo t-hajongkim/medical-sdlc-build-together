@@ -34,8 +34,11 @@
 
 1. 왼쪽 워크플로 목록에서 Build 단계가 만들어 준 **`Research collect`**를 선택합니다.
 2. 오른쪽 **Run workflow** -> **Run workflow**를 누릅니다.
+
+[![Research collect 워크플로 실행 화면](site/img/run-01-collect-dispatch.png)](site/img/run-01-collect-dispatch.png)
+
 3. 완료되면 **Pull requests** 탭에 우리 데이터 요약표와 진료과 학술지를 바탕으로 자유롭게 조사한 **후보 논문 목록 PR**(`research/recommended/`)이 열립니다.
-4. 후보 논문들의 제목, 요약, 데이터 적합성을 읽어 보고 깊게 분석해 볼 논문 1편을 고릅니다.
+4. PR 본문의 **한국어 후보 논문 표**에서 제목, 요약, 데이터 관련성을 읽어 보고 깊게 분석해 볼 논문 1편을 고른 뒤 Merge합니다.
 
 ---
 
@@ -44,8 +47,10 @@
 **현재 화면: 내 비공개 저장소 -> Issues**
 
 1. **New issue** -> **`논문 분석 요청 (paper-analysis)`**을 선택합니다.
-2. 2장에서 고른 논문 1편의 **제목(또는 링크)**과 집중해서 비교하고 싶은 임상 질문, 범위를 적습니다.
+2. 2장에서 고른 논문 1편의 **후보 ID, 링크(또는 제목)**와 집중해서 비교하고 싶은 임상 질문, 범위를 적습니다.
 3. **Submit new issue**를 누릅니다.
+
+[![GATE 1 논문 분석 요청 이슈 작성 화면](site/img/run-03-gate1-paper-choice.png)](site/img/run-03-gate1-paper-choice.png)
 
 ---
 
@@ -84,7 +89,7 @@
 
 1. 실행 화면 맨 아래 **Artifacts**에서 결과 묶음(`research-report-<이슈>.zip`)을 내려받습니다.
 
-[![Actions 실행 화면 하단의 비공개 대시보드 아티팩트 다운로드 예시](site/img/10-06-dashboard-artifact.png)](site/img/10-06-dashboard-artifact.png)
+[![Actions 실행 화면 하단의 비공개 대시보드 아티팩트 다운로드 예시](site/img/run-07-private-artifact.png)](site/img/run-07-private-artifact.png)
 
 2. 압축을 풀고 **`index.html`**을 브라우저로 엽니다. (인터넷 없이 오프라인으로 열립니다.)
 3. 결과 화면의 **3가지 공개 상태**와 **나란히 비교** 내용을 확인합니다.
@@ -96,7 +101,7 @@
 <details>
 <summary>화면 예시 보기: 오프라인 결과 대시보드 index.html</summary>
 
-[![오프라인 대시보드 index.html 실행 화면 예시](site/img/10-07-offline-dashboard.png)](site/img/10-07-offline-dashboard.png)
+[![오프라인 대시보드 index.html 실행 화면 예시](site/img/run-09-offline-dashboard.png)](site/img/run-09-offline-dashboard.png)
 
 </details>
 

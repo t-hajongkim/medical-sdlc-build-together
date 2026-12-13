@@ -163,17 +163,27 @@ PR 본문의 표에서 아래 4가지를 확인한 뒤 **Merge pull request -> C
 
 1. 내 비공개 저장소 상단에서 **Agents** 탭을 열고, 에이전트 메뉴에서 **`medical-sdlc-builder`**를 선택합니다.
 
-[![에이전트 선택 메뉴에서 medical-sdlc-builder 선택](site/img/06-01-select-builder.png)](site/img/06-01-select-builder.png)
+[![내 비공개 저장소 Agents 탭에서 medical-sdlc-builder 선택](site/img/build-08-select-builder.png)](site/img/build-08-select-builder.png)
 
 2. 첫 메시지는 **`안녕`** 또는 **`같이 만들어줘`** 한 줄만 입력합니다.
 3. Builder가 간단한 인사와 함께 현재 단계를 확인하고, **한 번에 결정 하나씩** 상황 1줄, 추천 이유 1줄, 선택지(A/B/C)를 쉬운 말로 제시합니다.
+
+[![Builder의 선택형 질문과 A/B/C 선택지 화면](site/img/build-10-question-choices.png)](site/img/build-10-question-choices.png)
+
    - **비교 범위 확인:** 일부 그룹이 최소 숨김 기준(`k=2`)에 못 미칠 가능성이 있으면 조회 전에 범위를 좁힐지 A/B/C로 먼저 묻습니다.
    - **고정 모델 옵션 (해피 패스 추천):**
      - **A. 미리 준비된 기본 데모 모델(Actions CPU) 고정 + `.sh` 연결 (추천)**
      - **B. 내 모델 직접 연결 (`Actions CPU Custom` 또는 `Azure AI Foundry`)**
      - **C. 모델 없이 문헌 딥다이브와 데이터 집계만 진행**
+
+[![고정 모델 옵션 선택지 화면](site/img/build-11-model-button-options.png)](site/img/build-11-model-button-options.png)
+
    - 만약 `hook errored` 등으로 요약표를 읽지 못하면 **원자료를 채팅에 붙여 넣지 말고 즉시 중단**하세요.
 4. 의료진은 버튼 또는 **`A` 한 글자**만 답하면 됩니다.
+   - 조립 중 `Approve once` 도구 실행 허용 팝업이 뜨면 작업 운영자가 확인 후 허용합니다.
+
+[![Builder 도구 실행 허용 Approve once 화면](site/img/build-12-approve-once.png)](site/img/build-12-approve-once.png)
+
    - Builder가 **하나의 Draft PR**에 GATE 1 이슈 양식(`paper-analysis.yml`), 연구 실행 워크플로(`research-collect.yml`, `research-plan.yml`, `research-run.yml`), 설정, 승인 쿼리, `.sh` 스크립트, 테스트를 누적합니다.
    - 조립이 끝나면 읽기 전용 **`medical-sdlc-reviewer`**가 실행 틀 누락 여부와 안전 규칙을 검수해 결과를 PR 본문에 첨부합니다.
 
