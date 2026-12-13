@@ -129,10 +129,7 @@ def _auto_find_profile(src: Path, explicit: str | Path | None) -> Path | None:
     candidates = []
     if explicit:
         candidates.append(Path(explicit))
-    candidates += [
-        src.parent / "_profile" / "data-profile.json",
-        ROOT / "research" / "analysis" / "_profile" / "data-profile.json",
-    ]
+    candidates.append(src.parent / "_profile" / "data-profile.json")
     for p in candidates:
         if p.is_file():
             return p
@@ -144,10 +141,7 @@ def _auto_find_recommendations(src: Path, recommended_dir: str | Path | None) ->
     search_dirs = []
     if recommended_dir:
         search_dirs.append(Path(recommended_dir))
-    search_dirs += [
-        src.parent.parent / "recommended",
-        ROOT / "research" / "recommended",
-    ]
+    search_dirs.append(src.parent.parent / "recommended")
     for rdir in search_dirs:
         if not rdir.is_dir():
             continue
