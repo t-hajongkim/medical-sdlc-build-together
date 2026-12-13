@@ -1,0 +1,137 @@
+# Part 2. Run Pipeline 실습 안내 (완성된 파이프라인으로 실제 연구 실행)
+
+이 문서는 **[Part 1. Build Together (instructions-build.md)](instructions-build.md)**에서 조립한 파이프라인을 **실제 연구에 반복 실행하는 과정(Run Pipeline)** 안내입니다.
+
+> **주의:** Part 1에서 구축 PR을 Merge해도 실제 연구가 자동으로 실행되지는 않습니다. 실제 연구는 아래 순서대로 의료진이 중요한 결정마다 직접 확인하고 승인(Merge)하며 진행합니다.
+> 계획을 반영하거나 실행이 끝나더라도 **실제 진료에 바로 쓸 수 있는 임상 검증이 완료된 것은 아닙니다.**
+
+## 목차
+
+- [1. 실행 흐름 한눈에 보기](#1-실행-흐름-한눈에-보기)
+- [2. 자유 논문 추천 실행하기 (Research collect)](#2-자유-논문-추천-실행하기-research-collect)
+- [3. 깊게 볼 논문 1편 고르기 (GATE 1)](#3-깊게-볼-논문-1편-고르기-gate-1)
+- [4. 연구 계획 확인하고 승인하기 (GATE 2)](#4-연구-계획-확인하고-승인하기-gate-2)
+- [5. 딥리서치, 고정 모델 비교와 독립 검증 승인 (GATE 3)](#5-딥리서치-고정-모델-비교와-독립-검증-승인-gate-3)
+- [6. 비공개 오프라인 대시보드 확인하기](#6-비공개-오프라인-대시보드-확인하기)
+- [7. Run 단계에서 막혔을 때와 마지막 확인표](#7-run-단계에서-막혔을-때와-마지막-확인표)
+
+---
+
+## 1. 실행 흐름 한눈에 보기
+
+![Medical SDLC Build Together 연구 파이프라인](site/pipeline.svg)
+
+`자유 논문 추천 (Research collect) -> 1편 선택 (GATE 1) -> 계획 승인 (GATE 2) -> 딥리서치와 고정 모델 비교 및 독립 검증 (GATE 3) -> 비공개 대시보드 확인`
+
+- 실행 중에는 모델이나 실행 환경을 동적으로 바꾸지 않고, Build 단계에서 고정한 데이터와 모델(`.sh`) 그대로 실행합니다.
+- **데이터 스키마나 모델을 바꾸고 싶다면?** 런타임에서 분기하지 말고, 다시 **Agents 탭(`medical-sdlc-builder`)**에서 새 파이프라인을 만드세요.
+
+---
+
+## 2. 자유 논문 추천 실행하기 (Research collect)
+
+**현재 화면: 내 비공개 저장소 -> Actions**
+
+1. 왼쪽 워크플로 목록에서 Build 단계가 만들어 준 **`Research collect`**를 선택합니다.
+2. 오른쪽 **Run workflow** -> **Run workflow**를 누릅니다.
+3. 완료되면 **Pull requests** 탭에 우리 데이터 요약표와 진료과 학술지를 바탕으로 자유롭게 조사한 **후보 논문 목록 PR**(`research/recommended/`)이 열립니다.
+4. 후보 논문들의 제목, 요약, 데이터 적합성을 읽어 보고 깊게 분석해 볼 논문 1편을 고릅니다.
+
+---
+
+## 3. 깊게 볼 논문 1편 고르기 (GATE 1)
+
+**현재 화면: 내 비공개 저장소 -> Issues**
+
+1. **New issue** -> **`논문 분석 요청 (paper-analysis)`**을 선택합니다.
+2. 2장에서 고른 논문 1편의 **제목(또는 링크)**과 집중해서 비교하고 싶은 임상 질문, 범위를 적습니다.
+3. **Submit new issue**를 누릅니다.
+
+---
+
+## 4. 연구 계획 확인하고 승인하기 (GATE 2)
+
+이슈를 등록하면 **`Research plan`** 워크플로가 자동으로 실행되어 **`plan.json` 계획 PR**을 엽니다.
+
+**현재 화면: 내 비공개 저장소 -> Pull requests**
+
+아래 3가지를 확인한 뒤 **Merge pull request -> Confirm merge**를 누릅니다.
+
+- [ ] **임상 질문과 비교 범위:** 내가 고른 논문과 비교 조건(예: AP vs PA)이 맞나요?
+- [ ] **최소 숨김 기준:** 데모 `k=2`, 실데이터 `k>=5` 권고 기준이 유지되고 있나요?
+- [ ] **결론 낼 수 없는 한계 (`cannot_conclude`):** 인과 단정 금지 등 한계가 빠짐없이 적혀 있나요?
+
+---
+
+## 5. 딥리서치, 고정 모델 비교와 독립 검증 승인 (GATE 3)
+
+계획 PR을 Merge하면 **`Research run`** 워크플로가 자동으로 실행됩니다.
+
+1. **승인 실행 검증과 안전 데이터 연결:** `verify-execution`과 `fetch-data`가 승인된 계획, 머지 커밋, 비공개 정책을 확인합니다.
+2. **승인 쿼리와 공개 가능성 판정:** 승인된 SQL만 실행하고 `check-publish`가 최소 건수 기준 충족 여부를 판정합니다.
+3. **고정 모델 실행 (분기 0):** Build 단계에서 연결한 `prepare_model_input.sh`로 고정 모델을 실행합니다. (모델 미적용 연구는 `not_applicable`로 기록)
+4. **논문 딥리서치와 독립 검증:** 고른 논문 1편을 깊게 분석("우리 고정 모델 결과와 비교했을 때 이 논문을 우리 데이터에 돌리려면 무엇이 더 필요한지")하고, 독립 검증(`verification.json`)을 수행해 **GATE 3 검증 PR**을 엽니다.
+
+**Pull requests** 탭에서 검증 PR의 수치 일치, 한계 문구, 개인정보 미노출을 확인한 뒤 **Merge pull request -> Confirm merge**를 누릅니다.
+
+---
+
+## 6. 비공개 오프라인 대시보드 확인하기
+
+연구 실행이 끝나면 외부 웹(Pages)에 올리지 않고 **비공개 결과 파일(Artifacts)**로 내려받습니다. (결과 파일은 GitHub 보존 기간이 지나면 만료되므로 필요하면 PC에 보관하세요.)
+
+**현재 화면: 내 비공개 저장소 -> Actions -> 완료된 `Research run` 실행 -> Artifacts**
+
+1. 실행 화면 맨 아래 **Artifacts**에서 결과 묶음(`research-report-<이슈>.zip`)을 내려받습니다.
+
+[![Actions 실행 화면 하단의 비공개 대시보드 아티팩트 다운로드 예시](site/img/10-06-dashboard-artifact.png)](site/img/10-06-dashboard-artifact.png)
+
+2. 압축을 풀고 **`index.html`**을 브라우저로 엽니다. (인터넷 없이 오프라인으로 열립니다.)
+3. 결과 화면의 **3가지 공개 상태**와 **나란히 비교** 내용을 확인합니다.
+   - **집계 미실행 (`not_run`):** 아직 실제 연구 실행 전 상태
+   - **공개 보류 (`withheld`, 정상 결과):** 일부 그룹의 건수가 최소 숨김 기준(`k=2` 또는 `k>=5`)에 못 미쳐 안전하게 표 공개를 보류한 정상 결과
+   - **공개 가능한 집계 (`publishable`):** 최소 숨김 기준을 통과해 **왼쪽(우리 고정 모델 또는 승인 집계 결과) vs 오른쪽(논문 딥리서치와 이 논문을 돌리려면 추가로 필요한 요건)**을 나란히 비교할 수 있는 결과
+   - **모델 미적용 (`not_applicable`):** 모델 없이 문헌 딥다이브와 승인 집계만 수행한 연구 (오류가 아님)
+
+<details>
+<summary>화면 예시 보기: 오프라인 결과 대시보드 index.html</summary>
+
+[![오프라인 대시보드 index.html 실행 화면 예시](site/img/10-07-offline-dashboard.png)](site/img/10-07-offline-dashboard.png)
+
+</details>
+
+---
+
+## 7. Run 단계에서 막혔을 때와 마지막 확인표
+
+### 7-1. 자주 확인하는 상황
+
+| 상황 | 확인할 것 |
+|---|---|
+| Actions 목록에 `Research collect / plan / run`이 안 보입니다 | Part 1 구축 PR에 실행 워크플로가 포함되지 않았거나 아직 Merge 전입니다. Agents 탭에서 워크플로 추가를 요청하세요 |
+| Actions에 `action required`가 뜹니다 | 봇이 연 PR의 자동 실행 대기입니다. 해당 실행이나 PR에서 **Approve and run**을 누르세요 |
+| 대시보드에 "표 공개 보류 안내"가 뜹니다 | 오류가 아닙니다. 최소 숨김 기준(`k`)을 지키기 위한 정상 보호 화면입니다 |
+
+<details>
+<summary>운영자용 상세 확인 (Actions 상태, 아티팩트 경로, Node.js 20 경고)</summary>
+
+| 상태 표시 | 뜻 | 할 일 |
+|---|---|---|
+| `queued` / `in progress` | 대기 또는 실행 중 | 중복 실행하지 말고 기다립니다 |
+| `action required` | 실행 허락 필요 | 웹 화면에서 **Approve workflows to run** 클릭 |
+| `success` / `failure` | 완료 또는 오류 | `failure` 시 빨간 X 로그 확인 |
+
+- 아티팩트 zip 해제 시 하위 폴더와 `runner.temp` 경로를 확인합니다.
+- Node.js 20 지원 종료 경고는 실행 실패가 아니며 GitHub Actions 런타임 업그레이드 시 해소됩니다.
+
+</details>
+
+### 7-2. 마지막 확인표
+
+- [ ] 내 **비공개(Private)** 저장소에서 진행했고, Pages가 꺼져 있습니다.
+- [ ] `Research collect` 추천 논문 중 1편을 골라 GATE 1 -> GATE 2 -> GATE 3 승인을 거쳤습니다.
+- [ ] 독립 검증이 통과했고, 최소 숨김 기준(데모 `k=2`, 실데이터 `k>=5`)을 지켰습니다.
+- [ ] 비공개 오프라인 대시보드(`index.html`)에서 우리 결과와 논문 딥리서치(추가 필요 요건), 결론 낼 수 없는 한계를 확인했습니다.
+- [ ] 자동 추출 라벨의 한계와 실제 진료 승인이 아님을 확인했습니다.
+
+처음 안내로 돌아가려면 **[README.md](README.md)** 또는 **[Part 1. Build Together (instructions-build.md)](instructions-build.md)**를 여세요.

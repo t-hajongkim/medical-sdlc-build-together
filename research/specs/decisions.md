@@ -123,3 +123,12 @@
   - **재질문 금지와 세션 연속성:** 같은 세션이나 Draft PR 의 `decisions.md` 에 이미 기록된 결정은 다시 묻지 않고 이어간다. 연결이 끊겼다가 재개돼도 새 PR 을 중복 생성하지 않는다.
   - **교차 분포 추정 금지와 사전 범위 확인:** 요약표에 없는 교차 분포를 미리 추정하지 않으며, 전체 합계만으로 최소 숨김 기준(`k`) 미달이 예상되면 조회 전에 비교 범위 축소를 A/B/C 선택지로 먼저 제안한다. 공개 가능한 표를 얻기 위해 임계값을 낮추지 않으며, 논문 모델 성능과 데모 빈도를 직접 비교하지 않는다.
 - 이유: 비공개 실습(`test-26-1211-01`, PR #4)에서 의료진이 연구 방향을 고르는 대신 긴 기술 프롬프트를 입력하며 에이전트를 운영해야 했던 병목을 없애기 위해서다.
+
+## D-023 · Build Together(실행 틀 조립)와 Run Pipeline(실제 연구 실행)의 역할 분리
+- 날짜: 2026-12-13
+- 합의:
+  - **역할 분리:** 실제 논문 대량 검색, 딥리서치, 모델 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build Together 단계는 머지 직후 8장(GATE 1~3)을 바로 실행할 수 있는 **실행 틀(GATE 1 이슈 양식 `paper-analysis.yml`, 연구 실행 워크플로 `research-collect.yml` / `research-plan.yml` / `research-run.yml`, 설정, 승인 쿼리, `.sh`, 테스트)** 조립에 집중한다.
+  - **표준 청사진 제공:** `harness/contracts/research-workflow-blueprint.md`에 `verify-execution`, `fetch-data`, `query`, `check-publish`, `prepare_model_input.sh`, `bundle`, `upload-artifact` 연결 패턴을 정리한다.
+  - **Reviewer 실행 틀 검수:** Build Together PR에 `.github/workflows/research-*.yml` 또는 `.github/ISSUE_TEMPLATE/paper-analysis.yml` 없이 로컬 스크립트나 정적 JSON만 올라오면 `medical-sdlc-reviewer`가 `NEEDS_FIX`로 안내한다.
+  - **첫 인사 자동 라우팅:** 사용자가 `안녕`, `시작`, `뭐 해야 해?`처럼 가볍게 말을 걸면 간단한 인사와 함께 저장소 현재 상태를 확인해 어디부터 시작하면 좋을지 자연스럽게 안내한다.
+- 이유: 비공개 실습(`testing-12-12-medical`, PR #5)에서 Build Together가 로컬 파이썬 스크립트와 정적 JSON만 만들고 실행 워크플로와 이슈 양식을 만들지 않아 8장(실제 연구 실행)으로 넘어갈 수 없었던 문제를 근본 해결하기 위해서다.

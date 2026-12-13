@@ -61,18 +61,25 @@ def test_check_build_time_target_unknown():
 
 
 def test_d021_guidance_consistency():
-    decisions = (REPO_ROOT / "research" / "specs" / "decisions.md").read_text(encoding="utf-8")
-    builder = (REPO_ROOT / ".github" / "agents" / "medical-sdlc-builder.agent.md").read_text(encoding="utf-8")
-    build_model = (REPO_ROOT / ".github" / "skills" / "build-model" / "SKILL.md").read_text(encoding="utf-8")
-    copilot_inst = (REPO_ROOT / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
+    decisions = _read_text(REPO_ROOT / "research" / "specs" / "decisions.md")
+    builder = _read_text(REPO_ROOT / ".github" / "agents" / "medical-sdlc-builder.agent.md")
+    reviewer = _read_text(REPO_ROOT / ".github" / "agents" / "medical-sdlc-reviewer.agent.md")
+    build_model = _read_text(REPO_ROOT / ".github" / "skills" / "build-model" / "SKILL.md")
+    copilot_inst = _read_text(REPO_ROOT / ".github" / "copilot-instructions.md")
+    blueprint = _read_text(REPO_ROOT / "harness" / "contracts" / "research-workflow-blueprint.md")
 
     assert "## D-021" in decisions
     assert "## D-022" in decisions
+    assert "## D-023" in decisions
     assert "단일 파이프라인" in builder
     assert "한 화면에 결정 하나" in builder
+    assert "안녕" in builder and "안녕" in copilot_inst
     assert "[skip ci]" in builder and "[skip ci]" in copilot_inst
     assert "check-target" in builder and "check-target" in build_model
     assert "prepare_model_input.sh" in build_model
+    assert "paper-analysis.yml" in reviewer and "research-*.yml" in reviewer
+    for token in ("verify-execution", "check-publish", "bundle", "upload-artifact"):
+        assert token in blueprint
 
 
 def test_research_shell_scripts_follow_safety_rules():

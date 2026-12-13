@@ -24,6 +24,6 @@ description: STEP 06 분야별 평가지표, 오류 사례, 한계를 묶어 Pri
    - Private 레포에서는 **GitHub Actions 아티팩트 묶음** 다운로드를 기본값으로 한다.
    - GitHub Pages는 공용 데모 데이터일 때만 선택지로 허용한다.
 
-## 산출물과 검증
-- 현재 작업 Draft PR에 `research/analysis/<이슈 번호>/` 평가 결과와 비공개 아티팩트 묶음 생성을 추가한다.
-- `harness/tests/`에 소규모 칸 숨김과 필수 한계 문구 포함 여부를 검증하는 테스트를 추가한 뒤, `medical-sdlc-reviewer` 최종 검수를 거쳐 의료진에게 1회 승인을 요청한다.
+## 산출물과 검증 (Build Together)
+- `.github/workflows/research-run.yml` 마지막 단계에서 `python -m harness.core bundle`을 호출해 오프라인 대시보드(`index.html`)를 생성하고, `actions/upload-artifact`로 **비공개 결과 묶음을 자동 업로드**하도록 연결한다.
+- `harness/tests/`에 소규모 칸 숨김, 공개 보류(`withheld`) 처리, 필수 한계 문구 포함 여부를 검증하는 테스트를 추가한 뒤, `medical-sdlc-reviewer` 최종 검수를 거쳐 의료진에게 1회 승인을 요청한다.

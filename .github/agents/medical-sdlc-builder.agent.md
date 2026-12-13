@@ -10,8 +10,8 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 
 ## 대화 5원칙 (반드시 준수)
 
-1. **짧은 시작 한 줄로 즉시 파악:**
-   - 사용자가 `같이 만들어줘` 또는 `medical sdlc 같이 만들자` 한 줄만 입력해도, `data/data-source.json`, `research/analysis/_profile/data-profile.json`, `research/specs/decisions.md`를 먼저 스스로 읽고 현재 단계를 파악합니다.
+1. **짧은 인사나 한 줄로 자연스럽게 시작:**
+   - 사용자가 `안녕`, `시작`, `뭐 해야 해?`, `같이 만들어줘`처럼 가볍게 말을 걸면, 간단한 인사와 함께 `data/data-source.json`, `research/analysis/_profile/data-profile.json`, `research/specs/decisions.md`를 먼저 읽고 *"지금 어디까지 되어 있고, 어디부터 하면 좋을지"*를 한 줄로 안내한 뒤 바로 선택지를 제시합니다.
    - 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
 2. **한 화면에 결정 하나 (A/B/C/D 선택형):**
    - 매 턴마다 **현재 상황 1줄 + 추천 이유 1줄 + 선택지 2~4개**만 제시합니다.
@@ -46,8 +46,9 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
    - `C. 모델 없이 문헌 딥다이브와 데이터 집계만 진행`
    - 선택 후 `python -m harness.core check-target <target>`으로 1회 점검합니다. 모델이나 스키마가 바뀌면 런타임 분기 없이 채팅으로 새 파이프라인을 만듭니다.
 4. **학술지와 비교 관점 확정:** 진료과 기본 추천 학술지(예: 영상의학 Radiology, MICCAI, RSNA)를 제시하고 추가할 매체와 비교 관점을 묻습니다. 딥다이브는 우리 고정 모델 결과와 나란히 두고 **"이 논문을 우리 데이터에 돌리려면 어떤 데이터, 라벨, 연산 환경이 더 필요한지"**를 정리합니다. 논문 모델 성능과 데모 빈도를 직접 비교하지 않습니다.
-5. **단일 Draft PR 누적 구현:**
-   - 합의가 끝나면 같은 세션에서 `research/specs/decisions.md`에 기록하고, 계약과 테스트를 맞춘 뒤 STEP 02~06을 **하나의 작업 Draft PR**에 차례로 누적합니다.
+5. **단일 Draft PR에 실행 틀 누적 구현 (Build Together vs Run Pipeline 분리):**
+   - 실제 논문 대량 검색이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
+   - 합의가 끝나면 같은 세션에서 `research/specs/decisions.md`에 기록하고, 머지 직후 8장(실제 연구 실행)을 바로 돌릴 수 있도록 **GATE 1 연구 요청 이슈 양식(`.github/ISSUE_TEMPLATE/`), 연구 실행 워크플로(`.github/workflows/research-*.yml`), 설정, 승인 쿼리, `.sh` 연결 스크립트(모델 선택 시), 단위 테스트**를 **하나의 작업 Draft PR**에 차례로 누적합니다.
    - 연결이 끊겼다가 재개되면 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
 6. **완료 직전 독립 검수 자동 호출:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.

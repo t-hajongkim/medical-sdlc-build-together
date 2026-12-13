@@ -23,6 +23,8 @@ Build-time 채팅에서 확정한 **고정 모델 1종**과 **데이터-모델 �
    - 원 논문 모델 대신 우리 고정 모델을 실행하는 것이므로, 원 논문 재현이 아니라 **우리 고정 모델 결과와 논문 딥다이브 결과의 나란히 비교(Side-by-side)**임을 명시한다.
    - 승인된 조건별 예측 점수와 실행 메타데이터를 `research/analysis/<이슈 번호>/`에 저장하고, 실행 로그에 환자 식별 정보나 원본 텍스트를 출력하지 않는다.
 
-## 산출물과 검증
-- 현재 작업 Draft PR에 `research/scripts/prepare_model_input.sh`, 고정 모델 실행 코드(`research/adapters/` 또는 `src/adapters/`), 테스트 데이터 기반 단위 테스트를 추가한다.
-- CI에서 `.sh` 문법·안전 규칙과 `pytest` 통과를 확인한 뒤 `build-report`로 넘긴다.
+## 산출물과 검증 (Build Together)
+- 현재 작업 Draft PR에 아래 항목을 추가하고, 스크립트가 로컬에만 머물지 않고 **`.github/workflows/research-run.yml` 안에서 실행되도록 연결**한다.
+  - 모델 옵션 ON 시: `research/scripts/prepare_model_input.sh`, 고정 모델 실행 코드(또는 내장 `harness.demo_model.baseline` 호출), 테스트 데이터 기반 단위 테스트
+  - 모델 옵션 OFF 시: `research-run.yml`에서 STEP 05가 `execution-result.json`(`status: "not_applicable"`)을 기록하도록 연결
+- CI에서 `.sh` 문법, 안전 규칙과 `pytest` 통과를 확인한 뒤 `build-report`로 넘긴다.
