@@ -18,8 +18,10 @@ from harness.core.spec import ROOT
 BUNDLE_FILES = (
     "data-profile.json",
     "recommendation.json",
+    "candidates.json",
     "plan.json",
     "analysis.json",
+    "paper-dive.json",
     "verification.json",
     "execution-result.json",
 )
@@ -123,12 +125,56 @@ def detect_modality(docs: dict[str, dict]) -> str:
     return "tabular"
 
 
+def _auto_find_profile(src: Path, explicit: str | Path | None) -> Path | None:
+    candidates = []
+    if explicit:
+        candidates.append(Path(explicit))
+    candidates += [
+        src.parent / "_profile" / "data-profile.json",
+        ROOT / "research" / "analysis" / "_profile" / "data-profile.json",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def _auto_find_recommendations(src: Path, recommended_dir: str | Path | None) -> dict | None:
+    """research/recommended/ 아래 최신 candidates.json 또는 paper.json 묶음을 자동 수집한다."""
+    search_dirs = []
+    if recommended_dir:
+        search_dirs.append(Path(recommended_dir))
+    search_dirs += [
+        src.parent.parent / "recommended",
+        ROOT / "research" / "recommended",
+    ]
+    for rdir in search_dirs:
+        if not rdir.is_dir():
+            continue
+        cand_files = sorted(rdir.rglob("candidates.json"), reverse=True)
+        for cf in cand_files:
+            doc = _read_optional_json(cf)
+            if doc is not None:
+                return doc
+        paper_files = sorted(rdir.rglob("paper.json"), reverse=True)
+        if paper_files:
+            papers = []
+            for pf in paper_files:
+                item = _read_optional_json(pf)
+                if item is not None:
+                    papers.append(item)
+            if papers:
+                return {"specialty": "추천 논문", "venues": [], "candidates": papers}
+    return None
+
+
 def render_dashboard_html(
     title: str,
     docs: dict[str, dict],
     manifest: dict,
     *,
     modality: str | None = None,
+    figure_svg: str = "",
     template_path: Path = TEMPLATE_PATH,
 ) -> str:
     """site/dashboard.template.html 에 JSON 페이로드를 주입해 오프라인 단일 대시보드를 만든다."""
@@ -140,6 +186,7 @@ def render_dashboard_html(
         "modality": modality or detect_modality(docs),
         "docs": docs,
         "manifest": manifest,
+        "figure_svg": figure_svg,
     }
     serialized = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     return tpl.read_text(encoding="utf-8").replace("__PAYLOAD__", serialized, 1)
@@ -151,9 +198,10 @@ def create_bundle(
     *,
     generated_at: str | None = None,
     profile_path: str | Path | None = None,
+    recommended_dir: str | Path | None = None,
     modality: str | None = None,
 ) -> dict:
-    """analysis/<이슈>/ 산출물을 검사하고 Private 아티팩트 묶음 폴더를 생성한다."""
+    """analysis/<이슈>/ 산출물과 승인 요약표·후보 논문을 자동 수집해 Private 아티팩트 묶음을 생성한다."""
     src = Path(issue_dir)
     if not src.is_dir():
         raise BundleError(f"연구 산출물 폴더를 찾을 수 없습니다: {issue_dir}")
@@ -164,10 +212,29 @@ def create_bundle(
         if doc is not None:
             docs[fname] = doc
 
-    if "data-profile.json" not in docs and profile_path:
-        prof = _read_optional_json(Path(profile_path))
-        if prof is not None:
-            docs["data-profile.json"] = prof
+    if "candidates.json" in docs and "recommendation.json" not in docs:
+        docs["recommendation.json"] = docs["candidates.json"]
+
+    if "data-profile.json" not in docs:
+        found_prof = _auto_find_profile(src, profile_path)
+        if found_prof is not None:
+            prof = _read_optional_json(found_prof)
+            if prof is not None:
+                docs["data-profile.json"] = prof
+
+    if "recommendation.json" not in docs:
+        rec = _auto_find_recommendations(src, recommended_dir)
+        if rec is not None:
+            docs["recommendation.json"] = rec
+
+    figure_svg = ""
+    fig_path = src / "figure.svg"
+    if fig_path.is_file():
+        raw_svg = fig_path.read_text(encoding="utf-8")
+        hits = scan_for_identifiers(raw_svg)
+        if hits:
+            raise BundleError(f"figure.svg 에서 식별 정보 의심 패턴({', '.join(hits)})이 발견되었습니다.")
+        figure_svg = raw_svg
 
     if not docs:
         raise BundleError(f"묶을 산출물 JSON 파일이 없습니다: {issue_dir}")
@@ -180,20 +247,29 @@ def create_bundle(
             shutil.copy2(src_file, dest / fname)
         else:
             (dest / fname).write_text(json.dumps(docs[fname], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if figure_svg:
+        (dest / "figure.svg").write_text(figure_svg, encoding="utf-8")
 
     detected_modality = modality or detect_modality(docs)
+    extra = ["figure.svg"] if figure_svg else []
     manifest = {
         "source_dir": str(src.name),
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "delivery": "artifact",
         "modality": detected_modality,
-        "included_files": sorted(list(docs.keys()) + ["report.md", "index.html"]),
+        "included_files": sorted(list(docs.keys()) + extra + ["report.md", "index.html"]),
     }
 
     md = render_report_markdown(src, docs)
     (dest / "report.md").write_text(md, encoding="utf-8")
     (dest / "index.html").write_text(
-        render_dashboard_html(f"연구 결과 ({src.name})", docs, manifest, modality=detected_modality),
+        render_dashboard_html(
+            f"연구 결과 ({src.name})",
+            docs,
+            manifest,
+            modality=detected_modality,
+            figure_svg=figure_svg,
+        ),
         encoding="utf-8",
     )
     (dest / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

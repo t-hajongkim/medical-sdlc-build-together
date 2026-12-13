@@ -46,3 +46,23 @@ def test_demo_profile_has_no_text_or_identifier_values(demo):
     for col in prof["columns"]:
         if col["role"] in hidden:
             assert "distribution" not in col
+
+
+def test_demo_baseline_runs_on_postgres():
+    """기본 CPU 데모 모델이 실제 PostgreSQL 데모 컨테이너에서 정상 실행되는지 검증한다."""
+    from harness.demo_model.baseline import run_demo_baseline
+
+    result = run_demo_baseline(
+        "data/demo/data-source.json",
+        label_col="finding",
+        positive_label="No Finding",
+        group_col="view_position",
+        group_values=["AP", "PA"],
+        study_id="demo-integration-cxr",
+    )
+    assert result["status"] == "completed"
+    assert result["runtime"] == "github-actions-cpu"
+    conds = {c["name"]: c for c in result["conditions"]}
+    assert conds["전체"]["n_records"] == 272
+    assert conds["view_position=AP"]["n_records"] == 88
+    assert conds["view_position=PA"]["n_records"] == 184

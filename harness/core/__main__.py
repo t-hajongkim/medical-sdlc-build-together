@@ -19,6 +19,12 @@ from harness.core.bundle import BundleError, create_bundle
 from harness.core.capability import assess_capability, check_build_time_target
 from harness.core.checks import role_counts, run_checks
 from harness.core.profile import profile, same_content, summary_markdown
+from harness.core.pr_report import (
+    candidates_pr_body,
+    issue_comment_markdown,
+    plan_pr_body,
+    result_pr_body,
+)
 from harness.core.query import QueryError, check_publishability, run_approved_query
 from harness.core.sources import NotVerified, open_source
 from harness.core.spec import SpecError, draft_spec, load
@@ -88,6 +94,24 @@ def _build_parser() -> argparse.ArgumentParser:
     cp = sub.add_parser("check-publish")
     cp.add_argument("rows_json")
     cp.add_argument("--min-cell-size", type=int, required=True)
+
+    pb = sub.add_parser("pr-body")
+    pb.add_argument("kind", choices=["candidates", "plan", "result"])
+    pb.add_argument("input_json")
+    pb.add_argument("--profile", default=None)
+    pb.add_argument("--paper", default=None)
+    pb.add_argument("--execution", default=None)
+    pb.add_argument("--verification", default=None)
+    pb.add_argument("--paper-dive", default=None)
+    pb.add_argument("--artifact-name", default=None)
+    pb.add_argument("--out", default=None)
+
+    ic = sub.add_parser("issue-comment")
+    ic.add_argument("stage", choices=["plan", "result"])
+    ic.add_argument("--pr-number", required=True)
+    ic.add_argument("--pr-url", default="")
+    ic.add_argument("--summary", default="")
+    ic.add_argument("--out", default=None)
 
     bn = sub.add_parser("bundle")
     bn.add_argument("issue_dir")
@@ -231,6 +255,49 @@ def _cmd_check_publish(a: argparse.Namespace) -> None:
     print(json.dumps(verdict, ensure_ascii=False, indent=2))
 
 
+def _load_opt_json(path: str | None) -> dict | None:
+    if not path:
+        return None
+    p = Path(path)
+    if not p.is_file():
+        return None
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _cmd_pr_body(a: argparse.Namespace) -> None:
+    doc = json.loads(Path(a.input_json).read_text(encoding="utf-8"))
+    if a.kind == "candidates":
+        body = candidates_pr_body(doc)
+    elif a.kind == "plan":
+        body = plan_pr_body(doc, profile=_load_opt_json(a.profile), paper=_load_opt_json(a.paper))
+    else:
+        body = result_pr_body(
+            doc,
+            execution=_load_opt_json(a.execution),
+            verification=_load_opt_json(a.verification),
+            paper_dive=_load_opt_json(a.paper_dive),
+            artifact_name=a.artifact_name,
+        )
+    if a.out:
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(body, encoding="utf-8")
+    else:
+        print(body)
+
+
+def _cmd_issue_comment(a: argparse.Namespace) -> None:
+    body = issue_comment_markdown(
+        a.stage, pr_number=a.pr_number, pr_url=a.pr_url, summary=a.summary
+    )
+    if a.out:
+        out = Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(body, encoding="utf-8")
+    else:
+        print(body)
+
+
 def _cmd_bundle(a: argparse.Namespace) -> None:
     try:
         manifest = create_bundle(a.issue_dir, a.out)
@@ -276,6 +343,8 @@ HANDLERS = {
     "check-target": _cmd_check_target,
     "verify-execution": _cmd_verify_execution,
     "check-publish": _cmd_check_publish,
+    "pr-body": _cmd_pr_body,
+    "issue-comment": _cmd_issue_comment,
     "bundle": _cmd_bundle,
     "progress": _cmd_progress,
     "gate0": _cmd_gate0,

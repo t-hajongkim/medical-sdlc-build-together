@@ -16,8 +16,9 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(8
 - **동작 순서:**
   1. `actions/checkout@v4`
   2. `research/analysis/_profile/data-profile.json`과 `research/config.json`(진료과, 학술지) 읽기
-  3. 설정된 학술지(OpenAlex, arXiv 등 공개 메타데이터)에서 데이터셋에 어울리는 최신 논문을 자유롭게 조사해 `research/recommended/<날짜>/candidates.json` 생성
-  4. 후보 목록 PR 열기 (자동 머지 금지, 의료진이 제목과 요약을 보고 1편 선택)
+  3. 설정된 학술지(OpenAlex, arXiv 등 공개 메타데이터)에서 데이터셋에 어울리는 최신 논문을 **실제로 조회**해 `research/recommended/<날짜>/candidates.json` 생성 (빈 배열만 저장하는 스텁 금지)
+  4. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body candidates <candidates.json> --out "$RUNNER_TEMP/pr.md"` 실행 (후보 논문 전체 표와 GATE 1 복사용 ID 포함)
+  5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR 열기 (자동 머지 금지)
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록) 또는 `workflow_dispatch`
@@ -25,13 +26,15 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(8
 - **동작 순서:**
   1. 이슈에서 의료진이 고른 `target_paper`와 비교 범위 파싱
   2. `research/analysis/<이슈 번호>/plan.json` 생성 (`harness/contracts/plan.schema.json` 준수, `cannot_conclude` 한계 필수)
-  3. GATE 2 계획 PR 열기 -> 의료진이 한계와 비교 조건을 확인한 뒤 Merge
+  3. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body plan <plan.json> --profile research/analysis/_profile/data-profile.json --out "$RUNNER_TEMP/pr.md"`
+  4. 한국어 제목(`[연구 계획] ...`)과 생성된 본문으로 GATE 2 PR 열기
+  5. **원본 Issue에 봇 자동 댓글 작성:** `python -m harness.core issue-comment plan --pr-number <PR번호> --pr-url <URL> --out "$RUNNER_TEMP/comment.md"` 후 `gh issue comment` 실행
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 딥리서치, 고정 모델 비교, 독립 검증 -> GATE 3)
 - **트리거:** `pull_request` (`types: [closed]`, 계획 PR 머지 시) 또는 `workflow_dispatch` (`issue_number` 입력)
-- **권한:** `contents: write`, `pull-requests: write`
+- **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
-  1. **승인 실행 검증:** `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...`
+  1. **실제 레포 공개 설정 조회 (하드코딩 금지):** GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
   2. **안전 데이터 연결:** `uses: ./.github/actions/fetch-data` (원본 데이터 보호 및 레포 정책 점검)
   3. **승인 쿼리와 공개 가능성 판정:**
      - `python -m harness.core query ...` (`<k` 자동 숨김) -> `analysis.json`
@@ -40,9 +43,14 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(8
      - 모델 ON: `bash research/scripts/prepare_model_input.sh` 실행 -> `execution-result.json`
      - 모델 OFF: `execution-result.json` (`status: "not_applicable"`) 기록
   5. **논문 딥리서치와 독립 검증:**
-     - 고른 논문 1편을 깊게 조사("우리 고정 모델 결과와 비교했을 때, 이 논문을 우리 데이터에 돌리려면 어떤 데이터 열, 라벨, 연산 환경이 더 필요한지")
+     - 고른 논문 1편을 깊게 조사해 `paper-dive.json` 생성 (`diffs`: `ok: true/false`로 우리에게 있는 것과 추가로 필요한 것 기록)
      - 독립 검증(`verification.json`) 생성
   6. **비공개 오프라인 대시보드 생성과 업로드:**
-     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"`
+     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (요약표, 후보 논문 21편, `paper-dive.json`, `figure.svg` 자동 인라인)
      - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)
-  7. **GATE 3 검증 PR 열기:** 환자 원본 없이 검증된 JSON만 포함해 PR 생성 -> 의료진 확인 후 Merge
+  7. **한국어 상세 GATE 3 PR 열기와 Issue 댓글:**
+     - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --artifact-name research-report-<이슈> --out "$RUNNER_TEMP/pr.md"`
+     - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
+
+## 5. `.github/workflows/research-report.yml` (선택: 검증된 결과로 대시보드만 재빌드)
+- **역할:** GATE 3 머지 후 연구를 다시 실행하지 않고도 확정된 JSON만으로 비공개 `index.html` 아티팩트를 다시 생성할 때 사용 (`workflow_dispatch`로 `issue_number` 입력 -> `python -m harness.core bundle` -> `upload-artifact`).

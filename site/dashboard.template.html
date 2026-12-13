@@ -437,29 +437,32 @@
   }
 
   function renderRecommendationView() {
-    var r = DOCS["recommendation.json"];
+    var r = DOCS["recommendation.json"] || DOCS["candidates.json"];
     if (!r) {
       return renderKpis([
         ["추천 논문", "—", "STEP 02 대기"],
-        ["바로 실행 가능", "—", "CPU 기준"],
-        ["GPU 필요", "—", "Foundry 안내"],
+        ["수집 출처", "—", "OpenAlex / arXiv"],
+        ["매체 수", "—", "설정 학술지"],
         ["진료과", "—", "검색 매체 기준"]
       ], true) +
-      '<div class="panel empty"><h3>연구 선제시 슬롯</h3><div class="empty-hint">STEP 02(recommendation.json) 실행 후 우리 과 학술지 추천 후보가 채워집니다.</div></div>';
+      '<div class="panel empty"><h3>연구 선제시 슬롯</h3><div class="empty-hint">STEP 02(candidates.json 또는 recommendation.json) 실행 후 우리 과 학술지 추천 후보가 채워집니다.</div></div>';
     }
-    var cands = r.candidates || [];
-    var cpuCnt = cands.filter(function (c) { return c.execution_feasibility && c.execution_feasibility.status === "runnable_now"; }).length;
-    var gpuCnt = cands.filter(function (c) { return c.execution_feasibility && c.execution_feasibility.status === "needs_gpu_or_foundry"; }).length;
-    var rows = cands.map(function (c) {
-      return [c.title, c.venue + " (" + c.year + ")", (c.data_fit && c.data_fit.status) || "—", (c.execution_feasibility && c.execution_feasibility.runtime) || "—", c.clinical_question];
+    var cands = r.candidates || r.papers || [];
+    var venues = r.venues || [];
+    var rows = cands.map(function (c, i) {
+      var cid = c.id || c.candidate_id || ("paper-" + (i + 1));
+      var venueYr = (c.venue || "—") + (c.year ? (" (" + c.year + ")") : "");
+      var fit = (c.data_fit && c.data_fit.status) || (c.axes && c.axes.join(", ")) || "초록 기준";
+      var summary = c.relevance || c.takeaway || c.clinical_question || c.question_candidate || "—";
+      return [cid, c.title || "제목 없음", venueYr, fit, summary];
     });
     return renderKpis([
-      ["추천 논문", cands.length + "편", (r.venues || []).slice(0, 2).join(", ")],
-      ["바로 실행 가능", cpuCnt + "편", "Actions CPU"],
-      ["GPU 필요", gpuCnt + "편", "Foundry 안내"],
-      ["진료과", r.specialty, "설정 기준"]
+      ["추천 논문", cands.length + "편", venues.slice(0, 3).join(", ") || "학술지 수집"],
+      ["수집 출처", r.source || "공개 학술 메타데이터", r.generated_at || r.collected_at || ""],
+      ["매체 수", venues.length ? (venues.length + "곳") : "—", "진료과 설정"],
+      ["진료과", r.specialty || "지정 진료과", "STEP 02 기준"]
     ], false) +
-    '<div class="panel"><h3>추천 연구 후보</h3>' + renderTable(["논문 제목", "학술지", "데이터 적합성", "실행 환경", "임상 질문 후보"], rows, "추천 없음") + '</div>';
+    '<div class="panel"><h3>수집된 연구 후보 목록 (' + cands.length + '편)</h3>' + renderTable(["후보 ID", "논문 제목", "학술지 (연도)", "적합성 / 축", "우리 데이터 관련성과 요약"], rows, "추천 없음") + '</div>';
   }
 
   function renderPlanView() {
@@ -492,21 +495,50 @@
   function renderAnalysisView() {
     var an = DOCS["analysis.json"];
     var vf = DOCS["verification.json"];
-    if (!an && !vf) {
+    var pd = DOCS["paper-dive.json"];
+    if (!an && !vf && !pd) {
       return renderKpis([
         ["데이터 판정", "—", "STEP 04a 대기"],
         ["승인 쿼리", "—", "queries/*.sql"],
         ["독립 검증", "—", "STEP 04b 대기"],
         ["미해결 지적", "—", "0건 통과"]
       ], true) +
-      '<div class="panel empty"><h3>사전 분석과 독립 검증 슬롯</h3><div class="empty-hint">STEP 04a/04b 산출물이 생성되면 승인 쿼리 결과와 검증 체크리스트가 표시됩니다.</div></div>';
+      '<div class="panel empty"><h3>사전 분석과 독립 검증 슬롯</h3><div class="empty-hint">STEP 04a/04b 산출물이 생성되면 승인 쿼리 근거표, 논문 딥리서치, 검증 체크리스트가 표시됩니다.</div></div>';
     }
     var qrs = (an && an.query_results) || [];
     var checks = (vf && vf.checks) || [];
     var side = checks.length
       ? checks.map(function (c) { return [c.passed ? "통과" : "보류", c.detail]; })
       : [["대기", "독립 검증(verification.json) 대기"]];
-    var qRows = qrs.map(function (q) { return [q.query_name, q.summary, JSON.stringify(q.rows || []).slice(0, 120)]; });
+
+    var queryBlocks = qrs.map(function (q) {
+      var rows = q.rows || [];
+      if (!rows.length || typeof rows[0] !== "object") {
+        return '<div class="panel"><h3>승인 쿼리: ' + esc(q.query_name) + ' (' + esc(q.summary || "") + ')</h3><div class="empty-hint">표시할 행이 없습니다.</div></div>';
+      }
+      var headers = Object.keys(rows[0]);
+      var bodyRows = rows.map(function (r) { return headers.map(function (h) { return r[h]; }); });
+      return '<div class="panel"><h3>승인 쿼리: ' + esc(q.query_name) + ' (' + esc(q.summary || "") + ')</h3>' + renderTable(headers, bodyRows, "행 없음") + '</div>';
+    }).join("");
+
+    var diveBlock = "";
+    if (pd) {
+      var diffRows = (pd.diffs || []).map(function (d) {
+        return [d.ok ? "있음 (충족)" : "추가 필요", d.text || ""];
+      });
+      var reqs = (pd.requirements || pd.needed_for_reproduction || []).map(function (x) { return ["주의", x]; });
+      diveBlock = '<div class="panel"><h3>선택 논문 딥리서치: ' + esc(pd.title || "대상 논문") + '</h3>' +
+        (pd.scope ? '<p><strong>검토 범위:</strong> ' + esc(pd.scope) + '</p>' : '') +
+        (pd.summary ? '<p style="margin-top:6px;">' + esc(pd.summary) + '</p>' : '') +
+        (diffRows.length ? renderTable(["충족 여부", "우리 데이터와 논문의 차이점 및 추가 필요 요건"], diffRows, "") : '') +
+        (reqs.length ? renderSideList(reqs) : '') +
+      '</div>';
+    }
+
+    var figBlock = DATA.figure_svg
+      ? '<div class="panel"><h3>분석 근거 시각화 (figure.svg)</h3><div style="overflow:auto;">' + DATA.figure_svg + '</div></div>'
+      : '';
+
     return renderKpis([
       ["데이터 판정", an ? an.verdict : "—", an ? an.verdict_reason : ""],
       ["승인 쿼리", qrs.length + "건", an ? ("<" + an.suppressed_below + " 숨김") : ""],
@@ -514,7 +546,7 @@
       ["미해결 지적", vf ? (vf.blocking_issues || []).length + "건" : "—", "0건이어야 실행"]
     ], false) +
     '<div class="split84">' +
-      '<div class="panel"><h3>승인 쿼리 집계 결과</h3>' + renderTable(["쿼리 이름", "요약", "결과 미리보기"], qRows, "쿼리 결과 없음") + '</div>' +
+      '<div>' + (queryBlocks || '<div class="panel"><h3>승인 쿼리 집계 결과</h3><div class="empty-hint">쿼리 결과 없음</div></div>') + diveBlock + figBlock + '</div>' +
       '<div class="panel"><h3>독립 검증 체크리스트</h3>' + renderSideList(side) + '</div>' +
     '</div>';
   }
@@ -560,12 +592,16 @@
         : "");
 
     var metricBars = [];
+    var countBars = [];
     safeConds.forEach(function (c) {
+      if (typeof c.n_records === "number") {
+        countBars.push({ label: c.name, value: c.n_records, display: c.n_records + "건" });
+      }
       var keys = Object.keys(c.metrics || {});
       if (keys.length) {
-        var first = keys[0];
-        if (typeof c.metrics[first] === "number") {
-          metricBars.push({ label: c.name + " (" + first + ")", value: c.metrics[first], display: c.metrics[first] });
+        var preferred = c.metrics.positive_rate !== undefined ? "positive_rate" : keys[0];
+        if (typeof c.metrics[preferred] === "number") {
+          metricBars.push({ label: c.name + " (" + preferred + ")", value: c.metrics[preferred], display: c.metrics[preferred] });
         }
       }
     });
@@ -575,7 +611,7 @@
       : renderBars(metricBars);
     var chartRight = vis.calibration_curves
       ? renderCurveSvg(vis.calibration_curves, "예측 확률", "실제 비율")
-      : renderConfusion(vis.confusion_matrix);
+      : (vis.confusion_matrix ? renderConfusion(vis.confusion_matrix) : renderBars(countBars));
 
     var sideItems = (ex.limitations || []).map(function (x) { return ["주의", x]; });
     if (ex.capability_guidance) sideItems.unshift(["보류", ex.capability_guidance]);
@@ -594,7 +630,7 @@
     '<div class="split84">' +
       '<div class="panel"><h3>핵심 성능 시각화</h3><div class="chart-grid">' +
         '<div class="chart-box"><h4>' + (vis.roc_curves ? "ROC 곡선 비교" : "조건별 핵심 지표") + '</h4>' + chartLeft + '</div>' +
-        '<div class="chart-box"><h4>' + (vis.calibration_curves ? "Calibration 곡선" : "혼동행렬") + '</h4>' + chartRight + '</div>' +
+        '<div class="chart-box"><h4>' + (vis.calibration_curves ? "Calibration 곡선" : (vis.confusion_matrix ? "혼동행렬" : "조건별 표본 수 (n)")) + '</h4>' + chartRight + '</div>' +
       '</div></div>' +
       '<div class="panel"><h3>해석 한계와 안내</h3>' + renderSideList(sideItems.length ? sideItems : [["대기", "기록 없음"]]) + '</div>' +
     '</div>' +

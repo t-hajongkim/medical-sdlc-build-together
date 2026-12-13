@@ -132,3 +132,12 @@
   - **Reviewer 실행 틀 검수:** Build Together PR에 `.github/workflows/research-*.yml` 또는 `.github/ISSUE_TEMPLATE/paper-analysis.yml` 없이 로컬 스크립트나 정적 JSON만 올라오면 `medical-sdlc-reviewer`가 `NEEDS_FIX`로 안내한다.
   - **첫 인사 자동 라우팅:** 사용자가 `안녕`, `시작`, `뭐 해야 해?`처럼 가볍게 말을 걸면 간단한 인사와 함께 저장소 현재 상태를 확인해 어디부터 시작하면 좋을지 자연스럽게 안내한다.
 - 이유: 비공개 실습(`testing-12-12-medical`, PR #5)에서 Build Together가 로컬 파이썬 스크립트와 정적 JSON만 만들고 실행 워크플로와 이슈 양식을 만들지 않아 8장(실제 연구 실행)으로 넘어갈 수 없었던 문제를 근본 해결하기 위해서다.
+
+## D-024 · 한국어 상세 PR/Issue 자동 보고와 오프라인 대시보드 자동 수집 강화
+- 날짜: 2026-12-13
+- 합의:
+  - **PR 본문과 Issue 댓글 자동 생성 (`harness/core/pr_report.py`):** STEP 02(후보 논문 표), GATE 2(연구 계획과 한계), GATE 3(승인 집계 수치 표, 고정 모델 비교, 논문 딥리서치 차이점, 독립 검증 체크리스트) PR 본문과 원본 Issue 자동 알림 댓글을 `python -m harness.core pr-body`와 `issue-comment`로 한국어 생성한다. 의료진이 원시 JSON을 직접 열지 않아도 PR 화면에서 바로 판단할 수 있어야 한다.
+  - **대시보드 자동 수집 확장 (`harness/core/bundle.py`, `site/dashboard.template.html`):** `create_bundle`이 `data-profile.json`, 최신 `recommended/**/candidates.json`(또는 `paper.json`), `paper-dive.json`, `figure.svg`를 자동 수집해 단일 오프라인 `index.html`에 모두 인라인한다. 승인 쿼리는 JSON 120자 잘라내기 대신 실제 근거표로 렌더링하고, ROC가 없는 기준선 모델에서도 조건별 표본 수와 지표 막대 차트를 표시한다.
+  - **데모 모델 PostgreSQL 런타임 수정 (`harness/demo_model/baseline.py`):** `source.view` 대신 `source._table`과 `source._sql.Identifier`를 사용하고 Docker 통합 테스트(`test_demo_integration.py`)로 CI에서 검증한다.
+  - **Reviewer와 청사진 보강:** 빈 후보 목록 스텁, `private=true, pages=disabled` 하드코딩, 2줄짜리 빈 PR 본문을 차단하고, GATE 3 머지 후 대시보드만 재빌드하는 `research-report.yml` 패턴을 청사진에 추가한다.
+- 이유: 비공개 완주 실습(`test-26-1213-01`)에서 확인된 `baseline.py` PostgreSQL 오류, 2줄짜리 빈 PR 본문, 대시보드 1·2·4·5번 탭 빈 화면 문제를 원본 템플릿에서 근본 해결하기 위해서다.

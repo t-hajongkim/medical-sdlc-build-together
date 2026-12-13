@@ -71,6 +71,7 @@ def test_d021_guidance_consistency():
     assert "## D-021" in decisions
     assert "## D-022" in decisions
     assert "## D-023" in decisions
+    assert "## D-024" in decisions
     assert "단일 파이프라인" in builder
     assert "한 화면에 결정 하나" in builder
     assert "안녕" in builder and "안녕" in copilot_inst
@@ -78,7 +79,8 @@ def test_d021_guidance_consistency():
     assert "check-target" in builder and "check-target" in build_model
     assert "prepare_model_input.sh" in build_model
     assert "paper-analysis.yml" in reviewer and "research-*.yml" in reviewer
-    for token in ("verify-execution", "check-publish", "bundle", "upload-artifact"):
+    assert "pr-body" in reviewer
+    for token in ("verify-execution", "check-publish", "bundle", "upload-artifact", "pr-body", "issue-comment"):
         assert token in blueprint
 
 

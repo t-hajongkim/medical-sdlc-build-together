@@ -27,9 +27,12 @@ def _read_columns(source, label_col: str, group_col: str | None) -> list[dict]:
         ]
     if isinstance(source, PostgresSource):
         cols = [label_col] + ([group_col] if group_col else [])
-        quoted = ", ".join(f'"{c.replace(chr(34), chr(34) * 2)}"' for c in cols)
+        query = source._sql.SQL("SELECT {} FROM {}").format(
+            source._sql.SQL(", ").join(map(source._sql.Identifier, cols)),
+            source._table,
+        )
         with source.conn.cursor() as cur:
-            cur.execute(f"SELECT {quoted} FROM {source.view}")
+            cur.execute(query)
             return [dict(zip(cols, row)) for row in cur.fetchall()]
     raise ValueError("지원하지 않는 데이터 원천입니다.")
 

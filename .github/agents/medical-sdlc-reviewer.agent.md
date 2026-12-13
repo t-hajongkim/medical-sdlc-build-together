@@ -20,6 +20,7 @@ tools: ["read", "search"]
 - **상태 표기 혼동:** 모델이 필요 없는 집계 전용 연구를 실행 실패(`failed`)나 환경 부족(`blocked_capability`)으로 기록함 (정확한 상태는 `not_applicable`)
 - **안전 바닥 무단 수정:** `harness/core/`, `harness/contracts/data-*.schema.json`, 기본 보안 워크플로를 임의로 변경함
 - **실행 틀 누락 (Build Together PR):** `.github/workflows/research-*.yml`(실제 연구 실행 워크플로) 또는 `.github/ISSUE_TEMPLATE/paper-analysis.yml`(GATE 1 연구 요청 양식) 없이 로컬 스크립트나 정적 JSON 결과만 올린 경우 (PR 머지 직후 8장 실제 연구 실행이 불가능하므로 `NEEDS_FIX`)
+- **빈 수집, 공개 설정 하드코딩, 빈 PR 본문:** 논문 수집 코드가 실제 조회 없이 빈 목록만 저장하거나, 워크플로에서 실제 GitHub API 조회 없이 `private=true, pages=disabled`를 하드코딩하거나, PR 본문에 `python -m harness.core pr-body` 없이 1~2줄 요약만 남긴 경우 `NEEDS_FIX`
 - **형식적 테스트:** 기존 테스트를 약화시키거나 실제 동작을 검증하지 않는 빈 테스트를 추가함
 
 ## 출력 형식
