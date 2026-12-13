@@ -66,3 +66,18 @@ def test_demo_baseline_runs_on_postgres():
     assert conds["전체"]["n_records"] == 272
     assert conds["view_position=AP"]["n_records"] == 88
     assert conds["view_position=PA"]["n_records"] == 184
+
+
+def test_approved_research_queries_run_on_demo_postgres(demo):
+    """Builder 가 추가한 research/queries/*.sql 전부가 실제 데모 DB에서 오류 없이 실행되는지 검증한다."""
+    from pathlib import Path
+    from harness.core.query import run_approved_query
+
+    spec, source = demo
+    qdir = Path("research/queries")
+    if not qdir.is_dir():
+        return
+    for sql_file in sorted(qdir.rglob("*.sql")):
+        name = sql_file.relative_to(qdir).with_suffix("").as_posix()
+        res = run_approved_query(source, spec, name, queries_dir=qdir)
+        assert isinstance(res["rows"], list), f"{name}.sql 실행 결과가 목록이 아닙니다."
