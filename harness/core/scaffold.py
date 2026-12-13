@@ -308,7 +308,7 @@ jobs:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
           PRIVATE="$(gh api "repos/${{{{ github.repository }}}}" --jq '.private')"
-          PAGES="$(gh api "repos/${{{{ github.repository }}}}/pages" --jq 'if .status then "enabled" else "disabled" end' 2>/dev/null || echo "disabled")"
+          PAGES="$(gh api "repos/${{{{ github.repository }}}}" --jq 'if .has_pages then "enabled" else "disabled" end')"
           pip install -q -r requirements.txt
           python -m harness.core verify-execution data/data-source.json \\
             --plan-id "study-${{ISSUE_NUM}}" \\
