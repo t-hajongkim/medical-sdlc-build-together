@@ -353,10 +353,29 @@ jobs:
           num = int(os.environ["ISSUE_NUM"])
           base = Path(f"research/analysis/{{num}}")
           plan = json.loads((base / "plan.json").read_text(encoding="utf-8")) if (base / "plan.json").is_file() else {{}}
+          ref_title = plan.get("reference_paper", "선택 논문")
+          matched = {{}}
+          rec_root = Path("research/recommended")
+          if rec_root.is_dir():
+              for cf in sorted(rec_root.rglob("candidates.json"), reverse=True):
+                  try:
+                      for it in (json.loads(cf.read_text(encoding="utf-8")).get("candidates") or []):
+                          if ref_title and ref_title in (it.get("title", ""), it.get("url", ""), it.get("id", "")):
+                              matched = it
+                              break
+                  except Exception:
+                      pass
+                  if matched:
+                      break
           dive = {{
-              "title": plan.get("reference_paper", "선택 논문"),
+              "title": matched.get("title") or ref_title,
+              "authors": matched.get("authors") or [],
+              "venue": matched.get("venue") or "",
+              "year": matched.get("year") or "",
+              "url": matched.get("url") or "",
+              "abstract": matched.get("abstract") or "",
               "scope": "공개 초록 및 승인 요약표 기준",
-              "summary": "우리 고정 모델과 승인 집계 결과를 나란히 두고, 선택 논문을 우리 데이터에 적용하기 위해 추가로 필요한 요건을 정리했습니다.",
+              "summary": matched.get("relevance") or "우리 고정 모델과 승인 집계 결과를 나란히 두고, 선택 논문을 우리 데이터에 적용하기 위해 추가로 필요한 요건을 정리했습니다.",
               "diffs": [
                   {{"ok": True, "text": "승인된 요약표와 비교 그룹 열을 보유함"}},
                   {{"ok": False, "text": "원본 영상 픽셀 또는 전문의 확정 정답 라벨 추가 확인 필요"}},
@@ -390,11 +409,13 @@ jobs:
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
+          RUN_URL="${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}"
           python -m harness.core pr-body result "research/analysis/${{ISSUE_NUM}}/analysis.json" \\
             --execution "research/analysis/${{ISSUE_NUM}}/execution-result.json" \\
             --verification "research/analysis/${{ISSUE_NUM}}/verification.json" \\
             --paper-dive "research/analysis/${{ISSUE_NUM}}/paper-dive.json" \\
             --artifact-name "research-report-${{ISSUE_NUM}}" \\
+            --run-url "$RUN_URL" \\
             --out "$RUNNER_TEMP/pr.md"
           BRANCH="research/result-${{ISSUE_NUM}}-${{GITHUB_RUN_ID}}"
           git config user.name "github-actions[bot]"
@@ -407,7 +428,7 @@ jobs:
             --title "[연구 결과와 검증] {specialty} (#${{ISSUE_NUM}})" \\
             --body-file "$RUNNER_TEMP/pr.md")"
           PR_NUM="${{PR_URL##*/}}"
-          python -m harness.core issue-comment result --pr-number "$PR_NUM" --pr-url "$PR_URL" --out "$RUNNER_TEMP/comment.md"
+          python -m harness.core issue-comment result --pr-number "$PR_NUM" --pr-url "$PR_URL" --run-url "$RUN_URL" --out "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"
 """
 

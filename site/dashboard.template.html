@@ -118,6 +118,27 @@
   .split84 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
   @media (max-width: 860px) { .split84 { grid-template-columns: 1fr; } }
 
+  .study-hero {
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #0078d4;
+    background: #f8fbff;
+    padding: 16px 18px;
+  }
+  .study-hero h2 { font-size: 16.5px; margin-bottom: 6px; color: #0f172a; }
+  .study-hero .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 12px; color: #334155; }
+  .study-hero .hero-chip { background: #fff; border: 1px solid #cbd5e1; padding: 3px 8px; }
+  .story-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (max-width: 860px) { .story-grid { grid-template-columns: 1fr; } }
+  .story-card { border: 1px solid var(--line); background: #fff; padding: 15px 17px; }
+  .story-card .snum { font-size: 11px; font-weight: 700; color: #0078d4; letter-spacing: 0.4px; }
+  .story-card h4 { font-size: 14.5px; margin: 2px 0 8px; }
+  .diff-row { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+  .diff-row:last-child { border-bottom: none; }
+  .mark-ok { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid #b7dfb7; padding: 1px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .mark-no { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid #e6c675; padding: 1px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .multi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (max-width: 860px) { .multi-grid { grid-template-columns: 1fr; } }
+
   .panel { border: 1px solid var(--line); background: var(--paper); padding: 16px 18px; }
   .panel.empty { border-style: dashed; background: #fcfcfc; }
   .panel h3 { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
@@ -233,20 +254,18 @@
   var MODALITY = DATA.modality === "image" ? "image" : "tabular";
 
   var STAGES = [
+    { id: "summary", name: "0. 종합 리포트", contract: "전체 연구 스토리와 핵심 시각화" },
     { id: "profile", name: "1. 데이터 요약", contract: "STEP 01 · data-profile.json" },
     { id: "recommendation", name: "2. 연구 추천", contract: "STEP 02 · recommendation.json" },
     { id: "plan", name: "3. 연구 계획", contract: "STEP 03 · plan.json" },
-    { id: "analysis", name: "4. 사전 분석과 검증", contract: "STEP 04a, 04b · analysis + verification" },
-    { id: "execution", name: "5. 모델 실행과 평가", contract: "STEP 05~06 · execution-result.json" },
-    { id: "summary", name: "6. 최종 요약", contract: "STEP 06 · bundle manifest.json" }
+    { id: "analysis", name: "4. 사전 분석과 딥리서치", contract: "STEP 04a, 04b · analysis + paper-dive + verification" },
+    { id: "execution", name: "5. 모델 실행과 평가", contract: "STEP 05~06 · execution-result.json" }
   ];
 
   var activeStage = pickInitialStage();
 
   function pickInitialStage() {
-    if (DOCS["execution-result.json"]) return "execution";
-    if (DOCS["analysis.json"] || DOCS["verification.json"]) return "analysis";
-    if (DOCS["plan.json"]) return "plan";
+    if (DOCS["plan.json"] || DOCS["analysis.json"] || DOCS["execution-result.json"]) return "summary";
     if (DOCS["recommendation.json"]) return "recommendation";
     return "profile";
   }
@@ -406,15 +425,16 @@
     }
     var cols = p.columns || [];
     var withheldCount = cols.filter(function (c) { return !!c.withheld; }).length;
-    var barRows = [];
-    cols.forEach(function (c) {
-      if (!barRows.length && c.distribution && (c.role === "subgroup" || c.role === "label")) {
-        Object.keys(c.distribution).slice(0, 8).forEach(function (k) {
-          var v = c.distribution[k];
-          barRows.push({ label: c.name + ": " + k, value: typeof v === "number" ? v : 0, display: v });
-        });
-      }
-    });
+    var distCols = cols.filter(function (c) {
+      return c.distribution && !c.withheld && Object.keys(c.distribution).length > 0;
+    }).slice(0, 4);
+    var distCharts = distCols.map(function (c) {
+      var bars = Object.keys(c.distribution).slice(0, 8).map(function (k) {
+        var v = c.distribution[k];
+        return { label: k, value: typeof v === "number" ? v : 0, display: v };
+      });
+      return '<div class="chart-box"><h4>' + esc(c.name) + ' (' + esc(c.description || c.role) + ')</h4>' + renderBars(bars) + '</div>';
+    }).join("");
     var rows = cols.map(function (c) {
       var detail = c.withheld ? ("숨김 (" + c.withheld + ")") :
         Object.keys(c.distribution || {}).slice(0, 5).map(function (k) { return k + " " + c.distribution[k]; }).join(", ");
@@ -427,7 +447,7 @@
       ["열 개수", cols.length, "숨김 열 " + withheldCount + "개"]
     ], false) +
     '<div class="split84">' +
-      '<div class="panel"><h3>주요 열 분포</h3>' + renderBars(barRows) + '</div>' +
+      '<div class="panel"><h3>주요 열별 분포 시각화</h3><div class="multi-grid">' + (distCharts || '<div class="empty-hint">표시할 분포 없음</div>') + '</div></div>' +
       '<div class="panel"><h3>개인정보 보호 확인</h3>' + renderSideList([
         ["통과", "숨김 열 " + withheldCount + "개 값 비노출"],
         ["통과", p.suppressed_below + "건 미만 범주 이름까지 기타 처리"]
@@ -638,16 +658,117 @@
     '<div class="panel"><h3>조건별 성능 근거표</h3>' + renderTable(["조건", "표본 수 (n)", "평가지표"], rows, "최소 건수 기준을 충족한 공개 가능 조건이 없어 표를 보류했습니다.") + '</div>';
   }
 
+  function extractQueryBars(qrs) {
+    var bars = [];
+    (qrs || []).forEach(function (q) {
+      if (bars.length) return;
+      var rows = q.rows || [];
+      if (!rows.length || typeof rows[0] !== "object") return;
+      var keys = Object.keys(rows[0]);
+      var numKey = keys.find(function (k) { return rows.some(function (r) { return typeof r[k] === "number"; }); });
+      if (!numKey) return;
+      var lblKeys = keys.filter(function (k) { return k !== numKey; });
+      rows.slice(0, 12).forEach(function (r) {
+        if (typeof r[numKey] !== "number") return;
+        var lbl = lblKeys.map(function (k) { return r[k]; }).join(" / ") || numKey;
+        bars.push({ label: lbl, value: r[numKey], display: r[numKey] + "건" });
+      });
+    });
+    return bars;
+  }
+
+  function renderStudyBanner() {
+    var pl = DOCS["plan.json"] || {};
+    var pd = DOCS["paper-dive.json"] || {};
+    var pr = DOCS["data-profile.json"] || {};
+    var ex = DOCS["execution-result.json"] || {};
+    if (!pl.research_question && !pd.title) return "";
+    var paperTitle = pd.title || pl.reference_paper || "선택 논문 미지정";
+    var paperUrl = pd.url || "";
+    var paperHtml = paperUrl ? ('<a href="' + esc(paperUrl) + '" target="_blank" rel="noopener">' + esc(paperTitle) + '</a>') : esc(paperTitle);
+    var comps = (pl.comparisons || []).map(function (c) { return c.name + " (" + (c.values || []).join(", ") + ")"; }).join(" / ");
+    return '<div class="study-hero">' +
+      '<h2>임상 질문: ' + esc(pl.research_question || "연구 질문 확인") + '</h2>' +
+      '<div style="font-size:13px;color:#334155;"><strong>선택 논문:</strong> ' + paperHtml +
+      (pd.venue || pd.year ? (' (' + esc(pd.venue || "") + ' ' + esc(pd.year || "") + ')') : '') + '</div>' +
+      '<div class="hero-meta">' +
+        (pr.n_records ? '<span class="hero-chip">우리 데이터: ' + esc(pr.n_records) + '건 / ' + esc(pr.n_subjects) + '명</span>' : '') +
+        (comps ? '<span class="hero-chip">비교 범위: ' + esc(comps) + '</span>' : '') +
+        (ex.model ? '<span class="hero-chip">고정 모델: ' + esc(ex.model.name) + ' (' + esc(ex.runtime) + ')</span>' : '') +
+      '</div></div>';
+  }
+
   function renderSummaryView() {
-    var included = MANIFEST.included_files || Object.keys(DOCS);
-    var rows = included.map(function (f) { return [f, MANIFEST.delivery || "artifact"]; });
+    var pr = DOCS["data-profile.json"];
+    var pl = DOCS["plan.json"];
+    var an = DOCS["analysis.json"];
+    var pd = DOCS["paper-dive.json"];
+    var vf = DOCS["verification.json"];
+    var ex = DOCS["execution-result.json"];
+    var rc = DOCS["recommendation.json"] || DOCS["candidates.json"];
+    var cands = (rc && (rc.candidates || rc.papers)) || [];
+
+    var whatDid = (pd && (pd.summary || pd.abstract))
+      || (pl && pl.reference_paper ? ("선택 논문(" + pl.reference_paper + ")의 방법론과 우리 데이터 비교 관점을 검토했습니다.") : "아직 선택 논문 요약이 없습니다.");
+    var authorsTxt = (pd && pd.authors && pd.authors.length) ? ('<p style="font-size:12px;color:#605e5c;margin-top:6px;"><strong>저자:</strong> ' + esc(pd.authors.join(", ")) + '</p>') : '';
+    var abstractTxt = (pd && pd.abstract && pd.abstract !== whatDid) ? ('<p style="font-size:12.5px;color:#334155;margin-top:6px;"><strong>공개 초록:</strong> ' + esc(pd.abstract) + '</p>') : '';
+
+    var reqs = (pd && (pd.requirements || pd.needed_for_reproduction)) || [];
+    var neededHtml = reqs.length
+      ? '<ul>' + reqs.map(function (x) { return '<li style="margin:4px 0 4px 16px;">' + esc(x) + '</li>'; }).join("") + '</ul>'
+      : '<p>원 논문 재현을 위해서는 원천 데이터 열, 전문의 확정 라벨, 필요 시 GPU/Foundry 추론 환경이 추가로 필요합니다.</p>';
+
+    var diffs = (pd && pd.diffs) || [];
+    var diffHtml = diffs.length
+      ? diffs.map(function (d) {
+          return '<div class="diff-row"><span class="' + (d.ok ? "mark-ok" : "mark-no") + '">' + (d.ok ? "있음" : "추가 필요") + '</span><span>' + esc(d.text) + '</span></div>';
+        }).join("")
+      : '<p>비교 항목이 기록되지 않았습니다.</p>';
+
+    var qBars = extractQueryBars((an && an.query_results) || []);
+    var mBars = [];
+    ((ex && ex.conditions) || []).forEach(function (c) {
+      if (typeof c.n_records === "number") {
+        var m = c.metrics || {};
+        var rate = m.positive_rate !== undefined ? m.positive_rate : m.accuracy;
+        mBars.push({ label: c.name, value: typeof rate === "number" ? rate : c.n_records, display: typeof rate === "number" ? (rate + " (n=" + c.n_records + ")") : (c.n_records + "건") });
+      }
+    });
+
+    var checks = (vf && vf.checks) || [];
+    var checkList = checks.length
+      ? checks.map(function (c) { return [c.passed ? "통과" : "보류", c.detail]; })
+      : [["대기", "독립 검증 결과 대기"]];
+
+    var lims = ((pl && pl.cannot_conclude) || []).concat((ex && ex.limitations) || []).slice(0, 5);
+    var limList = lims.map(function (x) { return ["주의", x]; });
+
     return renderKpis([
-      ["포함 산출물", Object.keys(DOCS).length + "개", "JSON 기준"],
-      ["데이터 형태", MODALITY === "image" ? "영상" : "CSV 테이블", "자동 감지"],
-      ["전달 방식", MANIFEST.delivery || "artifact", "비공개 아티팩트"],
-      ["생성 시각", MANIFEST.generated_at ? MANIFEST.generated_at.slice(0, 10) : "—", "UTC 기준"]
+      ["우리 데이터", pr ? (pr.n_records + "건") : "—", pr ? ("대상자 " + pr.n_subjects + "명, k=" + pr.suppressed_below) : "요약표 대기"],
+      ["수집 후보 논문", cands.length ? (cands.length + "편") : "—", rc ? (rc.specialty || "후보 수집") : "후보 PR 머지 후 반영"],
+      ["데이터 판정", an ? an.verdict : "—", an ? (an.disclosure_status || "집계 완료") : "STEP 04a 대기"],
+      ["독립 검증", vf ? (vf.passed ? "PASS" : "보류") : "대기", checks.length + "개 항목 확인"]
     ], !Object.keys(DOCS).length) +
-    '<div class="panel"><h3>묶음 포함 파일 목록</h3>' + renderTable(["파일 이름", "전달 방식"], rows, "아직 묶인 산출물이 없습니다.") + '</div>';
+    '<div class="story-grid">' +
+      '<div class="story-card"><div class="snum">01 · 무엇을 했나 (선택 논문)</div><h4>' + esc((pd && pd.title) || (pl && pl.reference_paper) || "선택 논문") + '</h4><p>' + esc(whatDid) + '</p>' + authorsTxt + abstractTxt + '</div>' +
+      '<div class="story-card"><div class="snum">02 · 무엇이 필요했나 (재현 요건)</div><h4>이 논문을 우리 데이터에 돌리려면</h4>' + neededHtml + '</div>' +
+      '<div class="story-card"><div class="snum">03 · 그것이 우리에게 있나 (데이터 대조)</div><h4>우리 데이터 보유 여부</h4>' + diffHtml + '</div>' +
+      '<div class="story-card"><div class="snum">04 · 그래서 무엇이 남나 (결론과 한계)</div><h4>필수 확인 한계</h4>' + renderSideList(limList.length ? limList : [["대기", "기록된 한계 없음"]]) + '</div>' +
+    '</div>' +
+    '<div class="split84">' +
+      '<div class="panel"><h3>핵심 수치 시각화</h3><div class="chart-grid">' +
+        '<div class="chart-box"><h4>승인 쿼리 집계 상위 분포</h4>' + (qBars.length ? renderBars(qBars) : '<div class="empty-hint">표시할 숫자 집계 없음</div>') + '</div>' +
+        '<div class="chart-box"><h4>고정 모델 조건별 비교</h4>' + (mBars.length ? renderBars(mBars) : '<div class="empty-hint">고정 모델 결과 없음</div>') + '</div>' +
+      '</div></div>' +
+      '<div class="panel"><h3>독립 검증 체크리스트</h3>' + renderSideList(checkList) + '</div>' +
+    '</div>' +
+    (DATA.figure_svg ? '<div class="panel"><h3>분석 근거 시각화 (figure.svg)</h3><div style="overflow:auto;">' + DATA.figure_svg + '</div></div>' : '') +
+    '<div class="panel"><h3>쉬운 용어 풀이 (사전)</h3>' +
+      '<ul style="padding-left:18px;font-size:13px;color:#334155;">' +
+        '<li><strong>기준선 모델 (Baseline):</strong> 비교를 위해 가장 흔한 결과만 예측하는 단순 비교 모델이며 임상 진단 성능이 아닙니다.</li>' +
+        '<li><strong>소규모 인원 가리기 (k=' + esc((pr && pr.suppressed_below) || (an && an.suppressed_below) || 2) + '):</strong> 개인정보 보호를 위해 인원이 기준 미만인 그룹은 숫자와 범주 이름을 숨깁니다.</li>' +
+        '<li><strong>공개 보류 (withheld):</strong> 오류가 아니라 소규모 기준을 지키기 위해 표 일부를 안전하게 가린 정상 결과입니다.</li>' +
+      '</ul></div>';
   }
 
   function render() {
@@ -679,7 +800,7 @@
     else if (activeStage === "analysis") body = renderAnalysisView();
     else if (activeStage === "execution") body = renderExecutionView();
     else body = renderSummaryView();
-    document.getElementById("stageBody").innerHTML = body;
+    document.getElementById("stageBody").innerHTML = renderStudyBanner() + body;
   }
 
   render();

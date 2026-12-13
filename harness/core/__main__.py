@@ -106,6 +106,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pb.add_argument("--verification", default=None)
     pb.add_argument("--paper-dive", default=None)
     pb.add_argument("--artifact-name", default=None)
+    pb.add_argument("--run-url", default=None)
     pb.add_argument("--out", default=None)
 
     ic = sub.add_parser("issue-comment")
@@ -113,6 +114,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ic.add_argument("--pr-number", required=True)
     ic.add_argument("--pr-url", default="")
     ic.add_argument("--summary", default="")
+    ic.add_argument("--run-url", default="")
     ic.add_argument("--out", default=None)
 
     col = sub.add_parser("collect-papers")
@@ -288,6 +290,7 @@ def _cmd_pr_body(a: argparse.Namespace) -> None:
             verification=_load_opt_json(a.verification),
             paper_dive=_load_opt_json(a.paper_dive),
             artifact_name=a.artifact_name,
+            run_url=a.run_url,
         )
     if a.out:
         out = Path(a.out)
@@ -299,7 +302,7 @@ def _cmd_pr_body(a: argparse.Namespace) -> None:
 
 def _cmd_issue_comment(a: argparse.Namespace) -> None:
     body = issue_comment_markdown(
-        a.stage, pr_number=a.pr_number, pr_url=a.pr_url, summary=a.summary
+        a.stage, pr_number=a.pr_number, pr_url=a.pr_url, summary=a.summary, run_url=a.run_url
     )
     if a.out:
         out = Path(a.out)

@@ -223,6 +223,7 @@ def result_pr_body(
     verification: dict | None = None,
     paper_dive: dict | None = None,
     artifact_name: str | None = None,
+    run_url: str | None = None,
 ) -> str:
     """STEP 04~06 연구 결과와 독립 검증(GATE 3) PR용 한국어 상세 본문을 생성한다."""
     verdict = analysis.get("verdict", "—")
@@ -239,10 +240,17 @@ def result_pr_body(
         "## 연구 결과와 독립 검증 보고 (GATE 3)",
         "",
         f"- **데이터 적합성 판정:** `{verdict}` ({reason})",
-        f"- **결과 공개 상태:** **{disc_ko}** (최소 숨김 기준 `k={k}` 유지)",
+        f"- **결과 공개 상태:** **{disc_ko}** (소규모 인원 가리기 기준 `k={k}` 유지)",
     ]
     if artifact_name:
-        lines.append(f"- **비공개 대시보드 묶음:** Actions Artifacts -> `{artifact_name}` (`index.html`)")
+        if run_url:
+            lines.append(
+                f"- **비공개 대시보드 내려받기:** [Actions 실행 페이지 열기]({run_url}) -> 맨 아래 **Artifacts** -> `{artifact_name}` (오른쪽 `Packages`가 아닙니다)"
+            )
+        else:
+            lines.append(
+                f"- **비공개 대시보드 내려받기:** 상단 **Actions** 탭 -> 완료된 `Research run` 클릭 -> 맨 아래 **Artifacts** -> `{artifact_name}` (오른쪽 `Packages`가 아닙니다)"
+            )
 
     # 1. 승인 쿼리 집계 결과 표
     qrs = analysis.get("query_results") or []
@@ -337,7 +345,9 @@ def result_pr_body(
     return "\n".join(lines) + "\n"
 
 
-def issue_comment_markdown(stage: str, *, pr_number: int | str, pr_url: str = "", summary: str = "") -> str:
+def issue_comment_markdown(
+    stage: str, *, pr_number: int | str, pr_url: str = "", summary: str = "", run_url: str = ""
+) -> str:
     """GATE 2 계획 PR 또는 GATE 3 결과 PR 생성 시 원본 Issue에 달 한국어 안내 댓글을 생성한다."""
     link = f"[PR #{pr_number}]({pr_url})" if pr_url else f"PR #{pr_number}"
     if stage == "plan":
@@ -351,22 +361,27 @@ def issue_comment_markdown(stage: str, *, pr_number: int | str, pr_url: str = ""
         lines += [
             "",
             "**다음 행동 (GATE 2):**",
-            f"1. {link} 본문에서 비교 조건과 **결론 낼 수 없는 한계**를 확인해 주세요.",
-            "2. 내용이 맞으면 **Merge pull request**를 눌러 주세요. 머지하면 승인 쿼리 집계, 고정 모델 실행, 논문 딥리서치와 독립 검증이 시작됩니다.",
+            f"1. {link} 본문에서 선택 논문 상세 소개, 비교 조건, **결론 낼 수 없는 한계**를 확인해 주세요.",
+            "2. 내용이 맞으면 **Merge pull request**를 눌러 주세요. 최종 반영(Merge)하면 승인 조회 집계, 고정 모델 실행, 논문 비교와 독립 검증이 시작됩니다.",
         ]
         return "\n".join(lines) + "\n"
 
     lines = [
         f"### 연구 결과와 독립 검증 PR이 열렸습니다 ({link})",
         "",
-        "승인된 계획에 따라 집계, 고정 모델 실행, 논문 딥리서치, 독립 검증을 마쳤습니다.",
+        "승인된 계획에 따라 집계, 고정 모델 실행, 논문 비교, 독립 검증을 마쳤습니다.",
     ]
     if summary:
         lines += ["", f"- **요약:** {summary}"]
+    dl_guide = (
+        f"[여기(Actions 실행 페이지)]({run_url}) 맨 아래 **Artifacts**에서 비공개 `index.html` 대시보드를 내려받아 확인하세요. (오른쪽 `Packages`가 아닙니다)"
+        if run_url
+        else "상단 **Actions** 탭 -> 완료된 `Research run` 클릭 -> 맨 아래 **Artifacts**에서 비공개 `index.html` 대시보드를 내려받아 확인하세요. (오른쪽 `Packages`가 아닙니다)"
+    )
     lines += [
         "",
         "**다음 행동 (GATE 3):**",
         f"1. {link} 본문에서 핵심 수치 표, 공개 보류 항목, 논문 재현 필요 조건, 독립 검증 체크리스트를 확인해 주세요.",
-        "2. 확인이 끝나면 **Merge pull request**를 누르고, Actions 실행 화면 하단 **Artifacts**에서 비공개 `index.html` 대시보드를 내려받아 확인하세요.",
+        f"2. 확인이 끝나면 **Merge pull request**를 누르고, {dl_guide}",
     ]
     return "\n".join(lines) + "\n"

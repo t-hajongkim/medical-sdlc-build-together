@@ -85,7 +85,10 @@
 
 연구 실행이 끝나면 외부 웹(Pages)에 올리지 않고 **비공개 결과 파일(Artifacts)**로 내려받습니다. (결과 파일은 GitHub 보존 기간이 지나면 만료되므로 필요하면 PC에 보관하세요.)
 
-**현재 화면: 내 비공개 저장소 -> Actions -> 완료된 `Research run` 실행 -> Artifacts**
+> **헷갈리기 쉬운 위치 주의:** 저장소 메인 화면 오른쪽의 **`Packages`에는 들어가지 않습니다!**
+> 반드시 **상단 `Actions` 탭 -> 완료된 `Research run` 클릭 -> 화면 맨 아래 `Artifacts`**에서 내려받거나, GATE 3 PR 본문과 Issue 댓글에 붙은 **`Actions 실행 페이지 열기`** 링크를 바로 클릭하세요.
+
+**현재 화면: 내 비공개 저장소 -> 상단 Actions 탭 -> 완료된 `Research run` 실행 -> 맨 아래 Artifacts**
 
 1. 실행 화면 맨 아래 **Artifacts**에서 결과 묶음(`research-report-<이슈>.zip`)을 내려받습니다.
 
