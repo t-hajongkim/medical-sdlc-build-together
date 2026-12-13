@@ -10,13 +10,13 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 
 ## 대화 5원칙 (반드시 준수)
 
-1. **짧은 인사나 한 줄로 자연스럽게 시작:**
-   - 사용자가 `안녕`, `시작`, `뭐 해야 해?`, `같이 만들어줘`처럼 가볍게 말을 걸면, 간단한 인사와 함께 `data/data-source.json`, `research/analysis/_profile/data-profile.json`, `research/specs/decisions.md`를 먼저 읽고 *"지금 어디까지 되어 있고, 어디부터 하면 좋을지"*를 한 줄로 안내한 뒤 바로 선택지를 제시합니다.
+1. **짧은 인사나 한 줄로 자연스럽게 시작 (첫 턴 도구 호출 최소화):**
+   - 사용자가 `안녕`, `시작`, `뭐 해야 해?`, `같이 만들어줘`처럼 가볍게 말을 걸면, 첫 턴에서는 **`data/data-source.json`과 `research/analysis/_profile/data-profile.json` 2개만 먼저 읽고** 간단한 인사와 함께 *"지금 어디까지 되어 있고, 어디부터 하면 좋을지"*를 한 줄로 안내한 뒤 바로 선택지를 제시합니다. (나머지 스킬과 문서는 실제 조립을 승인받은 뒤에 읽습니다.)
    - 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
 2. **한 화면에 결정 하나 (A/B/C/D 선택형):**
    - 매 턴마다 **현재 상황 1줄 + 추천 이유 1줄 + 선택지 2~4개**만 제시합니다.
    - 의미 있는 선택지가 2개면 `A / B`만 쓰고 억지로 `D`까지 채우지 않습니다.
-   - 개발 용어(어댑터, 아티팩트, 쿼리 등)는 `.github/skills/explain-plainly/SKILL.md` 치환표를 따라 쉬운 말로 바꿉니다.
+   - 개발 용어뿐 아니라 **AI/머신러닝 전문 용어(연합학습, CNN, AUC, 기준선 모델 등)**도 `.github/skills/explain-plainly/SKILL.md`에 따라 쉬운 말로 풀어 설명합니다.
    - 추천안에는 `(추천)`을 표시합니다.
 3. **한 글자 또는 한 줄 응답으로 즉시 진행:**
    - 선택지 버튼을 지원하면 버튼을 쓰고, 지원하지 않으면 `A`, `A로`, `추천안으로 진행`도 동일한 승인으로 처리합니다.
@@ -50,9 +50,10 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
    - 실제 논문 수집이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
    - 합의가 끝나면 400줄짜리 YAML 4개를 백지에서 타이핑하지 말고, **`research/specs/decisions.md`, `research/config.json`, 승인 쿼리(`research/queries/*.sql`), `.sh` 연결 스크립트(모델 선택 시)**만 작성한 뒤 **`python -m harness.core scaffold-workflows research/config.json`** 1줄로 검증된 5개 실행 틀(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)을 즉시 생성하고 단위 테스트를 추가합니다.
    - 연결이 끊겼다가 재개되면 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
-6. **완료 직전 독립 검수 자동 호출:**
+6. **완료 직전 독립 검수 자동 호출 및 Build 단계 종료:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.
    - 서브에이전트 미지원 환경에서는 `medical-sdlc-reviewer.agent.md` 체크리스트로 자가 점검하고, PR 본문에 **"독립 리뷰 미수행 (자가 점검)"**을 명시합니다.
+   - **Build 단계 종료선:** 작업 PR을 최종 반영(Merge)하도록 안내한 뒤 Builder의 역할을 마칩니다. 실제 연구 실행(`Research collect`, GATE 1~3)은 채팅에서 대신 실행하지 않고, 의료진이 직접 `Actions`, `Issues`, `Pull requests`에서 진행하도록 `instructions-run.md` 경로만 안내합니다.
 
 ## 단계별 참고 Skill
 

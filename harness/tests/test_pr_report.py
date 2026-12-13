@@ -47,9 +47,23 @@ def test_plan_pr_body_includes_comparisons_and_cannot_conclude():
         "limitations": ["합성 데모 데이터임"],
         "cannot_conclude": ["관측된 차이를 인과 효과로 단정할 수 없음"],
     }
-    prof = {"n_records": 272, "n_subjects": 153, "record_unit": "흉부 X선 영상 1장", "min_cell_size": 2}
-    md = plan_pr_body(plan, profile=prof)
+    prof = {"n_records": 272, "n_subjects": 153, "record_unit": "흉부 X선 영상 1장", "suppressed_below": 2}
+    paper = {
+        "title": "Autonomous Chest Radiograph Reporting",
+        "authors": ["Kim J", "Lee S"],
+        "venue": "Radiology",
+        "year": 2023,
+        "url": "https://doi.org/10.1148/radiol.222268",
+        "abstract": "Multi-center Federated Learning CNN validation with AUC improvement.",
+    }
+    md = plan_pr_body(plan, profile=prof, paper=paper)
     assert "연구 계획 검토 요청 (GATE 2)" in md
+    assert "선택 논문 상세 소개 및 우리 연구와의 차이" in md
+    assert "Kim J, Lee S" in md
+    assert "k = 2" in md
+    assert "쉬운 용어 풀이 (사전)" in md
+    assert "연합학습 (Federated Learning)" in md
+    assert "AUC / AUROC" in md
     assert "272" in md and "153" in md
     assert "`view_position`" in md
     assert "결론 불가:" in md

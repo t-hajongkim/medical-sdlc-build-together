@@ -10,6 +10,34 @@ def _esc(val: object) -> str:
     return str(val if val is not None else "—").replace("|", "\\|").replace("\n", " ").strip()
 
 
+PLAIN_GLOSSARY: list[tuple[tuple[str, ...], str, str]] = [
+    (("federated", "연합학습"), "연합학습 (Federated Learning)", "환자 영상을 한 곳에 모으지 않고 각 병원에서 따로 학습한 결과만 합치는 방식"),
+    (("fedavg",), "FedAvg", "여러 병원에서 학습한 모델 설정을 평균 내어 하나로 합치는 방법"),
+    (("cnn", "convolutional"), "CNN (영상 AI 모델)", "영상을 보고 특징을 스스로 찾아 분류하는 딥러닝 영상 분석 모델"),
+    (("auroc", "auc"), "AUC / AUROC", "정상과 이상을 얼마나 잘 가려내는지 보는 점수 (1.0에 가까울수록 좋음)"),
+    (("calibration", "보정"), "보정 (Calibration)", "AI가 예측한 확률(예: 70%)이 실제 발생 비율과 얼마나 맞는지 보는 지표"),
+    (("baseline", "기준선", "majority"), "기준선 모델 (Baseline)", "비교를 위해 가장 흔한 결과만 예측하는 단순 비교 모델 (임상 진단 모델 아님)"),
+    (("single-node", "단일 노드"), "단일 노드 (Single-node)", "병원 한 곳의 컴퓨터에서만 학습하는 기존 방식"),
+    (("confusion", "혼동행렬"), "혼동행렬 (Confusion Matrix)", "AI가 맞춘 건수, 놓친 건수(거짓음성), 과잉 판독(거짓양성)을 정리한 표"),
+    (("external validation", "외부 검증"), "외부 검증 (External Validation)", "학습에 쓰지 않은 다른 병원 데이터에서도 성능이 유지되는지 확인하는 과정"),
+    (("merge", "최종 반영"), "최종 반영 (Merge)", "의료진이 검토 요청 내용을 확인하고 내 저장소에 승인·반영하는 버튼"),
+    (("artifact", "아티팩트", "비공개 결과"), "비공개 결과 묶음 (Artifact)", "외부 웹에 공개하지 않고 저장소 권한자만 내려받아 보는 오프라인 결과 파일"),
+]
+
+
+def glossary_bullets(text: str) -> list[str]:
+    """본문에 등장한 AI·개발 용어를 감지해 불릿 사전(dictionary) 형태로 돌려준다."""
+    low = text.lower()
+    matched = [
+        f"- **{term}:** {desc}"
+        for keys, term, desc in PLAIN_GLOSSARY
+        if any(k in low for k in keys)
+    ]
+    if not matched:
+        return []
+    return ["", "### 쉬운 용어 풀이 (사전)", ""] + matched
+
+
 def candidates_pr_body(doc: dict, *, max_rows: int = 20) -> str:
     """STEP 02 후보 논문 수집 PR용 한국어 상세 본문을 생성한다."""
     items = doc.get("candidates") or doc.get("papers") or []
@@ -79,9 +107,15 @@ def candidates_pr_body(doc: dict, *, max_rows: int = 20) -> str:
 
 def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None = None) -> str:
     """STEP 03 연구 계획(GATE 2) PR용 한국어 상세 본문을 생성한다."""
-    ref_paper = plan.get("reference_paper") or (paper or {}).get("title") or "선택 논문"
-    paper_url = (paper or {}).get("url") or ""
-    abstract = (paper or {}).get("abstract") or ""
+    p = paper or {}
+    ref_paper = plan.get("reference_paper") or p.get("title") or "선택 논문"
+    paper_url = p.get("url") or p.get("doi") or ""
+    authors = p.get("authors") or []
+    venue = p.get("venue") or ""
+    year = p.get("year") or ""
+    abstract = p.get("abstract") or ""
+    relevance = p.get("relevance") or ""
+
     question = plan.get("research_question") or "—"
     unit = plan.get("record_unit") or "—"
     comps = plan.get("comparisons") or []
@@ -96,33 +130,51 @@ def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None 
     lines = [
         "## 연구 계획 검토 요청 (GATE 2)",
         "",
-        "이 PR을 **Merge하면 아래 계획이 승인**되어 다음 단계(승인 쿼리 집계, 고정 모델 실행, 논문 딥리서치와 독립 검증)가 진행됩니다.",
+        "이 검토 요청을 **최종 반영(Merge)하면 아래 계획이 승인**되어 다음 단계(승인 조회 집계, 고정 모델 실행, 논문 상세 비교와 독립 검증)가 진행됩니다.",
         "",
         "### 1. 확정된 임상 질문과 선택 논문",
         "",
         f"- **임상 질문:** {question}",
-        f"- **선택 논문:** " + (f"[{_esc(ref_paper)}]({paper_url})" if paper_url.startswith("http") else _esc(ref_paper)),
+        "- **선택 논문:** " + (f"[{_esc(ref_paper)}]({paper_url})" if paper_url.startswith("http") else _esc(ref_paper)),
         f"- **분석 단위:** {unit}",
     ]
-    if abstract:
-        lines += ["", "<details><summary>선택 논문 공개 초록 보기</summary>", "", f"> {abstract}", "", "</details>"]
+
+    if authors or venue or year or abstract or relevance:
+        lines += ["", "### 2. 선택 논문 상세 소개 및 우리 연구와의 차이", ""]
+        if authors:
+            lines.append(f"- **저자:** {', '.join(authors[:6])}" + (" 외" if len(authors) > 6 else ""))
+        if venue or year:
+            lines.append(f"- **학술지 / 학회:** {_esc(venue)} ({_esc(year)})")
+        if paper_url.startswith("http"):
+            lines.append(f"- **원문 / 링크:** {paper_url}")
+        if abstract:
+            lines.append(f"- **공개 초록:** {abstract}")
+        if relevance:
+            lines.append(f"- **참고 포인트:** {relevance}")
+        n_rec = (profile or {}).get("n_records", "—")
+        n_sub = (profile or {}).get("n_subjects", "—")
+        lines += [
+            f"- **우리 연구와의 차이:** 우리 데이터는 저장소 내 {n_rec}건({n_sub}명, {unit}) 기준의 집계와 단순 비교 기준선 모델만 사용합니다. 논문의 AI 모델을 그대로 재현하는 실험이 아니라 참고 비교용으로 활용합니다.",
+            "- **해석 주의:** 논문에서 보고한 AI 성능 점수(예: 정상과 이상을 가려내는 점수)와 우리 데이터의 소견 비율 또는 기준선 점수는 데이터와 목적이 달라 직접 비교할 수 없습니다.",
+        ]
 
     if profile:
+        k_val = profile.get("suppressed_below") or profile.get("min_cell_size") or "—"
         lines += [
             "",
-            "### 2. 우리 데이터셋 요약 (승인된 요약표 기준)",
+            "### 3. 우리 데이터셋 요약 (승인된 요약표 기준)",
             "",
             "| 항목 | 값 |",
             "|---|---|",
             f"| 기록 수 | {profile.get('n_records', '—')} |",
             f"| 대상자 수 | {profile.get('n_subjects', '—')} |",
             f"| 기록 단위 | {_esc(profile.get('record_unit', unit))} |",
-            f"| 최소 숨김 기준 | k = {profile.get('min_cell_size', '—')} |",
+            f"| 소규모 인원 가리기 기준 | k = {k_val} ({k_val}건 미만 숨김) |",
         ]
 
     lines += [
         "",
-        "### 3. 비교 조건과 평가지표",
+        "### 4. 비교 조건과 평가지표",
         "",
         "| 비교군 이름 | 기준 열 | 비교 값 |",
         "|---|---|---|",
@@ -139,13 +191,14 @@ def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None 
     ]
     if planned_model:
         rt = planned_model.get("runtime", "none")
+        rt_ko = {"github-actions-cpu": "기본 CPU 자동 실행", "azure-ai-foundry": "Azure AI Foundry 연결", "none": "모델 미사용"}.get(rt, rt)
         mname = planned_model.get("name", "미사용")
-        sub_txt = " (원 논문 재현이 아닌 기본 기준선 비교)" if planned_model.get("is_substitute") else ""
-        lines.append(f"- **고정 모델 설정:** `{mname}` / 실행 환경 `{rt}`{sub_txt}")
+        sub_txt = " (원 논문 AI 재현이 아닌 비교용 단순 기준선 모델)" if planned_model.get("is_substitute") else ""
+        lines.append(f"- **고정 모델 설정:** `{mname}` / {rt_ko}{sub_txt}")
 
     lines += [
         "",
-        "### 4. 결론 낼 수 없는 한계 (필수 확인)",
+        "### 5. 결론 낼 수 없는 한계 (필수 확인)",
         "",
     ]
     for item in cannot:
@@ -156,8 +209,10 @@ def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None 
     lines += [
         "",
         "---",
-        "- [ ] 임상 질문, 비교 조건, 결론 낼 수 없는 한계를 확인했습니다. (확인 후 **Merge pull request**)",
+        "- [ ] 임상 질문, 선택 논문과의 차이, 결론 낼 수 없는 한계를 확인했습니다. (확인 후 **Merge pull request**)",
+        "- 수정이나 추가 설명이 필요하면 댓글에 `@copilot`을 붙여 요청하세요.",
     ]
+    lines += glossary_bullets("\n".join(lines))
     return "\n".join(lines) + "\n"
 
 
@@ -278,6 +333,7 @@ def result_pr_body(
         "",
         "> 주의: 이 PR을 Merge하는 것은 검증된 연구 결과의 저장소 반영이며, 실제 진료 사용 승인이 아닙니다.",
     ]
+    lines += glossary_bullets("\n".join(lines))
     return "\n".join(lines) + "\n"
 
 

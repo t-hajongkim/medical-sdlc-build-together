@@ -146,8 +146,31 @@ jobs:
               m = re.search(rf"### {{re.escape(heading)}}\\s+([^#]+)", body)
               return m.group(1).strip() if m else default
 
+          cand_id = pick("후보 ID", "")
           target_paper = pick("논문 제목 또는 링크", "선택 논문")
           focus_q = pick("집중해서 비교할 임상 질문과 범위", cfg.get("research_question", "임상 비교 분석"))
+
+          matched_paper = None
+          rec_root = Path("research/recommended")
+          if rec_root.is_dir():
+              for cf in sorted(rec_root.rglob("candidates.json"), reverse=True):
+                  try:
+                      cdoc = json.loads(cf.read_text(encoding="utf-8"))
+                  except Exception:
+                      continue
+                  for item in (cdoc.get("candidates") or []):
+                      if (cand_id and item.get("id") == cand_id) or (target_paper and target_paper in (item.get("title", ""), item.get("url", ""))):
+                          matched_paper = item
+                          break
+                  if matched_paper:
+                      break
+
+          if matched_paper:
+              target_paper = matched_paper.get("title") or target_paper
+              Path(os.environ["RUNNER_TEMP"], "selected-paper.json").write_text(
+                  json.dumps(matched_paper, ensure_ascii=False, indent=2), encoding="utf-8"
+              )
+
           comp = cfg.get("comparison") or {{"name": "비교군", "column": "view_position", "values": ["AP", "PA"]}}
           fixed = cfg.get("fixed_model") or {{"name": "demo-cpu-majority-baseline", "target": "github-actions-cpu"}}
 
@@ -183,8 +206,13 @@ jobs:
         env:
           ISSUE_NUM: ${{{{ inputs.issue_number || github.event.issue.number }}}}
         run: |
+          PAPER_ARG=""
+          if [ -f "$RUNNER_TEMP/selected-paper.json" ]; then
+            PAPER_ARG="--paper $RUNNER_TEMP/selected-paper.json"
+          fi
           python -m harness.core pr-body plan "research/analysis/${{ISSUE_NUM}}/plan.json" \\
             --profile research/analysis/_profile/data-profile.json \\
+            $PAPER_ARG \\
             --out "$RUNNER_TEMP/pr.md"
       - name: GATE 2 계획 PR 열기와 원본 Issue 안내 댓글
         env:
