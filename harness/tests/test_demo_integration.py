@@ -54,7 +54,7 @@ def test_demo_baseline_runs_on_postgres():
 
     result = run_demo_baseline(
         "data/demo/data-source.json",
-        label_col="finding",
+        label_col="findings_label",
         positive_label="No Finding",
         group_col="view_position",
         group_values=["AP", "PA"],
