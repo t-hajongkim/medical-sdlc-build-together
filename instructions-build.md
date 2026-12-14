@@ -172,7 +172,7 @@ PR 본문의 표에서 아래 4가지를 확인한 뒤 **Merge pull request -> C
 
    - **비교 범위 확인:** 일부 그룹이 최소 숨김 기준(`k=2`)에 못 미칠 가능성이 있으면 조회 전에 범위를 좁힐지 A/B/C로 먼저 묻습니다.
    - **고정 모델 옵션 (해피 패스 추천):**
-     - **A. 미리 준비된 기본 데모 모델(Actions CPU) 고정 + `.sh` 연결 (추천)**
+     - **A. 다수 클래스 분류기(ZeroR, `demo-cpu-majority-baseline`) (데모 추천)**: 영상 자체를 보지 않고 전체에서 흔한 결과만 예측하는 비교 기준입니다. GitHub Actions CPU에서 실행합니다.
      - **B. 내 모델 직접 연결 (`Actions CPU Custom` 또는 `Azure AI Foundry`)**
      - **C. 모델 없이 문헌 딥다이브와 데이터 집계만 진행**
 
@@ -185,7 +185,7 @@ PR 본문의 표에서 아래 4가지를 확인한 뒤 **Merge pull request -> C
 
 [![Builder 도구 실행 허용 Approve once 화면](site/img/build-12-approve-once.png)](site/img/build-12-approve-once.png)
 
-   - Builder가 합의된 설정(`research/config.json`), 승인 쿼리, `.sh` 스크립트만 작성한 뒤 내장된 **`scaffold-workflows`** 도구로 검증된 실행 틀 5개(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)를 빠르게 생성해 **하나의 Draft PR**에 누적합니다.
+   - 내장 데모에서 연령대, 성별, 촬영 방향 중 하나를 고르면 Builder가 미리 준비한 집계와 모델 연결을 불러옵니다. 직접 연결하는 데이터나 지참 모델은 별도 검토를 거쳐 조립합니다. 실행 틀 5개(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)와 설정을 **하나의 Draft PR**에 모읍니다.
    - 조립이 끝나면 읽기 전용 **`medical-sdlc-reviewer`**가 실행 틀 누락 여부와 안전 규칙을 검수해 결과를 PR 본문에 첨부합니다.
 
 ---

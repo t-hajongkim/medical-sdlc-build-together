@@ -38,17 +38,20 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 
 1. **데이터 확인 (미선택 시):** `data/data-source.json`이 없으면 데모로 가정하지 말고 GATE 0 이슈부터 안내합니다. 요약표(`data-profile.json`)가 있으면 바로 다음 질문으로 갑니다.
 2. **임상 질문과 비교 범위 확정:** 요약표에서 확인된 열과 표본 수만 바탕으로 연구 질문과 비교 범위를 A/B/C 선택지로 제안합니다.
+   - 내장 흉부 X선 데모에서는 요약표에 있는 연령대(`age`: 0~39세, 40~79세, 80세 이상), 성별(`sex`: F/M), 촬영 방향(`view`: AP/PA) 중 고르게 합니다. 지원하지 않는 비교를 프리셋으로 대체하지 않습니다.
    - 요약표에 없는 교차 분포(예: 성별 x 소견)는 결과를 미리 추정하지 않습니다.
    - 전체 합계만 봐도 일부 그룹이 최소 숨김 기준(`k`)을 못 넘길 가능성이 보이면, 조회 전에 비교 범위를 좁힐지 A/B/C로 먼저 묻습니다.
 3. **고정 모델 옵션 확정 (D-021 해피 패스 우선):** 단일 파이프라인에서 모델 사용 여부를 A/B/C로 묻습니다.
-   - `A. 미리 준비된 기본 데모 모델(Actions CPU) 고정 + .sh 연결 (추천, 해피 패스)`
+   - `A. 다수 클래스 분류기(ZeroR, demo-cpu-majority-baseline) (데모 추천)`
+   - A는 전체에서 더 흔한 라벨을 모든 영상에 똑같이 예측하는 비교 기준입니다. 영상 픽셀이나 환자 특성은 학습하지 않습니다. GitHub Actions CPU는 실행 환경이며 원 논문 모델이 아닙니다.
    - `B. 연구자 지참 모델 연결 (Actions CPU Custom 또는 Azure AI Foundry)`
    - `C. 모델 없이 문헌 딥다이브와 데이터 집계만 진행`
    - 선택 후 `python -m harness.core check-target <target>`으로 1회 점검합니다. 모델이나 스키마가 바뀌면 런타임 분기 없이 채팅으로 새 파이프라인을 만듭니다.
 4. **학술지·학회와 비교 관점 확정:** 내장된 진료과 프리셋(`radiology`, `thoracic-surgery`, `cardiology`, `oncology`, `emergency-icu`, `medical-ai`)을 먼저 추천하고, 의료진이 추가로 보고 싶은 학술지·학회·키워드가 있으면 `research/config.json`의 `extra_venues`, `extra_conferences`, `extra_keywords`에 바로 덧붙입니다. 딥다이브는 우리 고정 모델 결과와 나란히 두고 **"이 논문을 우리 데이터에 돌리려면 어떤 데이터, 라벨, 연산 환경이 더 필요한지"**를 정리합니다. 논문 모델 성능과 데모 빈도를 직접 비교하지 않습니다.
 5. **단일 Draft PR에 실행 틀 빠르게 조립 (Build Together vs Run Pipeline 분리):**
    - 실제 논문 수집이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
-   - 합의가 끝나면 400줄짜리 YAML 4개를 백지에서 타이핑하지 말고, **`research/specs/decisions.md`, `research/config.json`, 승인 쿼리(`research/queries/*.sql`), `.sh` 연결 스크립트(모델 선택 시)**만 작성한 뒤 **`python -m harness.core scaffold-workflows research/config.json`** 1줄로 검증된 5개 실행 틀(`paper-analysis.yml`, `research-collect/plan/run/report.yml`)을 즉시 생성하고 단위 테스트를 추가합니다.
+   - 내장 데모와 지원 비교를 선택했고 모델이 A 또는 C이면 `research/specs/decisions.md`에 합의를 기록하고 `research/config.json`에 `comparison_preset`과 `fixed_model`을 저장합니다. **`python -m harness.demo_model.prepare_build`** 한 번으로 승인받을 집계 SQL, 내장 모델 연결 스크립트(A만), 실행 틀 5개를 조립합니다. SQL과 `.sh`를 다시 작성하지 않습니다.
+   - 실제 데이터, 지참 모델, 범위 밖 비교는 자동으로 데모로 바꾸지 않습니다. 사람 검토를 받는 승인 쿼리와 고정 모델 연결 스크립트(모델 사용 시)를 준비하고 **`python -m harness.core scaffold-workflows research/config.json`**으로 실행 틀 5개를 생성합니다.
    - 연결이 끊겼다가 재개되면 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
 6. **완료 직전 독립 검수 자동 호출 및 Build 단계 종료:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.

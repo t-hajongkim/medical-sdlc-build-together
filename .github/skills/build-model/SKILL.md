@@ -10,12 +10,13 @@ Build-time 채팅에서 확정한 **고정 모델 1종**과 **데이터-모델 �
 
 ## 합의할 항목 (Build-time 1회 고정, D-021)
 1. **고정 모델 1종 선택 및 1회 연결 점검:**
-   - **실습 해피 패스 (추천 A):** 템플릿에 미리 내장된 기본 데모 모델(`harness/demo_model/baseline.py`, GitHub Actions CPU)을 고정하고, `harness/demo_model/prepare_model_input.sh`를 참고해 `research/scripts/prepare_model_input.sh`를 스키마에 맞게 세팅한다.
+   - **내장 데모 (추천 A):** `demo-cpu-majority-baseline`은 다수 클래스 분류기(ZeroR)다. 흉부 X선 프리셋에서 `No Finding` 라벨이 절반 이상이면 모든 영상에 그 라벨을, 아니면 모두 반대를 예측한다. 그룹 열은 평가용이며 영상 픽셀이나 환자 특성은 학습하지 않는다. GitHub Actions CPU는 이 모델의 실행 환경이다.
    - **원칙 (연구자 지참 B):** 실제 연구에서는 연구자 본인이 쓸 모델(Actions CPU Custom 또는 Azure AI Foundry)을 가져온다.
    - **모델 미적용 (C):** 모델 없이 문헌 딥다이브와 승인 집계만 진행할 때는 `not_applicable`로 기록한다.
    - 채팅 단계에서 `python -m harness.core check-target <target>`으로 연결 가능 여부를 **1회 사전 점검**하고, 런타임에서는 모델/환경 분기를 하지 않는다.
    - 모델이나 데이터 스키마가 바뀌면 런타임에서 분기하지 않고 채팅으로 새 파이프라인을 다시 생성한다.
 2. **데이터-모델 변환 스크립트(`.sh`) 사전 생성:**
+   - 내장 데모의 연령대, 성별, 촬영 방향 비교는 `python -m harness.demo_model.prepare_build`가 기존 `harness/demo_model/prepare_model_input.sh`를 호출하는 연결 스크립트를 생성한다. 내장 경로에서는 `.sh`를 새로 작성하지 않는다.
    - 고정된 입력 데이터 스키마(`data-profile.json`)와 고정된 모델의 입력 포맷을 맞추는 컨버터 스크립트(`research/scripts/prepare_model_input.sh`)를 Build-time에 생성한다.
    - 스크립트에는 `set -euo pipefail`을 포함하고, 비밀번호·토큰·원본 환자 데이터를 하드코딩하지 않는다.
 3. **조건별 실행과 재현성:**

@@ -2,14 +2,19 @@
 import json
 import os
 import re
+import shutil
+import sqlite3
 from pathlib import Path
 
+import pytest
+import yaml
 from jsonschema import Draft202012Validator
 
 from harness.core.capability import check_build_time_target
 from harness.core.gates import verify_approved_execution
-from harness.core.query import check_publishability
-from harness.demo_model.baseline import run_demo_baseline
+from harness.core.query import check_publishability, load_query
+from harness.demo_model.baseline import MODEL_NAME, run_demo_baseline
+from harness.demo_model.prepare_build import prepare_build
 from harness.tests.conftest import ROOT as REPO_ROOT
 
 FIXTURES = REPO_ROOT / "harness" / "tests" / "fixtures"
@@ -117,9 +122,125 @@ def test_builtin_demo_model_runs_and_matches_execution_contract():
     errors = list(Draft202012Validator(schema).iter_errors(result))
     assert errors == [], f"기본 데모 모델 출력이 계약을 위반함: {errors}"
     assert result["runtime"] == "github-actions-cpu"
+    assert result["model"]["name"] == MODEL_NAME
     assert result["model"]["is_substitute"] is True
     assert result["study_id"] == "demo-surgery-sex-complication"
     assert result["disclosure_status"] in ("publishable", "withheld")
+
+
+@pytest.fixture
+def demo_build(tmp_path):
+    demo = tmp_path / "data" / "demo"
+    demo.mkdir(parents=True)
+    shutil.copyfile(REPO_ROOT / "data" / "demo" / "data-source.json", demo / "data-source.json")
+    shutil.copyfile(demo / "data-source.json", tmp_path / "data" / "data-source.json")
+    config = tmp_path / "research" / "config.json"
+    config.parent.mkdir()
+    return config
+
+
+@pytest.mark.parametrize(("preset", "column", "expected"), [
+    ("age", "age", [("0-39", 2), ("40-79", 2), ("80+", 1)]),
+    ("sex", "sex", [("F", 2), ("M", 2)]),
+    ("view", "view_position", [("AP", 2), ("PA", 2)]),
+])
+def test_demo_build_prepares_matching_query_model_and_workflow(demo_build, preset, column, expected):
+    original = {"specialty": "영상의학과", "comparison_preset": preset,
+                "fixed_model": {"target": "github-actions-cpu", "name": MODEL_NAME}}
+    demo_build.write_text(json.dumps(original), encoding="utf-8")
+    root = demo_build.parent.parent
+    prepare_build(root)
+
+    cfg = json.loads(_read_text(demo_build))
+    assert cfg["comparison"]["column"] == column
+    assert cfg["comparison"]["values"] == [row[0] for row in expected]
+    assert cfg["min_cell_size"] == 2
+    assert cfg["specialty"] == original["specialty"]
+    query = load_query(cfg["query_name"], root / "research" / "queries")
+    with sqlite3.connect(":memory:") as db:
+        db.execute("ATTACH DATABASE ':memory:' AS llm")
+        db.execute("CREATE TABLE llm.hospital (age integer, sex text, view_position text)")
+        db.executemany("INSERT INTO llm.hospital VALUES (?, ?, ?)", [
+            (0, "F", "AP"), (39, "M", "PA"), (40, "F", "PA"), (79, "M", "AP"),
+            (80, None, None), (-1, "X", "OTHER"), (None, None, None),
+        ])
+        assert db.execute(query).fetchall() == expected
+
+    wrapper = root / "research" / "scripts" / "prepare_model_input.sh"
+    run_steps = yaml.safe_load(_read_text(root / ".github" / "workflows" / "research-run.yml"))["jobs"]["run"]["steps"]
+    assert any(step.get("id") == "query" and cfg["query_name"] in step["run"] for step in run_steps)
+    assert any(step.get("id") == "model" and wrapper.name in step["run"] for step in run_steps)
+    assert f"GROUP_COL={column}" in _read_text(wrapper)
+    if preset == "age":
+        assert "GROUP_AGE_BANDS=1" in _read_text(wrapper)
+
+    before = {file: file.read_bytes() for file in [demo_build, wrapper, *root.rglob("*.yml"), *root.rglob("*.sql")]}
+    prepare_build(root)
+    assert all(file.read_bytes() == data for file, data in before.items())
+
+
+def test_demo_build_does_not_use_demo_assets_for_other_sources_or_models(demo_build):
+    root = demo_build.parent.parent
+    config = {"comparison_preset": "age", "fixed_model": {"target": "azure-ai-foundry", "name": "custom"}}
+    demo_build.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="기준선 또는 모델 미적용"):
+        prepare_build(root)
+    config["fixed_model"] = {"target": "none", "name": "none"}
+    demo_build.write_text(json.dumps(config), encoding="utf-8")
+    source = root / "data" / "data-source.json"
+    shutil.copyfile(FIXTURES / "tiny-source.json", source)
+    with pytest.raises(ValueError, match="GATE 0"):
+        prepare_build(root)
+    assert not (root / "research" / "queries").exists()
+    shutil.copyfile(root / "data" / "demo" / "data-source.json", source)
+    prepare_build(root)
+    assert not (root / "research" / "scripts").exists()
+    assert "not_applicable" in _read_text(root / ".github" / "workflows" / "research-run.yml")
+
+
+def test_demo_build_keeps_approved_privacy_threshold_and_custom_work(demo_build):
+    root = demo_build.parent.parent
+    spec = root / "data" / "data-source.json"
+    source = json.loads(_read_text(spec))
+    source["min_cell_size"] = 5
+    spec.write_text(json.dumps(source), encoding="utf-8")
+    config = {"comparison_preset": "view", "min_cell_size": 2,
+              "fixed_model": {"target": "github-actions-cpu", "name": MODEL_NAME}}
+    demo_build.write_text(json.dumps(config), encoding="utf-8")
+    script = root / "research" / "scripts" / "prepare_model_input.sh"
+    script.parent.mkdir()
+    script.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="덮어쓰지 않습니다"):
+        prepare_build(root)
+    assert json.loads(_read_text(demo_build)) == config
+    assert not (root / "research" / "queries").exists()
+
+    script.unlink()
+    prepare_build(root)
+    assert json.loads(_read_text(demo_build))["min_cell_size"] == 5
+    assert "--min-cell-size 5" in _read_text(root / ".github" / "workflows" / "research-run.yml")
+
+
+def test_demo_baseline_groups_age_boundaries_and_keeps_small_groups_hidden(tmp_path):
+    spec = json.loads(_read_text(FIXTURES / "tiny-source.json"))
+    age = next(c for c in spec["columns"] if c["name"] == "age")
+    age["bins"] = [0, 40, 80, None]
+    spec_path = tmp_path / "source.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    csv = tmp_path / "demo.csv"
+    csv.write_text(
+        "patient_hash,age,complication\nTEST-A,0,none\nTEST-B,39,none\n"
+        "TEST-C,40,other\nTEST-D,79,other\nTEST-E,80,none\nTEST-F,-1,none\nTEST-G,,none\n",
+        encoding="utf-8",
+    )
+    result = run_demo_baseline(spec_path, label_col="complication", positive_label="none",
+                               group_col="age", group_age_bands=True, file_path=str(csv))
+    assert [(c["name"], c["n_records"]) for c in result["conditions"]] == [
+        ("전체", 7), ("age=0-39", 2), ("age=40-79", 2), ("age=80+", "<2"),
+    ]
+    assert result["conditions"][2]["metrics"]["accuracy"] == 0.0
+    assert result["conditions"][3]["metrics"]["accuracy"] == "<2"
+    assert result["disclosure_status"] == "withheld"
 
 
 def test_check_publishability_three_states():

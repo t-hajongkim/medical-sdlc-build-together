@@ -14,6 +14,18 @@ from pathlib import Path
 from harness.core.sources import CsvSource, PostgresSource, open_source
 from harness.core.spec import load
 
+MODEL_NAME = "demo-cpu-majority-baseline"
+AGE_EDGES = (0, 40, 80, None)
+AGE_BANDS = tuple(zip(("0-39", "40-79", "80+"), AGE_EDGES, AGE_EDGES[1:]))
+
+
+def _age_band(value: object) -> str | None:
+    try:
+        age = int(str(value))
+    except ValueError:
+        return None
+    return next((label for label, lo, hi in AGE_BANDS if age >= lo and (hi is None or age < hi)), None)
+
 
 def _read_columns(source, label_col: str, group_col: str | None) -> list[dict]:
     """설명서에서 검증된 라벨·그룹 열만 안전하게 읽는다."""
@@ -87,6 +99,7 @@ def run_demo_baseline(
     positive_label: str,
     group_col: str | None = None,
     group_values: list[str] | None = None,
+    group_age_bands: bool = False,
     file_path: str | None = None,
     issue_number: int | None = None,
     study_id: str | None = None,
@@ -100,6 +113,11 @@ def run_demo_baseline(
         raise ValueError(f"설명서에 없는 라벨 열입니다: {label_col}")
     if group_col and group_col not in col_map:
         raise ValueError(f"설명서에 없는 비교 그룹 열입니다: {group_col}")
+    if group_age_bands and (
+        group_col != "age" or group_values or col_map["age"]["type"] != "integer"
+        or col_map["age"].get("bins") != list(AGE_EDGES)
+    ):
+        raise ValueError("연령 프리셋은 정수 age 열의 승인 구간(0-39, 40-79, 80+)을 사용합니다.")
 
     sep = col_map[label_col].get("multi_value_sep")
     source = open_source(spec, file_path=file_path)
@@ -125,13 +143,14 @@ def run_demo_baseline(
     })
 
     if group_col:
-        targets = group_values or sorted({str(r.get(group_col)) for r in rows if r.get(group_col) not in (None, "")})
+        if group_age_bands:
+            targets = [label for label, _, _ in AGE_BANDS]
+            groups = [_age_band(r.get(group_col)) for r in rows]
+        else:
+            targets = group_values or sorted({str(r.get(group_col)) for r in rows if r.get(group_col) not in (None, "")})
+            groups = [str(r.get(group_col)) for r in rows]
         for val in targets:
-            sub_y = [
-                _is_positive(r.get(label_col), positive_label, sep)
-                for r in rows
-                if str(r.get(group_col)) == str(val)
-            ]
+            sub_y = [y for y, group in zip(all_y, groups) if group == str(val)]
             m, w = _compute_metrics(sub_y, [majority_pred] * len(sub_y), min_cell)
             any_withheld = any_withheld or w
             conditions.append({
@@ -146,7 +165,7 @@ def run_demo_baseline(
         "disclosure_status": "withheld" if any_withheld else "publishable",
         "runtime": "github-actions-cpu",
         "model": {
-            "name": "demo-cpu-majority-baseline",
+            "name": MODEL_NAME,
             "version": "1.0.0",
             "is_substitute": True,
             "weights_source": "builtin-deterministic-baseline (harness/demo_model/baseline.py)",
@@ -155,7 +174,7 @@ def run_demo_baseline(
         "delivery": "artifact",
         "conditions": conditions,
         "limitations": [
-            "원 논문 모델을 재현한 결과가 아니라 실습 해피 패스용 기본 CPU 기준선 모델 결과입니다.",
+            "영상 픽셀이나 환자 특성을 학습하지 않는 다수 클래스 분류기(ZeroR)이며 원 논문 모델을 재현하지 않습니다.",
             "관측된 그룹 간 차이를 인과 효과로 단정할 수 없으며 실제 진료 판단에 사용할 수 없습니다.",
             "자동 추출된 소견 라벨은 임상에서 확정된 정답 라벨과 다를 수 있습니다.",
         ],
@@ -177,6 +196,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--positive-label", required=True)
     p.add_argument("--group-col", default=None)
     p.add_argument("--group-values", default="")
+    p.add_argument("--group-age-bands", action="store_true")
     p.add_argument("--issue-number", type=int, default=None)
     p.add_argument("--study-id", default=None)
     p.add_argument("--out", required=True)
@@ -189,6 +209,7 @@ def main(argv: list[str] | None = None) -> None:
         positive_label=args.positive_label,
         group_col=args.group_col,
         group_values=group_vals,
+        group_age_bands=args.group_age_bands,
         file_path=args.file,
         issue_number=args.issue_number,
         study_id=args.study_id,
