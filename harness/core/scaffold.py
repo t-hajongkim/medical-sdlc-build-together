@@ -45,11 +45,25 @@ body:
 """
 
 
+DEFAULT_COLLECT_SCHEDULE = "0 0 * * *"
+
+
+def _collect_schedule(config: dict) -> str:
+    value = str(config.get("collect_schedule") or "").strip()
+    if len(value.split()) != 5 or any(ch in value for ch in "\"'\n"):
+        return DEFAULT_COLLECT_SCHEDULE
+    return value
+
+
 def _research_collect_workflow(config: dict) -> str:
     specialty = config.get("specialty") or "의료 연구"
+    schedule = _collect_schedule(config)
     return f"""name: Research collect
 
 on:
+  push:
+    branches: [main]
+    paths: [research/config.json]
   workflow_dispatch:
     inputs:
       limit:
@@ -58,11 +72,16 @@ on:
         default: "20"
         type: string
   schedule:
-    - cron: "0 0 * * 1"
+    - cron: "{schedule}"
 
 permissions:
   contents: write
   pull-requests: write
+  actions: write
+
+concurrency:
+  group: research-collect
+  cancel-in-progress: false
 
 jobs:
   collect:
@@ -78,11 +97,12 @@ jobs:
           DAY="$(date -u +%Y-%m-%d)"
           OUT="research/recommended/${{DAY}}/candidates.json"
           python -m harness.core collect-papers research/config.json --limit "${{{{ inputs.limit || '20' }}}}" --out "$OUT"
+          python -c "import json,sys; n=len(json.load(open(sys.argv[1],encoding='utf-8')).get('candidates') or []); print(f'후보 {{n}}편'); sys.exit(0 if n else '수집된 후보 논문이 0편이라 반영하지 않습니다.')" "$OUT"
           echo "OUT_PATH=$OUT" >> "$GITHUB_ENV"
       - name: 한국어 후보 논문 PR 본문 생성
         run: |
           python -m harness.core pr-body candidates "$OUT_PATH" --out "$RUNNER_TEMP/pr.md"
-      - name: 후보 논문 PR 열기
+      - name: 후보 논문 PR 열고 main에 자동 반영
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
@@ -91,11 +111,67 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git add "$OUT_PATH"
+          if git diff --cached --quiet; then
+            echo "오늘 후보 목록이 이미 같은 내용으로 반영되어 있어 새 PR을 열지 않습니다."
+            echo "NO_CHANGE=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
           git commit -m "[후보 논문] {specialty} 최신 논문 수집"
           git push -u origin "$BRANCH"
-          gh pr create --base main --head "$BRANCH" \\
+          PR_URL="$(gh pr create --base main --head "$BRANCH" \\
             --title "[후보 논문] {specialty} ($(date -u +%Y-%m-%d))" \\
-            --body-file "$RUNNER_TEMP/pr.md"
+            --body-file "$RUNNER_TEMP/pr.md")"
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+          if gh pr merge "$PR_URL" --squash --delete-branch; then
+            echo "MERGED=1" >> "$GITHUB_ENV"
+            gh workflow run ci.yml --ref main
+          else
+            echo "::warning::자동 반영에 실패해 후보 PR을 열어 둡니다. 저장소의 브랜치 보호 규칙을 확인해 주세요."
+            echo "MERGED=0" >> "$GITHUB_ENV"
+            gh workflow run ci.yml --ref "$BRANCH"
+          fi
+      - name: Build PR에 수집 결과 안내 댓글
+        if: always() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
+          JOB_STATUS: ${{{{ job.status }}}}
+        run: |
+          BUILD_PR="$(gh api "repos/${{{{ github.repository }}}}/commits/${{{{ github.sha }}}}/pulls" --jq '.[0].number // empty')"
+          if [ -z "$BUILD_PR" ]; then
+            echo "머지된 Build PR을 찾지 못해 댓글을 생략합니다."
+            exit 0
+          fi
+          RUN_URL="${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}"
+          if [ "$JOB_STATUS" = "success" ] && [ -n "${{PR_URL:-}}" ]; then
+            if [ "${{MERGED:-0}}" = "1" ]; then
+              STATE="main에 자동 반영됨"
+            else
+              STATE="자동 반영 실패, PR에서 직접 Merge 필요"
+            fi
+            printf '%s\\n' \\
+              "### Build 완료, 후보 논문이 수집되었습니다" \\
+              "" \\
+              "- 후보 논문 PR: $PR_URL ($STATE)" \\
+              "- 다음 단계: 후보 표에서 논문 1편을 고른 뒤 **Issues -> New issue -> 논문 분석 요청**을 올려 주세요." \\
+              "- 이후에도 후보 논문은 정해진 주기(\\`{schedule}\\`, UTC)로 자동 수집되고 main에 자동 반영됩니다." \\
+              "" \\
+              "실행 기록: $RUN_URL" > "$RUNNER_TEMP/comment.md"
+          elif [ "$JOB_STATUS" = "success" ] && [ "${{NO_CHANGE:-0}}" = "1" ]; then
+            printf '%s\\n' \\
+              "### Build 완료, 오늘 후보 논문은 이미 반영되어 있습니다" \\
+              "" \\
+              "- 새로 바뀐 후보가 없어 PR을 열지 않았습니다." \\
+              "- 다음 단계: 후보 표에서 논문 1편을 고른 뒤 **Issues -> New issue -> 논문 분석 요청**을 올려 주세요." \\
+              "" \\
+              "실행 기록: $RUN_URL" > "$RUNNER_TEMP/comment.md"
+          else
+            printf '%s\\n' \\
+              "### 후보 논문 수집에 실패했습니다" \\
+              "" \\
+              "- 실행 기록: $RUN_URL" \\
+              "- 원인을 확인한 뒤 Actions의 Research collect에서 다시 실행하거나, 설정을 고치는 Build PR을 올려 주세요." > "$RUNNER_TEMP/comment.md"
+          fi
+          gh pr comment "$BUILD_PR" --body-file "$RUNNER_TEMP/comment.md"
 """
 
 
@@ -273,8 +349,9 @@ def _research_run_workflow(config: dict) -> str:
     return f"""name: Research run
 
 on:
-  pull_request:
-    types: [closed]
+  push:
+    branches: [main]
+    paths: ["research/analysis/*/plan.json"]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -288,21 +365,54 @@ permissions:
   issues: write
 
 jobs:
-  run:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && contains(github.event.pull_request.title, '[연구 계획]'))
+  resolve:
     runs-on: ubuntu-latest
+    outputs:
+      issue_num: ${{{{ steps.num.outputs.issue_num }}}}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
-      - name: 이슈 번호 파악
+          fetch-depth: 0
+      - name: 승인된 계획의 이슈 번호 파악
+        id: num
+        env:
+          INPUT_NUM: ${{{{ inputs.issue_number }}}}
+          BEFORE_SHA: ${{{{ github.event.before }}}}
         run: |
-          if [ -n "${{{{ inputs.issue_number }}}}" ]; then
-            echo "ISSUE_NUM=${{{{ inputs.issue_number }}}}" >> "$GITHUB_ENV"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            NUM="$INPUT_NUM"
           else
-            NUM="$(echo "${{{{ github.event.pull_request.title }}}}" | sed -n 's/.*#\\([0-9][0-9]*\\).*/\\1/p')"
-            echo "ISSUE_NUM=${{NUM:-1}}" >> "$GITHUB_ENV"
+            NUMS="$(git diff --name-only --diff-filter=AM "$BEFORE_SHA" "$GITHUB_SHA" | sed -n 's#^research/analysis/\\([0-9][0-9]*\\)/plan\\.json$#\\1#p' | sort -u)"
+            COUNT="$(printf '%s\\n' "$NUMS" | grep -c . || true)"
+            if [ "$COUNT" = "0" ]; then
+              echo "::notice::새로 추가되거나 바뀐 연구 계획이 없어 실행을 건너뜁니다."
+              exit 0
+            fi
+            if [ "$COUNT" != "1" ]; then
+              echo "::error::이번 반영에서 바뀐 연구 계획(plan.json)이 ${{COUNT}}개입니다. 계획 PR 하나에는 계획 파일이 1개만 있어야 합니다."
+              exit 1
+            fi
+            NUM="$NUMS"
           fi
+          case "$NUM" in
+            ''|*[!0-9]*) echo "::error::이슈 번호가 올바르지 않습니다."; exit 1 ;;
+          esac
+          PLAN="research/analysis/${{NUM}}/plan.json"
+          if [ ! -s "$PLAN" ]; then
+            echo "::error::승인된 계획 파일($PLAN)이 main에 없습니다. 계획 PR을 먼저 머지해 주세요."
+            exit 1
+          fi
+          python -c "import json,sys; p=json.load(open(sys.argv[1],encoding='utf-8')); sys.exit(0 if p.get('issue_number')==int(sys.argv[2]) else '계획 파일의 이슈 번호가 경로와 다릅니다.')" "$PLAN" "$NUM"
+          echo "issue_num=$NUM" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: resolve
+    if: needs.resolve.outputs.issue_num != ''
+    runs-on: ubuntu-latest
+    env:
+      ISSUE_NUM: ${{{{ needs.resolve.outputs.issue_num }}}}
+    steps:
+      - uses: actions/checkout@v4
       - name: 실제 저장소 공개 설정 조회 및 승인 실행 검증
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
@@ -344,7 +454,7 @@ jobs:
           Path(f"research/analysis/{{num}}/analysis.json").write_text(json.dumps(analysis, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
 {model_step}
-      - name: STEP 04b 논문 딥리서치 요약과 독립 검증
+      - name: STEP 04b 논문 정보 정리와 자동 검사
         run: |
           python - <<'PY'
           import json, os
@@ -383,17 +493,29 @@ jobs:
               "requirements": ["비식별 원천 데이터 추가 열 확인", "전문의 검증 라벨 확보", "필요 시 Azure AI Foundry 추론 환경 연결"],
           }}
           (base / "paper-dive.json").write_text(json.dumps(dive, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          from harness.core.bundle import scan_for_identifiers
+          analysis = json.loads((base / "analysis.json").read_text(encoding="utf-8"))
+          rows = [r for q in (analysis.get("query_results") or []) for r in (q.get("rows") or [])]
+          raw_small = [v for r in rows for v in r.values() if isinstance(v, int) and not isinstance(v, bool) and 0 < v < {min_cell}]
+          texts = "\\n".join(p.read_text(encoding="utf-8") for p in sorted(base.glob("*.json")))
+          id_hits = scan_for_identifiers(texts)
+          query_file = Path("research/queries/{query_name}.sql")
+          scope_ok = plan.get("issue_number") == num and query_file.is_file() and (analysis.get("query_results") or [{{}}])[0].get("query_name") == "{query_name}"
+          checks = [
+              {{"id": "v-scope", "category": "scope_compliance", "passed": scope_ok,
+                "detail": "승인 계획의 이슈 번호와 승인 쿼리({query_name}) 실행 일치" if scope_ok else "승인 계획 또는 승인 쿼리와 실행 내용이 일치하지 않음"}},
+              {{"id": "v-privacy", "category": "privacy_suppression", "passed": not raw_small and not id_hits,
+                "detail": "k={min_cell} 미만 건수 노출 없음, 주민번호와 전화, 이메일 패턴 없음" if not raw_small and not id_hits
+                else f"k={min_cell} 미만 건수 {{len(raw_small)}}개, 식별자 패턴 {{', '.join(id_hits) or '없음'}}"}},
+          ]
           verif = {{
               "issue_number": num,
               "verified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "target_file": f"research/analysis/{{num}}/analysis.json",
-              "verifier": "automated-contract-and-suppression-check",
-              "passed": True,
-              "checks": [
-                  {{"id": "v-privacy", "category": "privacy_suppression", "passed": True, "detail": "최소 숨김 기준(k={min_cell}) 및 공개 보류 정책 적용 확인"}},
-                  {{"id": "v-scope", "category": "scope_compliance", "passed": True, "detail": "승인된 계획과 고정 모델 설정 범위 내 실행 확인"}},
-              ],
-              "blocking_issues": [],
+              "verifier": "자동 코드 검사 (AI 독립 검토 미수행)",
+              "passed": all(c["passed"] for c in checks),
+              "checks": checks,
+              "blocking_issues": [c["detail"] for c in checks if not c["passed"]],
           }}
           (base / "verification.json").write_text(json.dumps(verif, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY

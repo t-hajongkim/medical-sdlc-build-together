@@ -1,6 +1,12 @@
 """D-025 진료과 프리셋 논문 수집기(OpenAlex+arXiv) 및 워크플로 스캐폴더 테스트."""
 import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
+import pytest
 import yaml
 
 from harness.core.__main__ import main as cli_main
@@ -111,6 +117,19 @@ def test_scaffold_workflows_creates_valid_yaml_with_all_required_steps(tmp_path)
     run_yml = (tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8")
 
     assert "collect-papers" in collect_yml and "pr-body candidates" in collect_yml
+    collect_wf = yaml.safe_load(collect_yml)
+    collect_on = collect_wf.get("on") or collect_wf.get(True)
+    assert collect_on["push"] == {"branches": ["main"], "paths": ["research/config.json"]}
+    assert collect_on["schedule"] == [{"cron": "0 0 * * *"}]
+    assert collect_wf["permissions"]["actions"] == "write"
+    collect_steps = collect_wf["jobs"]["collect"]["steps"]
+    merge_step = collect_steps[-2]["run"]
+    assert 'gh pr merge "$PR_URL" --squash --delete-branch' in merge_step
+    assert "gh workflow run ci.yml --ref main" in merge_step
+    assert 'gh workflow run ci.yml --ref "$BRANCH"' in merge_step
+    assert "git diff --cached --quiet" in merge_step
+    assert collect_steps[-1]["if"] == "always() && github.event_name == 'push'"
+    assert "gh pr comment" in collect_steps[-1]["run"]
     assert "pr-body plan" in plan_yml and "issue-comment plan" in plan_yml
     for required_tok in (
         "./.github/actions/fetch-data",
@@ -132,3 +151,136 @@ def test_cli_scaffold_workflows(tmp_path, capsys):
     assert "실행 틀 5개 생성" in capsys.readouterr().out
     run_yml = (tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8")
     assert "not_applicable" in run_yml
+
+
+def test_scaffold_collect_schedule_from_config(tmp_path):
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"specialty": "영상의학과", "collect_schedule": "30 1 * * 1-5"}), encoding="utf-8")
+    scaffold_workflows(cfg, root=tmp_path)
+    collect_yml = (tmp_path / ".github/workflows/research-collect.yml").read_text(encoding="utf-8")
+    collect_wf = yaml.safe_load(collect_yml)
+    assert (collect_wf.get("on") or collect_wf.get(True))["schedule"] == [{"cron": "30 1 * * 1-5"}]
+
+    cfg.write_text(json.dumps({"specialty": "영상의학과", "collect_schedule": "매일"}), encoding="utf-8")
+    scaffold_workflows(cfg, root=tmp_path)
+    collect_wf = yaml.safe_load((tmp_path / ".github/workflows/research-collect.yml").read_text(encoding="utf-8"))
+    assert (collect_wf.get("on") or collect_wf.get(True))["schedule"] == [{"cron": "0 0 * * *"}]
+
+
+def _run_steps(tmp_path, config: dict) -> tuple[dict, dict]:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    scaffold_workflows(cfg, root=tmp_path)
+    wf = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8"))
+    return wf, {s.get("name"): s for job in wf["jobs"].values() for s in job["steps"]}
+
+
+def test_research_run_triggers_only_on_plan_merge(tmp_path):
+    wf, steps = _run_steps(tmp_path, {"specialty": "영상의학과"})
+    on = wf.get("on") or wf.get(True)
+    assert "pull_request" not in on
+    assert on["push"] == {"branches": ["main"], "paths": ["research/analysis/*/plan.json"]}
+    assert wf["jobs"]["run"]["needs"] == "resolve"
+    assert wf["jobs"]["run"]["if"] == "needs.resolve.outputs.issue_num != ''"
+    assert wf["jobs"]["run"]["env"]["ISSUE_NUM"] == "${{ needs.resolve.outputs.issue_num }}"
+    text = (tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8")
+    assert "github.event.pull_request.title" not in text
+    assert "NUM:-1" not in text
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash") or not shutil.which("git"), reason="bash 와 git 필요")
+def test_research_run_issue_number_from_changed_plan(tmp_path):
+    _, steps = _run_steps(tmp_path, {"specialty": "영상의학과"})
+    script = steps["승인된 계획의 이슈 번호 파악"]["run"]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (repo / "README.md").write_text("x", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    plan = repo / "research/analysis/7/plan.json"
+    plan.parent.mkdir(parents=True)
+    plan.write_text(json.dumps({"issue_number": 7}), encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "plan")
+    with_plan = git("rev-parse", "HEAD")
+    (repo / "other.txt").write_text("y", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "other")
+    without_plan = git("rev-parse", "HEAD")
+    plan.unlink()
+    git("add", "-A")
+    git("commit", "-qm", "remove plan")
+    removed = git("rev-parse", "HEAD")
+
+    def run(event, before="", sha="", num="", at=None):
+        git("checkout", "-q", at or sha)
+        env_file = tmp_path / f"env-{event}-{num}-{sha[:7]}-{(at or '')[:7]}"
+        env = dict(os.environ, GITHUB_EVENT_NAME=event, BEFORE_SHA=before, GITHUB_SHA=sha,
+                   INPUT_NUM=num, GITHUB_OUTPUT=str(env_file), PYTHONIOENCODING="utf-8")
+        proc = subprocess.run([shutil.which("bash"), "-e", "-c", script], cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8")
+        return proc.returncode, env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+
+    assert run("push", base, with_plan) == (0, "issue_num=7\n")
+    assert run("push", with_plan, without_plan) == (0, "")
+    assert run("push", without_plan, removed) == (0, "")
+    assert run("workflow_dispatch", num="7", at=with_plan) == (0, "issue_num=7\n")
+    assert run("workflow_dispatch", num="7", at=removed)[0] != 0
+    assert run("workflow_dispatch", num="8", at=with_plan)[0] != 0
+    assert run("workflow_dispatch", num="7; echo x", at=with_plan)[0] != 0
+
+    two = repo / "research/analysis/8/plan.json"
+    git("checkout", "-q", with_plan)
+    plan.write_text(json.dumps({"issue_number": 7, "v": 2}), encoding="utf-8")
+    two.parent.mkdir(parents=True)
+    two.write_text(json.dumps({"issue_number": 8}), encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-qm", "two plans")
+    assert run("push", with_plan, git("rev-parse", "HEAD"))[0] != 0
+
+
+def _verification_doc(tmp_path, analysis_rows, *, query_name="cohort_by_view", candidates=True):
+    _, steps = _run_steps(tmp_path, {"specialty": "영상의학과", "query_name": "cohort_by_view", "min_cell_size": 2})
+    script = steps["STEP 04b 논문 정보 정리와 자동 검사"]["run"]
+    code = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    work = tmp_path / "work"
+    base = work / "research/analysis/5"
+    base.mkdir(parents=True)
+    (work / "research/queries").mkdir(parents=True)
+    (work / "research/queries/cohort_by_view.sql").write_text("SELECT 1", encoding="utf-8")
+    (base / "plan.json").write_text(json.dumps({"issue_number": 5, "reference_paper": "Paper A"}), encoding="utf-8")
+    (base / "analysis.json").write_text(json.dumps({"query_results": [{"query_name": query_name, "rows": analysis_rows}]}), encoding="utf-8")
+    if candidates:
+        rec = work / "research/recommended/2026-12-14"
+        rec.mkdir(parents=True)
+        (rec / "candidates.json").write_text(json.dumps({"candidates": [{"id": "x", "title": "Paper A"}]}), encoding="utf-8")
+    env = dict(os.environ, ISSUE_NUM="5", PYTHONPATH=str(Path(__file__).resolve().parents[2]), PYTHONIOENCODING="utf-8")
+    subprocess.run([sys.executable, "-c", code], cwd=work, env=env, check=True)
+    return json.loads((base / "verification.json").read_text(encoding="utf-8"))
+
+
+def test_research_run_verification_reflects_real_checks(tmp_path):
+    ok = _verification_doc(tmp_path / "ok", [{"view": "AP", "n": 10}])
+    assert ok["passed"] is True and ok["blocking_issues"] == []
+    assert {c["id"]: c["passed"] for c in ok["checks"]} == {"v-scope": True, "v-privacy": True}
+    assert "미수행" in ok["verifier"]
+
+    small = _verification_doc(tmp_path / "small", [{"view": "AP", "n": 1}])
+    assert small["passed"] is False and small["blocking_issues"]
+
+    leak = _verification_doc(tmp_path / "leak", [{"view": "AP", "n": 10, "memo": "a@b.com"}])
+    assert {c["id"]: c["passed"] for c in leak["checks"]}["v-privacy"] is False
+
+    scope = _verification_doc(tmp_path / "scope", [{"view": "AP", "n": 10}], query_name="other")
+    assert {c["id"]: c["passed"] for c in scope["checks"]}["v-scope"] is False
+
+    nopaper = _verification_doc(tmp_path / "nopaper", [{"view": "AP", "n": 10}], candidates=False)
+    assert nopaper["passed"] is True

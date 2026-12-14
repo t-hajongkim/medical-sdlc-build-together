@@ -8,7 +8,7 @@
 ## 목차
 
 - [1. 실행 흐름 한눈에 보기](#1-실행-흐름-한눈에-보기)
-- [2. 자유 논문 추천 실행하기 (Research collect)](#2-자유-논문-추천-실행하기-research-collect)
+- [2. 자유 논문 추천 받기 (Research collect)](#2-자유-논문-추천-받기-research-collect)
 - [3. 깊게 볼 논문 1편 고르기 (GATE 1)](#3-깊게-볼-논문-1편-고르기-gate-1)
 - [4. 연구 계획 확인하고 승인하기 (GATE 2)](#4-연구-계획-확인하고-승인하기-gate-2)
 - [5. 딥리서치, 고정 모델 비교와 독립 검증 승인 (GATE 3)](#5-딥리서치-고정-모델-비교와-독립-검증-승인-gate-3)
@@ -28,17 +28,18 @@
 
 ---
 
-## 2. 자유 논문 추천 실행하기 (Research collect)
+## 2. 자유 논문 추천 받기 (Research collect)
 
-**현재 화면: 내 비공개 저장소 -> Actions**
+**현재 화면: 내 비공개 저장소 -> Pull requests**
 
-1. 왼쪽 워크플로 목록에서 Build 단계가 만들어 준 **`Research collect`**를 선택합니다.
-2. 오른쪽 **Run workflow** -> **Run workflow**를 누릅니다.
+1. Build PR을 Merge하면 **`Research collect`가 자동으로 실행**됩니다. Actions에 들어가 직접 실행할 필요가 없습니다.
+2. 몇 분 뒤 머지한 Build PR에 **"Build 완료, 후보 논문이 수집되었습니다"** 댓글과 후보 논문 PR 링크가 달립니다. 수집에 실패하면 실패 댓글과 실행 기록 링크가 달립니다.
+3. **Pull requests** 탭의 Closed 목록에 우리 데이터 요약표와 진료과 프리셋(및 추가 학술지, 학회)을 바탕으로 **학술지(OpenAlex)와 학회(arXiv)**에서 실제 수집한 **후보 논문 목록 PR**(`research/recommended/`)이 있습니다. 이 PR은 **자동으로 main에 반영**되므로 Merge를 누를 필요가 없습니다. 이후에는 매일 09:00(한국 시간)에 새 후보 PR이 자동으로 열리고 반영됩니다.
+4. PR 본문의 **한국어 후보 논문 표**에서 제목, 요약, 데이터 관련성을 읽어 보고 깊게 분석해 볼 논문 1편을 고릅니다.
+
+> 바로 다시 수집하고 싶을 때만 **Actions -> Research collect -> Run workflow**를 누릅니다.
 
 [![Research collect 워크플로 실행 화면](site/img/run-01-collect-dispatch.png)](site/img/run-01-collect-dispatch.png)
-
-3. 완료되면 **Pull requests** 탭에 우리 데이터 요약표와 진료과 프리셋(및 추가 학술지·학회)을 바탕으로 **학술지(OpenAlex)와 학회(arXiv)**에서 실제 수집한 **후보 논문 목록 PR**(`research/recommended/`)이 열립니다.
-4. PR 본문의 **한국어 후보 논문 표**에서 제목, 요약, 데이터 관련성을 읽어 보고 깊게 분석해 볼 논문 1편을 고른 뒤 Merge합니다.
 
 ---
 
@@ -70,12 +71,12 @@
 
 ## 5. 딥리서치, 고정 모델 비교와 독립 검증 승인 (GATE 3)
 
-계획 PR을 Merge하면 **`Research run`** 워크플로가 자동으로 실행됩니다.
+계획 PR을 Merge하면 **`Research run`** 워크플로가 자동으로 실행됩니다. 다른 PR을 Merge할 때는 실행되지 않습니다. 계획 PR 여러 개를 연달아 Merge해도 연구마다 따로 실행됩니다.
 
-1. **승인 실행 검증과 안전 데이터 연결:** `verify-execution`과 `fetch-data`가 승인된 계획, 머지 커밋, 비공개 정책을 확인합니다.
+1. **승인 실행 검증과 안전 데이터 연결:** Merge된 계획 파일(`research/analysis/<이슈 번호>/plan.json`)로 어느 연구인지 확인하고, `verify-execution`과 `fetch-data`가 머지 커밋과 비공개 정책을 확인합니다. 계획 파일을 찾지 못하면 실행하지 않고 멈춥니다.
 2. **승인 쿼리와 공개 가능성 판정:** 승인된 SQL만 실행하고 `check-publish`가 최소 건수 기준 충족 여부를 판정합니다.
 3. **고정 모델 실행 (분기 0):** Build 단계에서 연결한 `prepare_model_input.sh`로 고정 모델을 실행합니다. (모델 미적용 연구는 `not_applicable`로 기록)
-4. **논문 딥리서치와 독립 검증:** 고른 논문 1편을 깊게 분석("우리 고정 모델 결과와 비교했을 때 이 논문을 우리 데이터에 돌리려면 무엇이 더 필요한지")하고, 독립 검증(`verification.json`)을 수행해 **GATE 3 검증 PR**을 엽니다.
+4. **논문 정보 정리와 자동 검사:** 고른 논문 1편의 정보를 정리하고, 실행 범위와 개인정보 노출을 실제로 검사해 결과(`verification.json`)를 기록한 뒤 **GATE 3 검증 PR**을 엽니다. 검사에 실패한 항목은 PR에 "수정 필요"로 표시됩니다. 논문 내용에 대한 AI 독립 검토는 아직 포함되어 있지 않습니다.
 
 **Pull requests** 탭에서 검증 PR의 수치 일치, 한계 문구, 개인정보 미노출을 확인한 뒤 **Merge pull request -> Confirm merge**를 누릅니다.
 

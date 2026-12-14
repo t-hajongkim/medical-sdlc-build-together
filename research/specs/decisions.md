@@ -149,3 +149,21 @@
   - **실행 틀 자동 생성기 (`harness/core/scaffold.py`, `scaffold-workflows`):** Builder 가 400줄짜리 YAML 4개를 백지에서 타이핑하느라 50분 이상 지연되거나 `candidates=[]`·`fetch-data` 누락·`issue-comment` 누락을 일으키지 않도록, `research/config.json` 기반으로 검증된 5개 실행 틀 파일을 1초 만에 생성한다.
   - **Build와 Run의 완전 분리 유지:** `scaffold-workflows`는 Build 단계에서 Run용 파일만 조립하며, 실제 논문 수집·쿼리·모델 실행은 Merge 후 Run Pipeline에서만 수행한다.
 - 이유: `1213-medical-test` 실습에서 Builder 가 워크플로 4개와 수집 코드를 백지에서 작성하느라 50분 이상 소요되고 `candidates=[]`·`fetch-data` 누락 버그가 발생한 병목을 근본 해결하기 위해서다.
+
+## D-026 - Run 수집 자동화: 머지 직후 시작, 매일 수집, 후보 PR 자동 반영
+- 날짜: 2026-12-14
+- 합의:
+  - **머지 직후 자동 시작:** `research-collect.yml`은 main의 `research/config.json`이 바뀌면(Build PR 머지) 바로 실행된다. 의료진이 Actions에 들어가 직접 실행하지 않는다.
+  - **매일 수집:** 기본 주기는 매일 `0 0 * * *`(UTC, 09:00 KST)이며 `research/config.json`의 `collect_schedule`로 바꿀 수 있다.
+  - **후보 PR 자동 반영:** 후보 PR은 열자마자 `gh pr merge --squash --delete-branch`로 main에 반영한다. 계획과 결과 단계가 main의 `research/recommended/**/candidates.json`에서 논문 정보를 찾기 때문이다. 브랜치 보호로 반영에 실패하면 PR을 열어 둔다.
+  - **CI 직접 호출과 Build PR 댓글:** 기본 토큰의 PR과 머지에는 CI가 자동으로 돌지 않으므로 `gh workflow run ci.yml`을 호출한다. 머지 직후 실행이면 Build PR에 결과(후보 PR 링크와 다음 단계, 또는 실패와 실행 기록)를 댓글로 남긴다.
+  - **채팅은 Build에서 끝남:** Builder는 Build PR 머지 이후의 Run 작업(수집 실행, 후보, 계획, 결과 PR 머지, 분석 요청 이슈 작성)을 채팅에서 대신하지 않는다.
+- 이유: `1213-test` 실습에서 Build PR 머지 후 Actions 수동 실행, 후보 PR CI 승인 대기, 후보 PR 미머지로 인한 계획 PR 논문 상세 누락, 채팅에서의 반복 승인이 발생했다. Run은 Issue와 PR만으로 이어져야 한다.
+## D-027 - Run 결과 워크플로의 실행 조건과 검증 기록 바로잡기
+- 날짜: 2026-12-14
+- 합의:
+  - **계획 머지에만 실행:** `research-run.yml`은 main의 `research/analysis/*/plan.json`이 바뀔 때(계획 PR 머지)만 자동 실행한다. 모든 PR 종료에 깨어나는 `pull_request: closed` 트리거는 쓰지 않는다.
+  - **이슈 번호는 바뀐 계획 파일 경로에서:** PR 제목을 셸에 넣지 않는다. 바뀐 계획이 1개가 아니거나, 번호가 숫자가 아니거나, 계획 파일이 없거나, 파일 안의 번호가 경로와 다르면 중단한다. 기본값(1번)으로 대신 실행하지 않는다.
+  - **검증 기록은 실제 검사 결과만:** `verification.json`의 `passed`는 범위 일치(v-scope)와 소규모 건수, 식별자 패턴(v-privacy) 검사를 실제로 수행한 결과로 정한다. 논문 확인 검사는 목록 밖 논문 요청을 막을 수 있어 두지 않는다. AI 독립 검토는 아직 없으므로 `verifier`에 미수행을 명시한다.
+  - **숫자 숨김은 이번 범위에서 유지:** 숫자 숨김 끄기(결정 F)와 요약표의 이름 묶음, `<k` 표시는 그대로 두고 별도 결정으로 다룬다.
+- 이유: `1213-test` Build PR 독립 검수가 같은 결함(아무 PR 종료에 실행, 이슈 번호 기본값 1, PR 제목 셸 삽입, 고정값 검증 통과)을 4라운드에 걸쳐 지적했다. Builder는 보호 파일인 생성기를 고칠 수 없어 매번 생성 결과만 고쳤으므로, 생성기에서 근본적으로 바로잡는다.

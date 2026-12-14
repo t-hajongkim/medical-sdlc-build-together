@@ -11,14 +11,17 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
 - **라벨:** `["paper-analysis"]`
 
 ## 2. `.github/workflows/research-collect.yml` (STEP 02 자유 논문 조사와 추천)
-- **트리거:** `workflow_dispatch` (수동 실행) + 선택적 `schedule`
-- **권한:** `contents: write`, `pull-requests: write`
+- **트리거:** `push` (main의 `research/config.json` 변경, 즉 Build PR 머지 직후) + `schedule` (기본 매일 `0 0 * * *` UTC, `research/config.json`의 `collect_schedule`로 변경) + `workflow_dispatch` (수동 재실행)
+- **권한:** `contents: write`, `pull-requests: write`, `actions: write`
+- **동시 실행:** `concurrency: research-collect`로 한 번에 하나만 실행
 - **동작 순서:**
   1. `actions/checkout@v4`
   2. `research/analysis/_profile/data-profile.json`과 `research/config.json`(진료과, 학술지) 읽기
-  3. 설정된 학술지(OpenAlex, arXiv 등 공개 메타데이터)에서 데이터셋에 어울리는 최신 논문을 **실제로 조회**해 `research/recommended/<날짜>/candidates.json` 생성 (빈 배열만 저장하는 스텁 금지)
+  3. 설정된 학술지(OpenAlex, arXiv 등 공개 메타데이터)에서 데이터셋에 어울리는 최신 논문을 **실제로 조회**해 `research/recommended/<날짜>/candidates.json` 생성 (빈 배열만 저장하는 스텁 금지, 후보가 0편이면 실패로 끝냄)
   4. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body candidates <candidates.json> --out "$RUNNER_TEMP/pr.md"` 실행 (후보 논문 전체 표와 GATE 1 복사용 ID 포함)
-  5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR 열기 (자동 머지 금지)
+  5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 열고 **`gh pr merge --squash --delete-branch`로 main에 자동 반영** (D-026). 계획과 결과 단계가 main의 `research/recommended/**/candidates.json`에서 논문 정보를 찾기 때문이다. 같은 날 같은 내용이면 PR을 열지 않는다.
+  6. 기본 토큰으로 연 PR과 머지에는 CI가 자동으로 돌지 않으므로 `gh workflow run ci.yml`을 직접 호출 (반영 성공 시 `main`, 브랜치 보호로 반영 실패 시 후보 브랜치에서 실행하고 PR을 열어 둠)
+  7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실행 기록 링크)
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록) 또는 `workflow_dispatch`
@@ -31,9 +34,10 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
   5. **원본 Issue에 봇 자동 댓글 작성:** `python -m harness.core issue-comment plan --pr-number <PR번호> --pr-url <URL> --out "$RUNNER_TEMP/comment.md"` 후 `gh issue comment` 실행
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 딥리서치, 고정 모델 비교, 독립 검증 -> GATE 3)
-- **트리거:** `pull_request` (`types: [closed]`, 계획 PR 머지 시) 또는 `workflow_dispatch` (`issue_number` 입력)
+- **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
+  0. **이슈 번호 파악 (별도 `resolve` 작업, PR 제목 사용 금지):** 이번 push에서 추가되거나 바뀐 `research/analysis/<번호>/plan.json` 경로에서 번호를 읽는다. 해당 계획이 없으면(삭제만 된 경우 등) 실패 없이 건너뛴다. 2개 이상이거나, 번호가 숫자가 아니거나, `plan.json`이 없거나, 파일 안의 `issue_number`가 경로와 다르면 중단한다. 기본값(예: 1번)으로 대신 실행하지 않는다. 수동 실행 입력도 환경 변수로만 받아 같은 검사를 한다. 실제 실행(`run` 작업)은 번호가 있을 때만 돈다.
   1. **실제 레포 공개 설정 조회 (하드코딩 금지):** GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
   2. **안전 데이터 연결:** `uses: ./.github/actions/fetch-data` (원본 데이터 보호 및 레포 정책 점검)
   3. **승인 쿼리와 공개 가능성 판정:**
@@ -42,9 +46,13 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
   4. **고정 모델 실행 (런타임 분기 0):**
      - 모델 ON: `bash research/scripts/prepare_model_input.sh` 실행 -> `execution-result.json`
      - 모델 OFF: `execution-result.json` (`status: "not_applicable"`) 기록
-  5. **논문 딥리서치와 독립 검증:**
-     - 고른 논문 1편을 깊게 조사해 `paper-dive.json` 생성 (`diffs`: `ok: true/false`로 우리에게 있는 것과 추가로 필요한 것 기록)
-     - 독립 검증(`verification.json`) 생성
+  5. **논문 정보 정리와 자동 검사:**
+     - 고른 논문 1편의 정보를 후보 목록에서 찾아 `paper-dive.json` 생성 (`diffs`: `ok: true/false`로 우리에게 있는 것과 추가로 필요한 것 기록)
+     - `verification.json`에는 **실제로 수행한 검사 결과만** 기록한다. 고정값 `passed: true` 금지.
+       - `v-scope`: 계획의 이슈 번호와 승인 쿼리 이름이 실행 내용과 일치하는가
+       - `v-privacy`: k 미만 건수가 남아 있지 않고, 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
+       - `passed`는 위 검사가 모두 통과일 때만 `true`, 실패 항목은 `blocking_issues`에 기록
+       - AI 독립 검토는 아직 없으므로 `verifier`에 "AI 독립 검토 미수행"을 명시
   6. **비공개 오프라인 대시보드 생성과 업로드:**
      - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (요약표, 후보 논문 21편, `paper-dive.json`, `figure.svg` 자동 인라인)
      - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)

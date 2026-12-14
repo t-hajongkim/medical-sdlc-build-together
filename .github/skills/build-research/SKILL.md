@@ -19,6 +19,6 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 ## 산출물과 검증 (Build Together)
 - 현재 작업 Draft PR에 아래 실행 틀과 검증 테스트(`harness/tests/`)를 추가하고 `pytest` 통과를 확인한다.
   - `research/config.json` (진료과, 학술지, 비교 범위, 고정 모델 옵션 설정)
-  - `.github/workflows/research-collect.yml` (수동 또는 주기 실행으로 후보 논문을 수집해 PR을 여는 워크플로)
+  - `.github/workflows/research-collect.yml` (Build PR 머지 직후와 정해진 주기(기본 매일)에 자동으로 후보 논문을 수집해 PR을 열고, 머지 직후 실행이면 Build PR에 결과 댓글을 남기는 워크플로. 채팅에서 대신 실행하지 않는다)
   - `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1: 의료진이 후보 논문을 골라 연구를 요청하는 이슈 양식)
 - 완료 후 `build-analysis`(STEP 03~04) 합의로 넘긴다.

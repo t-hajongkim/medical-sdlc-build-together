@@ -25,5 +25,5 @@ GATE 1에서 고른 연구 질문을 바탕으로 **설계(03) -> 사전 분석�
 - 합의된 STEP 03~04 실행 틀과 계약, 안전 테스트를 현재 작업 Draft PR에 누적 추가하고 `pytest` 통과를 확인한다.
   - `research/queries/*.sql` (사람이 승인하는 읽기 전용 SELECT/WITH 쿼리)
   - `.github/workflows/research-plan.yml` (GATE 1 이슈 등록 시 `plan.json` 계획 PR을 열어 GATE 2 승인을 받는 워크플로)
-  - `.github/workflows/research-run.yml` (GATE 2 계획 PR 머지 또는 수동 실행 시 `verify-execution` -> `fetch-data` -> `query` -> `check-publish` -> 딥다이브와 독립 검증을 실행하는 워크플로)
+  - `.github/workflows/research-run.yml` (GATE 2 계획 PR 머지(main의 `plan.json` 변경) 또는 수동 실행 시 `verify-execution` -> `fetch-data` -> `query` -> `check-publish` -> 논문 정보 정리와 실제 자동 검사를 실행하는 워크플로. `scaffold-workflows`가 생성하며 PR 제목으로 이슈 번호를 추정하거나 검증 결과를 고정값으로 쓰지 않는다)
 - 실제 연구 실행 시에는 GATE 2, GATE 3 PR 머지로 단계별 승인을 진행한다.
