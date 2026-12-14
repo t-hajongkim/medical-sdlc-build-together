@@ -1,6 +1,7 @@
 """D-025 진료과 프리셋 논문 수집기(OpenAlex+arXiv) 및 워크플로 스캐폴더 테스트."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,14 +123,19 @@ def test_scaffold_workflows_creates_valid_yaml_with_all_required_steps(tmp_path)
     assert collect_on["push"] == {"branches": ["main"], "paths": ["research/config.json"]}
     assert collect_on["schedule"] == [{"cron": "0 0 * * *"}]
     assert collect_wf["permissions"]["actions"] == "write"
-    collect_steps = collect_wf["jobs"]["collect"]["steps"]
-    merge_step = collect_steps[-2]["run"]
+    collect_steps = {s.get("id") or s.get("name"): s for s in collect_wf["jobs"]["collect"]["steps"]}
+    merge_step = collect_steps["publish"]["run"]
     assert 'gh pr merge "$PR_URL" --squash --delete-branch' in merge_step
     assert "gh workflow run ci.yml --ref main" in merge_step
     assert 'gh workflow run ci.yml --ref "$BRANCH"' in merge_step
     assert "git diff --cached --quiet" in merge_step
-    assert collect_steps[-1]["if"] == "always() && github.event_name == 'push'"
-    assert "gh pr comment" in collect_steps[-1]["run"]
+    build_comment = collect_steps["Build PR에 수집 결과 안내 댓글"]
+    assert build_comment["if"] == "always() && github.event_name == 'push'"
+    assert "gh pr comment" in build_comment["run"]
+    assert "for attempt in 1 2" in collect_steps["collect"]["run"]
+    failure_issue = collect_steps["정기 수집 실패 알림 이슈"]
+    assert failure_issue["if"] == "failure() && github.event_name != 'push'"
+    assert "--label collect-failure" in failure_issue["run"]
     assert "pr-body plan" in plan_yml and "issue-comment plan" in plan_yml
     for required_tok in (
         "./.github/actions/fetch-data",
@@ -284,3 +290,127 @@ def test_research_run_verification_reflects_real_checks(tmp_path):
 
     nopaper = _verification_doc(tmp_path / "nopaper", [{"view": "AP", "n": 10}], candidates=False)
     assert nopaper["passed"] is True
+
+def _scaffold_all(tmp_path, config=None) -> dict:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps(config or {"specialty": "영상의학과"}, ensure_ascii=False), encoding="utf-8")
+    scaffold_workflows(cfg, root=tmp_path)
+    return {
+        p.name: yaml.safe_load(p.read_text(encoding="utf-8"))
+        for p in (tmp_path / ".github/workflows").glob("*.yml")
+    }
+
+
+def test_failure_comments_point_to_existing_steps(tmp_path):
+    for target in ("none", "github-actions-cpu"):
+        wfs = _scaffold_all(tmp_path / target, {"specialty": "영상의학과", "fixed_model": {"target": target}})
+        for name in ("research-collect.yml", "research-plan.yml", "research-run.yml"):
+            for job_name, job in wfs[name]["jobs"].items():
+                ids = {s.get("id") for s in job["steps"]}
+                refs = set(re.findall(r"steps\.([a-z_]+)\.outcome", yaml.safe_dump(job, allow_unicode=True)))
+                assert refs <= ids, f"{name}:{job_name} 에 없는 단계 참조 {refs - ids}"
+        plan_steps = wfs["research-plan.yml"]["jobs"]["plan"]["steps"]
+        run_steps = wfs["research-run.yml"]["jobs"]["run"]["steps"]
+        assert plan_steps[-1]["if"] == "failure()" and "gh issue comment" in plan_steps[-1]["run"]
+        assert run_steps[-1]["if"] == "failure()" and "gh issue comment" in run_steps[-1]["run"]
+        assert "Closes #%s" in next(s["run"] for s in run_steps if s.get("id") == "report")
+
+
+def test_research_run_retries_data_connection_once(tmp_path):
+    steps = {s.get("id"): s for s in _scaffold_all(tmp_path)["research-run.yml"]["jobs"]["run"]["steps"]}
+    assert steps["fetch_first"]["continue-on-error"] is True
+    assert steps["fetch_first"]["uses"] == steps["fetch_retry"]["uses"] == "./.github/actions/fetch-data"
+    assert steps["fetch_retry"]["if"] == "steps.fetch_first.outcome == 'failure'"
+
+
+def test_retry_job_only_for_trusted_comments_on_analysis_issues(tmp_path):
+    wf = _scaffold_all(tmp_path)["research-plan.yml"]
+    on = wf.get("on") or wf.get(True)
+    assert on["issue_comment"] == {"types": ["created"]}
+    assert wf["permissions"]["actions"] == "write"
+    retry_if = wf["jobs"]["retry"]["if"]
+    for token in ("github.event_name == 'issue_comment'", "!github.event.issue.pull_request",
+                  "startsWith(github.event.comment.body, '/retry')", "OWNER", "COLLABORATOR",
+                  "github.event.comment.author_association", "paper-analysis"):
+        assert token in retry_if
+    plan_if = wf["jobs"]["plan"]["if"]
+    assert "github.event_name == 'issues'" in plan_if and "issue_comment" not in plan_if
+
+
+def _fake_gh(tmp_path, *, open_plan=""):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    log = tmp_path / "gh.log"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        f'echo "$*" >> "{log.as_posix()}"\n'
+        'prev=""\n'
+        'for a in "$@"; do\n'
+        f'  if [ "$prev" = "--body-file" ]; then cat "$a" >> "{log.as_posix()}"; fi\n'
+        '  prev="$a"\n'
+        "done\n"
+        f'if [ "$1 $2" = "pr list" ]; then echo "{open_plan}"; fi\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    return bin_dir, log
+
+
+def _run_bash(script, cwd, bin_dir, **env):
+    full_env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", GITHUB_REPOSITORY="o/r",
+                    RUNNER_TEMP=str(cwd), GH_TOKEN="x", **env)
+    return subprocess.run([shutil.which("bash"), "-e", "-c", script], cwd=cwd, env=full_env,
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="bash 필요")
+def test_retry_comment_reruns_the_right_stage(tmp_path):
+    script = _scaffold_all(tmp_path / "wf")["research-plan.yml"]["jobs"]["retry"]["steps"][-1]["run"]
+    script = script.replace("${{ github.server_url }}/${{ github.repository }}", "https://github.com/o/r")
+
+    def case(name, comment, *, plan=False, open_plan=""):
+        work = tmp_path / name
+        work.mkdir()
+        if plan:
+            (work / "research/analysis/6").mkdir(parents=True)
+            (work / "research/analysis/6/plan.json").write_text('{"issue_number": 6}', encoding="utf-8")
+        bin_dir, log = _fake_gh(work, open_plan=open_plan)
+        proc = _run_bash(script, work, bin_dir, ISSUE_NUM="6", COMMENT_BODY=comment)
+        assert proc.returncode == 0, proc.stderr
+        return log.read_text(encoding="utf-8") if log.exists() else ""
+
+    ran = case("run", "/retry\n고쳤습니다", plan=True)
+    assert "workflow run research-run.yml --repo o/r --ref main -f issue_number=6" in ran
+    assert "연구 실행" in ran
+
+    planned = case("plan", "  /retry  ")
+    assert "workflow run research-plan.yml --repo o/r --ref main -f issue_number=6" in planned
+
+    waiting = case("open", "/retry", open_plan="11")
+    assert "workflow run" not in waiting and "#11" in waiting
+
+    assert case("other", "/retryplease") == ""
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="bash 필요")
+def test_failure_comment_names_stage_and_next_action(tmp_path):
+    steps = _scaffold_all(tmp_path / "wf")["research-run.yml"]["jobs"]["run"]["steps"]
+    script = steps[-1]["run"].replace("${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}", "RUN")
+
+    def comment_for(failed_id):
+        body = re.sub(r"\$\{\{ steps\.([a-z_]+)\.outcome \}\}", lambda m: "failure" if m.group(1) == failed_id else "success", script)
+        work = tmp_path / failed_id
+        work.mkdir()
+        bin_dir, log = _fake_gh(work)
+        proc = _run_bash(body, work, bin_dir, FAIL_ISSUE="6")
+        assert proc.returncode == 0, proc.stderr
+        return log.read_text(encoding="utf-8")
+
+    query = comment_for("query")
+    assert "issue comment 6" in query
+    assert "승인 쿼리 실행과 공개 가능성 판정" in query and "Build PR을 머지한 뒤" in query and "/retry" in query
+
+    fetch = comment_for("fetch_retry")
+    assert "데이터 연결 (fetch-data)" in fetch and "일시적인 오류" in fetch

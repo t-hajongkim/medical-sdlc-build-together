@@ -21,17 +21,20 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
   4. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body candidates <candidates.json> --out "$RUNNER_TEMP/pr.md"` 실행 (후보 논문 전체 표와 GATE 1 복사용 ID 포함)
   5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 열고 **`gh pr merge --squash --delete-branch`로 main에 자동 반영** (D-026). 계획과 결과 단계가 main의 `research/recommended/**/candidates.json`에서 논문 정보를 찾기 때문이다. 같은 날 같은 내용이면 PR을 열지 않는다.
   6. 기본 토큰으로 연 PR과 머지에는 CI가 자동으로 돌지 않으므로 `gh workflow run ci.yml`을 직접 호출 (반영 성공 시 `main`, 브랜치 보호로 반영 실패 시 후보 브랜치에서 실행하고 PR을 열어 둠)
-  7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실행 기록 링크)
+  7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실패한 단계, 다음 할 일, 실행 기록 링크)
+  8. **실패 처리 (D-028):** 논문 조회는 일시적 오류에 대비해 30초 뒤 1회 자동 재시도한다. 정기 수집이나 수동 실행이 실패하면 `collect-failure` 라벨 이슈를 만들고, 이미 열려 있으면 그 이슈에 댓글을 단다. 권한에 `issues: write`가 필요하다.
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
-- **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록) 또는 `workflow_dispatch`
-- **권한:** `contents: write`, `pull-requests: write`, `issues: write`
+- **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry` 댓글) 또는 `workflow_dispatch`
+- **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
+- **`/retry` 작업 (D-028):** 분석 요청 이슈(PR 아님)에 저장소 소유자, 멤버, 협업자가 첫 줄이 정확히 `/retry`인 댓글을 남기면 실행한다. main에 `research/analysis/<번호>/plan.json`이 있으면 `research-run.yml`을, 계획 PR이 열려 있으면 다시 실행하지 않고 안내만, 둘 다 없으면 `research-plan.yml`을 `gh workflow run`으로 실행하고 이슈에 댓글을 단다. `/retry`는 다시 실행만 하며, 원인은 사람이 먼저 고쳐야 한다.
 - **동작 순서:**
-  1. 이슈에서 의료진이 고른 `target_paper`와 비교 범위 파싱
+  1. 이슈 본문 읽기(이벤트 본문, 수동 실행이면 `gh issue view` 2회 시도) 후 의료진이 고른 `target_paper`와 비교 범위 파싱
   2. `research/analysis/<이슈 번호>/plan.json` 생성 (`harness/contracts/plan.schema.json` 준수, `cannot_conclude` 한계 필수)
   3. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body plan <plan.json> --profile research/analysis/_profile/data-profile.json --out "$RUNNER_TEMP/pr.md"`
   4. 한국어 제목(`[연구 계획] ...`)과 생성된 본문으로 GATE 2 PR 열기
   5. **원본 Issue에 봇 자동 댓글 작성:** `python -m harness.core issue-comment plan --pr-number <PR번호> --pr-url <URL> --out "$RUNNER_TEMP/comment.md"` 후 `gh issue comment` 실행
+  6. **실패 댓글:** 어느 단계든 실패하면 원본 Issue에 실패한 단계, 원인 종류(일시적 오류 또는 수정 필요), 다음 할 일(`/retry` 안내), 실행 기록 링크를 댓글로 단다.
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 딥리서치, 고정 모델 비교, 독립 검증 -> GATE 3)
 - **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
@@ -58,7 +61,9 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
      - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)
   7. **한국어 상세 GATE 3 PR 열기와 Issue 댓글:**
      - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --artifact-name research-report-<이슈> --out "$RUNNER_TEMP/pr.md"`
+     - 본문 끝에 `Closes #<이슈 번호>`를 덧붙여 결과 PR 머지 시 원본 Issue가 자동으로 닫히게 한다
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
+  8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 어느 단계든 실패하면 원본 Issue에 실패한 단계, 원인 종류, 다음 할 일, 실행 기록 링크를 댓글로 단다. 수동 실행에서 이슈 번호 확인이 실패한 경우에도 입력한 번호의 Issue에 댓글을 단다.
 
 ## 5. `.github/workflows/research-report.yml` (선택: 검증된 결과로 대시보드만 재빌드)
 - **역할:** GATE 3 머지 후 연구를 다시 실행하지 않고도 확정된 JSON만으로 비공개 `index.html` 아티팩트를 다시 생성할 때 사용 (`workflow_dispatch`로 `issue_number` 입력 -> `python -m harness.core bundle` -> `upload-artifact`).

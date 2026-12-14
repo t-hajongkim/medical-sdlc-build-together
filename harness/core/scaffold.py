@@ -20,6 +20,7 @@ body:
       value: |
         후보 논문 PR 표에서 고른 논문 1편의 정보를 넣어 주세요.
         이슈를 등록하면 `Research plan`이 자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.
+        중간에 실패하면 실패한 단계와 다음 할 일이 이 이슈에 댓글로 달립니다. 문제를 고친 뒤 이 이슈에 `/retry` 댓글을 남기면 이어서 다시 실행합니다.
   - type: input
     id: candidate_id
     attributes:
@@ -47,6 +48,65 @@ body:
 
 DEFAULT_COLLECT_SCHEDULE = "0 0 * * *"
 
+TRANSIENT = "transient"
+NEEDS_FIX = "fix"
+RETRY_WAIT_SECONDS = 30
+
+
+def _failure_stage_script(stages: list[tuple[str, str, str]], indent: int = 10) -> str:
+    """실패한 단계 id 를 찾아 STAGE(단계 이름)와 KIND(일시 오류인지 수정이 필요한지)를 정하는 bash."""
+    lines = ['STAGE="알 수 없는 단계"', f'KIND="{NEEDS_FIX}"']
+    keyword = "if"
+    for step_id, label, kind in stages:
+        lines.append(
+            keyword + ' [ "${{ steps.' + step_id + '.outcome }}" = "failure" ]; then STAGE="'
+            + label + '"; KIND="' + kind + '"'
+        )
+        keyword = "elif"
+    lines.append("fi")
+    pad = " " * indent
+    return "\n".join(pad + line for line in lines)
+
+
+def _issue_failure_step(
+    stages: list[tuple[str, str, str]], what: str, issue_expr: str, *, condition: str = "failure()"
+) -> str:
+    """연구 이슈에 실패한 단계와 다음 할 일을 남기는 단계 (계획, 실행 워크플로 공용)."""
+    return (
+        "      - name: 실패 안내 댓글 (연구 이슈)\n"
+        "        if: " + condition + "\n"
+        "        env:\n"
+        "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+        "          FAIL_ISSUE: " + issue_expr + "\n"
+        "        run: |\n"
+        + _failure_stage_script(stages) + "\n"
+        "          RUN_URL=\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"\n"
+        "          if [ \"$KIND\" = \"" + TRANSIENT + "\" ]; then\n"
+        "            HINT=\"일시적인 오류로 보입니다. 자동으로 한 번 다시 시도했지만 실패했습니다.\"\n"
+        "            NEXT=\"잠시 후 이 이슈에 **/retry** 댓글을 남기면 다시 실행합니다.\"\n"
+        "          else\n"
+        "            HINT=\"다시 실행만으로는 해결되지 않을 가능성이 높습니다.\"\n"
+        "            NEXT=\"실행 기록에서 원인을 확인하고, 파이프라인을 고치는 Build PR을 머지한 뒤 이 이슈에 **/retry** 댓글을 남겨 주세요.\"\n"
+        "          fi\n"
+        "          printf '%s\\n' \\\n"
+        "            \"### 연구 " + what + "에 실패했습니다\" \\\n"
+        "            \"\" \\\n"
+        "            \"- 실패한 단계: $STAGE\" \\\n"
+        "            \"- $HINT\" \\\n"
+        "            \"- 다음 할 일: $NEXT\" \\\n"
+        "            \"\" \\\n"
+        "            \"실행 기록: $RUN_URL\" > \"$RUNNER_TEMP/failure.md\"\n"
+        "          gh issue comment \"$FAIL_ISSUE\" --repo \"$GITHUB_REPOSITORY\" --body-file \"$RUNNER_TEMP/failure.md\"\n"
+    )
+
+
+COLLECT_STAGES = [
+    ("collect", "학술지와 학회에서 논문 수집", TRANSIENT),
+    ("candidates", "후보 논문 수 확인 (0편)", NEEDS_FIX),
+    ("body", "후보 논문 PR 본문 생성", NEEDS_FIX),
+    ("publish", "후보 논문 PR 열기와 반영", TRANSIENT),
+]
+
 
 def _collect_schedule(config: dict) -> str:
     value = str(config.get("collect_schedule") or "").strip()
@@ -58,6 +118,7 @@ def _collect_schedule(config: dict) -> str:
 def _research_collect_workflow(config: dict) -> str:
     specialty = config.get("specialty") or "의료 연구"
     schedule = _collect_schedule(config)
+    stage_script = _failure_stage_script(COLLECT_STAGES)
     return f"""name: Research collect
 
 on:
@@ -77,6 +138,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
   actions: write
 
 concurrency:
@@ -93,16 +155,31 @@ jobs:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
       - name: 학술지(OpenAlex)와 학회(arXiv)에서 실제 논문 수집
+        id: collect
         run: |
           DAY="$(date -u +%Y-%m-%d)"
           OUT="research/recommended/${{DAY}}/candidates.json"
-          python -m harness.core collect-papers research/config.json --limit "${{{{ inputs.limit || '20' }}}}" --out "$OUT"
-          python -c "import json,sys; n=len(json.load(open(sys.argv[1],encoding='utf-8')).get('candidates') or []); print(f'후보 {{n}}편'); sys.exit(0 if n else '수집된 후보 논문이 0편이라 반영하지 않습니다.')" "$OUT"
+          for attempt in 1 2; do
+            if python -m harness.core collect-papers research/config.json --limit "${{{{ inputs.limit || '20' }}}}" --out "$OUT"; then
+              break
+            fi
+            if [ "$attempt" = "2" ]; then
+              exit 1
+            fi
+            echo "::warning::논문 검색에 실패해 {RETRY_WAIT_SECONDS}초 뒤 한 번 다시 시도합니다."
+            sleep {RETRY_WAIT_SECONDS}
+          done
           echo "OUT_PATH=$OUT" >> "$GITHUB_ENV"
+      - name: 후보 논문 수 확인
+        id: candidates
+        run: |
+          python -c "import json,sys; n=len(json.load(open(sys.argv[1],encoding='utf-8')).get('candidates') or []); print(f'후보 {{n}}편'); sys.exit(0 if n else '수집된 후보 논문이 0편이라 반영하지 않습니다.')" "$OUT_PATH"
       - name: 한국어 후보 논문 PR 본문 생성
+        id: body
         run: |
           python -m harness.core pr-body candidates "$OUT_PATH" --out "$RUNNER_TEMP/pr.md"
       - name: 후보 논문 PR 열고 main에 자동 반영
+        id: publish
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
@@ -165,23 +242,70 @@ jobs:
               "" \\
               "실행 기록: $RUN_URL" > "$RUNNER_TEMP/comment.md"
           else
+{stage_script}
+            if [ "$KIND" = "{TRANSIENT}" ]; then
+              NEXT="일시적인 오류로 보입니다. 다음 정기 수집에서 자동으로 다시 시도합니다."
+            else
+              NEXT="설정을 고치는 Build PR을 머지하면 자동으로 다시 수집합니다."
+            fi
             printf '%s\\n' \\
               "### 후보 논문 수집에 실패했습니다" \\
               "" \\
-              "- 실행 기록: $RUN_URL" \\
-              "- 원인을 확인한 뒤 Actions의 Research collect에서 다시 실행하거나, 설정을 고치는 Build PR을 올려 주세요." > "$RUNNER_TEMP/comment.md"
+              "- 실패한 단계: $STAGE" \\
+              "- 다음 할 일: $NEXT" \\
+              "" \\
+              "실행 기록: $RUN_URL" > "$RUNNER_TEMP/comment.md"
           fi
           gh pr comment "$BUILD_PR" --body-file "$RUNNER_TEMP/comment.md"
+      - name: 정기 수집 실패 알림 이슈
+        if: failure() && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
+        run: |
+{stage_script}
+          RUN_URL="${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions/runs/${{{{ github.run_id }}}}"
+          if [ "$KIND" = "{TRANSIENT}" ]; then
+            NEXT="일시적인 오류로 보입니다. 다음 정기 수집에서 자동으로 다시 시도합니다."
+          else
+            NEXT="설정을 고치는 Build PR을 머지하면 자동으로 다시 수집합니다."
+          fi
+          printf '%s\\n' \\
+            "### 후보 논문 수집에 실패했습니다 ($(date -u +%Y-%m-%d))" \\
+            "" \\
+            "- 실패한 단계: $STAGE" \\
+            "- 다음 할 일: $NEXT" \\
+            "" \\
+            "실행 기록: $RUN_URL" > "$RUNNER_TEMP/failure.md"
+          gh label create collect-failure --color B60205 --description "후보 논문 자동 수집 실패" --force
+          OPEN="$(gh issue list --repo "$GITHUB_REPOSITORY" --label collect-failure --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/failure.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "[자동 수집 실패] 후보 논문 수집" --label collect-failure --body-file "$RUNNER_TEMP/failure.md"
+          fi
 """
+
+
+PLAN_STAGES = [
+    ("issue", "분석 요청 이슈 읽기", TRANSIENT),
+    ("plan", "연구 계획서(plan.json) 생성", NEEDS_FIX),
+    ("plan_body", "계획 PR 본문 생성", NEEDS_FIX),
+    ("plan_pr", "계획 PR 열기와 이슈 안내", TRANSIENT),
+]
+
+RETRY_AUTHORS = '["OWNER","MEMBER","COLLABORATOR"]'
 
 
 def _research_plan_workflow(config: dict) -> str:
     specialty = config.get("specialty") or "의료 연구"
+    failure_step = _issue_failure_step(PLAN_STAGES, "계획 생성", "${{ inputs.issue_number || github.event.issue.number }}")
     return f"""name: Research plan
 
 on:
   issues:
     types: [opened]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -193,10 +317,62 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
 
 jobs:
+  retry:
+    if: >-
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/retry') &&
+      contains(fromJSON('{RETRY_AUTHORS}'), github.event.comment.author_association) &&
+      (contains(github.event.issue.labels.*.name, 'paper-analysis') || startsWith(github.event.issue.title, '[논문 분석 요청]'))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: research-retry-${{{{ github.event.issue.number }}}}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: /retry 요청한 단계 다시 실행
+        env:
+          GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
+          ISSUE_NUM: ${{{{ github.event.issue.number }}}}
+          COMMENT_BODY: ${{{{ github.event.comment.body }}}}
+        run: |
+          FIRST_LINE="$(printf '%s\\n' "$COMMENT_BODY" | head -n 1 | tr -d '\\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if [ "$FIRST_LINE" != "/retry" ]; then
+            echo "첫 줄이 /retry 가 아니라 다시 실행하지 않습니다."
+            exit 0
+          fi
+          export PLAN_PREFIX="research/plan-${{ISSUE_NUM}}-"
+          OPEN_PLAN="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,headRefName --jq '[.[] | select(.headRefName | startswith($ENV.PLAN_PREFIX))][0].number // empty')"
+          if [ -s "research/analysis/${{ISSUE_NUM}}/plan.json" ]; then
+            gh workflow run research-run.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue_number="$ISSUE_NUM"
+            STAGE="연구 실행"
+          elif [ -n "$OPEN_PLAN" ]; then
+            printf '%s\\n' \\
+              "### 다시 실행하지 않았습니다" \\
+              "" \\
+              "- 계획 PR #$OPEN_PLAN 이 이미 열려 있습니다. 내용을 확인하고 Merge하면 연구가 실행됩니다." > "$RUNNER_TEMP/retry.md"
+            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/retry.md"
+            exit 0
+          else
+            gh workflow run research-plan.yml --repo "$GITHUB_REPOSITORY" --ref main -f issue_number="$ISSUE_NUM"
+            STAGE="연구 계획 생성"
+          fi
+          printf '%s\\n' \\
+            "### /retry 요청을 받아 다시 실행합니다" \\
+            "" \\
+            "- 다시 실행하는 단계: $STAGE" \\
+            "- 끝나면 결과를 이 이슈에 댓글로 알려 드립니다." \\
+            "" \\
+            "실행 목록: ${{{{ github.server_url }}}}/${{{{ github.repository }}}}/actions" > "$RUNNER_TEMP/retry.md"
+          gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/retry.md"
+
   plan:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'paper-analysis') || startsWith(github.event.issue.title, '[논문 분석 요청]')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       (contains(github.event.issue.labels.*.name, 'paper-analysis') || startsWith(github.event.issue.title, '[논문 분석 요청]')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -204,10 +380,33 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
+      - name: 분석 요청 이슈 본문 읽기
+        id: issue
+        env:
+          GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
+          ISSUE_NUM: ${{{{ inputs.issue_number || github.event.issue.number }}}}
+          EVENT_BODY: ${{{{ github.event.issue.body || '' }}}}
+        run: |
+          case "$ISSUE_NUM" in
+            ''|*[!0-9]*) echo "::error::이슈 번호가 올바르지 않습니다."; exit 1 ;;
+          esac
+          if [ -n "$EVENT_BODY" ]; then
+            printf '%s' "$EVENT_BODY" > "$RUNNER_TEMP/issue-body.md"
+          else
+            for attempt in 1 2; do
+              if gh issue view "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/issue-body.md"; then
+                break
+              fi
+              if [ "$attempt" = "2" ]; then
+                exit 1
+              fi
+              sleep {RETRY_WAIT_SECONDS}
+            done
+          fi
       - name: GATE 2 연구 계획서(plan.json) 생성
+        id: plan
         env:
           ISSUE_NUM: ${{{{ inputs.issue_number || github.event.issue.number }}}}
-          ISSUE_BODY: ${{{{ github.event.issue.body || '' }}}}
         run: |
           python - <<'PY'
           import json, os, re
@@ -216,7 +415,7 @@ jobs:
 
           cfg = json.loads(Path("research/config.json").read_text(encoding="utf-8"))
           num = int(os.environ["ISSUE_NUM"])
-          body = os.environ.get("ISSUE_BODY", "")
+          body = Path(os.environ["RUNNER_TEMP"], "issue-body.md").read_text(encoding="utf-8")
 
           def pick(heading, default=""):
               m = re.search(rf"### {{re.escape(heading)}}\\s+([^#]+)", body)
@@ -279,6 +478,7 @@ jobs:
           out.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
       - name: 한국어 계획 PR 본문 생성
+        id: plan_body
         env:
           ISSUE_NUM: ${{{{ inputs.issue_number || github.event.issue.number }}}}
         run: |
@@ -291,6 +491,7 @@ jobs:
             $PAPER_ARG \\
             --out "$RUNNER_TEMP/pr.md"
       - name: GATE 2 계획 PR 열기와 원본 Issue 안내 댓글
+        id: plan_pr
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
           ISSUE_NUM: ${{{{ inputs.issue_number || github.event.issue.number }}}}
@@ -308,7 +509,19 @@ jobs:
           PR_NUM="${{PR_URL##*/}}"
           python -m harness.core issue-comment plan --pr-number "$PR_NUM" --pr-url "$PR_URL" --out "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"
-"""
+{failure_step}"""
+
+
+RUN_STAGES = [
+    ("verify", "승인 실행 검증 (저장소 공개 설정, 승인 정보)", NEEDS_FIX),
+    ("fetch_retry", "데이터 연결 (fetch-data)", TRANSIENT),
+    ("query", "승인 쿼리 실행과 공개 가능성 판정", NEEDS_FIX),
+    ("model", "고정 모델 실행", NEEDS_FIX),
+    ("checks", "논문 정보 정리와 자동 검사", NEEDS_FIX),
+    ("bundle", "비공개 대시보드 묶음 생성", NEEDS_FIX),
+    ("upload", "결과 아티팩트 업로드", TRANSIENT),
+    ("report", "결과 PR 열기와 이슈 안내", TRANSIENT),
+]
 
 
 def _research_run_workflow(config: dict) -> str:
@@ -320,6 +533,7 @@ def _research_run_workflow(config: dict) -> str:
 
     if model_target == "none":
         model_step = """      - name: STEP 05 모델 미적용 기록 (none)
+        id: model
         run: |
           python - <<'PY'
           import json, os
@@ -343,8 +557,15 @@ def _research_run_workflow(config: dict) -> str:
           PY"""
     else:
         model_step = """      - name: STEP 05 고정 모델 실행 (.sh, 런타임 분기 0)
+        id: model
         run: |
           bash research/scripts/prepare_model_input.sh data/data-source.json "research/analysis/${ISSUE_NUM}/execution-result.json\""""
+
+    run_failure_step = _issue_failure_step(RUN_STAGES, "실행", "${{ env.ISSUE_NUM }}")
+    resolve_failure_step = _issue_failure_step(
+        [("num", "승인된 계획 확인", NEEDS_FIX)], "실행", "${{ inputs.issue_number }}",
+        condition="failure() && github.event_name == 'workflow_dispatch'",
+    )
 
     return f"""name: Research run
 
@@ -404,7 +625,7 @@ jobs:
           fi
           python -c "import json,sys; p=json.load(open(sys.argv[1],encoding='utf-8')); sys.exit(0 if p.get('issue_number')==int(sys.argv[2]) else '계획 파일의 이슈 번호가 경로와 다릅니다.')" "$PLAN" "$NUM"
           echo "issue_num=$NUM" >> "$GITHUB_OUTPUT"
-
+{resolve_failure_step}
   run:
     needs: resolve
     if: needs.resolve.outputs.issue_num != ''
@@ -414,11 +635,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 실제 저장소 공개 설정 조회 및 승인 실행 검증
+        id: verify
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
-          PRIVATE="$(gh api "repos/${{{{ github.repository }}}}" --jq '.private')"
-          PAGES="$(gh api "repos/${{{{ github.repository }}}}" --jq 'if .has_pages then "enabled" else "disabled" end')"
+          repo_field() {{
+            gh api "repos/${{{{ github.repository }}}}" --jq "$1" || {{ sleep 10; gh api "repos/${{{{ github.repository }}}}" --jq "$1"; }}
+          }}
+          PRIVATE="$(repo_field '.private')"
+          PAGES="$(repo_field 'if .has_pages then "enabled" else "disabled" end')"
           pip install -q -r requirements.txt
           python -m harness.core verify-execution data/data-source.json \\
             --plan-id "study-${{ISSUE_NUM}}" \\
@@ -426,8 +651,20 @@ jobs:
             --private "$PRIVATE" \\
             --pages "$PAGES"
       - name: 안전 바닥 데이터 연결 (fetch-data)
+        id: fetch_first
+        continue-on-error: true
+        uses: ./.github/actions/fetch-data
+      - name: 데이터 연결 재시도 대기
+        if: steps.fetch_first.outcome == 'failure'
+        run: |
+          echo "::warning::데이터 연결에 실패해 {RETRY_WAIT_SECONDS}초 뒤 한 번 다시 시도합니다."
+          sleep {RETRY_WAIT_SECONDS}
+      - name: 안전 바닥 데이터 연결 재시도 (fetch-data)
+        id: fetch_retry
+        if: steps.fetch_first.outcome == 'failure'
         uses: ./.github/actions/fetch-data
       - name: STEP 04a 승인 쿼리 실행과 공개 가능성 판정
+        id: query
         run: |
           mkdir -p "research/analysis/${{ISSUE_NUM}}"
           python -m harness.core query data/data-source.json {query_name} --queries-dir research/queries > "$RUNNER_TEMP/query.json"
@@ -455,6 +692,7 @@ jobs:
           PY
 {model_step}
       - name: STEP 04b 논문 정보 정리와 자동 검사
+        id: checks
         run: |
           python - <<'PY'
           import json, os
@@ -520,14 +758,17 @@ jobs:
           (base / "verification.json").write_text(json.dumps(verif, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
       - name: STEP 06 비공개 오프라인 대시보드(index.html) 묶음 생성
+        id: bundle
         run: |
           python -m harness.core bundle "research/analysis/${{ISSUE_NUM}}" --out "$RUNNER_TEMP/research-report-${{ISSUE_NUM}}"
       - name: 비공개 결과 아티팩트 업로드
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: research-report-${{{{ env.ISSUE_NUM }}}}
           path: ${{{{ runner.temp }}}}/research-report-${{{{ env.ISSUE_NUM }}}}
       - name: 한국어 GATE 3 PR 본문 생성 및 Issue 안내 댓글
+        id: report
         env:
           GH_TOKEN: ${{{{ secrets.GITHUB_TOKEN }}}}
         run: |
@@ -539,6 +780,7 @@ jobs:
             --artifact-name "research-report-${{ISSUE_NUM}}" \\
             --run-url "$RUN_URL" \\
             --out "$RUNNER_TEMP/pr.md"
+          printf '\\nCloses #%s\\n' "$ISSUE_NUM" >> "$RUNNER_TEMP/pr.md"
           BRANCH="research/result-${{ISSUE_NUM}}-${{GITHUB_RUN_ID}}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -552,7 +794,7 @@ jobs:
           PR_NUM="${{PR_URL##*/}}"
           python -m harness.core issue-comment result --pr-number "$PR_NUM" --pr-url "$PR_URL" --run-url "$RUN_URL" --out "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"
-"""
+{run_failure_step}"""
 
 
 def _research_report_workflow() -> str:
