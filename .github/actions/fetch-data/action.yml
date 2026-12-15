@@ -75,9 +75,9 @@ runs:
       if: steps.spec.outputs.type == 'azure-blob'
       uses: azure/login@v2
       with:
-        client-id: ${{ vars.AZURE_CLIENT_ID }}
-        tenant-id: ${{ vars.AZURE_TENANT_ID }}
-        subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        client-id: ${{ env.AZURE_CLIENT_ID }}
+        tenant-id: ${{ env.AZURE_TENANT_ID }}
+        subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
 
     - name: 데모 DB 컨테이너 준비 (데모일 때만)
       if: steps.spec.outputs.type == 'demo-postgres'
@@ -99,15 +99,12 @@ runs:
           sleep 2
         done
 
+    # composite action은 vars를 읽을 수 없다. 호출하는 job의 env로 DATA_* 와 AZURE_* 값을 받는다.
     - name: 승인된 데이터 파일 준비
       id: data
       shell: bash
       env:
         SRC: ${{ inputs.source }}
-        DATA_STORAGE_ACCOUNT: ${{ vars.DATA_STORAGE_ACCOUNT }}
-        DATA_STORAGE_CONTAINER: ${{ vars.DATA_STORAGE_CONTAINER }}
-        DATA_STORAGE_PATH: ${{ vars.DATA_STORAGE_PATH }}
-        DATA_LOCAL_PATH: ${{ vars.DATA_LOCAL_PATH }}
       run: python -m harness.data_access acquire --spec "$SRC"
 
     - name: 연결 · 열 구성 · 식별 열 검사

@@ -102,7 +102,8 @@ def test_fetch_data_action_runs_preflight_before_connecting():
     action = (ROOT / ".github/actions/fetch-data/action.yml").read_text(encoding="utf-8")
     assert action.index("python -m harness.core preflight") < action.index("python -m harness.core check")
     assert "python -m harness.data_access acquire" in action
-    assert "DATA_LOCAL_PATH: ${{ vars.DATA_LOCAL_PATH }}" in action
+    # composite action에서 vars를 쓰면 Actions가 action 자체를 불러오지 못한다.
+    assert "vars." not in action
     workflow = (ROOT / ".github/workflows/runtime-profile.yml").read_text(encoding="utf-8")
     assert "./.github/actions/fetch-data" in workflow
     assert "DATA_FILE: ${{ steps.data.outputs.file }}" in workflow
@@ -110,6 +111,9 @@ def test_fetch_data_action_runs_preflight_before_connecting():
     setup_check = (ROOT / ".github/workflows/setup-check.yml").read_text(encoding="utf-8")
     assert "fromJSON(vars.MEDICAL_DATA_RUNNER" in setup_check
     assert "demo-checked" in setup_check
+    for caller in (workflow, setup_check):
+        for name in ("DATA_LOCAL_PATH", "DATA_STORAGE_ACCOUNT", "AZURE_CLIENT_ID"):
+            assert f"{name}: ${{{{ vars.{name} }}}}" in caller
 
 
 def test_progress_markdown_tracks_completed_and_not_applicable_stages(tmp_path):

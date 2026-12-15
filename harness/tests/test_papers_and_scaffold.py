@@ -324,6 +324,9 @@ def test_research_run_retries_data_connection_once(tmp_path):
     workflows = _scaffold_all(tmp_path)
     assert workflows["research-run.yml"]["permissions"]["id-token"] == "write"
     assert "id-token" not in workflows["research-plan.yml"]["permissions"]
+    run_env = workflows["research-run.yml"]["jobs"]["run"]["env"]
+    assert run_env["DATA_LOCAL_PATH"] == "${{ vars.DATA_LOCAL_PATH }}"
+    assert run_env["AZURE_CLIENT_ID"] == "${{ vars.AZURE_CLIENT_ID }}"
     steps = {s.get("id"): s for s in workflows["research-run.yml"]["jobs"]["run"]["steps"]}
     assert steps["fetch_first"]["continue-on-error"] is True
     assert steps["fetch_first"]["uses"] == steps["fetch_retry"]["uses"] == "./.github/actions/fetch-data"

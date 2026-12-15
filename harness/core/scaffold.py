@@ -633,6 +633,13 @@ jobs:
     runs-on: ${{{{ fromJSON(vars.MEDICAL_DATA_RUNNER || '["ubuntu-latest"]') }}}}
     env:
       ISSUE_NUM: ${{{{ needs.resolve.outputs.issue_num }}}}
+      DATA_LOCAL_PATH: ${{{{ vars.DATA_LOCAL_PATH }}}}
+      DATA_STORAGE_ACCOUNT: ${{{{ vars.DATA_STORAGE_ACCOUNT }}}}
+      DATA_STORAGE_CONTAINER: ${{{{ vars.DATA_STORAGE_CONTAINER }}}}
+      DATA_STORAGE_PATH: ${{{{ vars.DATA_STORAGE_PATH }}}}
+      AZURE_CLIENT_ID: ${{{{ vars.AZURE_CLIENT_ID }}}}
+      AZURE_TENANT_ID: ${{{{ vars.AZURE_TENANT_ID }}}}
+      AZURE_SUBSCRIPTION_ID: ${{{{ vars.AZURE_SUBSCRIPTION_ID }}}}
     steps:
       - uses: actions/checkout@v4
       - name: 실제 저장소 공개 설정 조회 및 승인 실행 검증
