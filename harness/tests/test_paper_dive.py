@@ -2,6 +2,7 @@
 import json
 
 import jsonschema
+import pytest
 
 from harness.core.paper_dive import build_placeholder, intro_of, validate_dive, write_placeholder
 from harness.tests.conftest import read_json
@@ -35,6 +36,73 @@ def _ai_dive():
 
 def test_schema_is_valid():
     jsonschema.Draft202012Validator.check_schema(read_json("harness/contracts/paper-dive.schema.json"))
+
+
+@pytest.mark.parametrize("fault", [
+    "wrong_issue", "wrong_branch", "placeholder", "missing", "extra", "rejected",
+    "unexpected_diff", "stale", "diverged", "lagging", "ok",
+])
+def test_publish_only_existing_dive_before_report(fault, monkeypatch):
+    from base64 import b64encode, b64decode
+    from harness.publish_dive import publish
+
+    branch = "research/result-3-456"
+    path = "research/analysis/3/paper-dive.json"
+    doc = _ai_dive()
+    original = {k: doc[k] for k in ("title", "url", "issue_number")}
+    original["generated_by"] = "placeholder"
+    fields = {k: doc[k] for k in ("scope", "eli5", "sources")}
+    fields.update(summary="요약", diffs=[], requirements=[])
+    if fault == "wrong_issue":
+        original["issue_number"] = 4
+    if fault == "placeholder":
+        fields = original
+    writes = []
+    waits = []
+    monkeypatch.setattr("harness.publish_dive.time.sleep", waits.append)
+
+    def api(endpoint, payload=None):
+        if payload is not None:
+            writes.append((endpoint, payload))
+            if fault == "rejected":
+                raise RuntimeError("push rejected")
+            return {"commit": {"sha": "new"}}
+        if endpoint == "pulls/8":
+            latest = "other" if fault == "diverged" else "new"
+            if not writes or (fault == "lagging" and not waits):
+                latest = "old"
+            return {"state": "open", "title": "[연구 결과와 검증] 데모 (#3)", "user": {"login": "github-actions[bot]"},
+                    "head": {"ref": branch, "sha": latest, "repo": {"full_name": "o/r"}},
+                    "base": {"ref": "main"}}
+        if endpoint == f"git/ref/heads/{branch}":
+            return {"object": {"sha": "new"}}
+        if endpoint == "commits/new":
+            return {"parents": [{"sha": "other" if fault == "stale" else "old"}],
+                    "files": [{"filename": path, "status": "modified"}] +
+                    ([{"filename": "analysis.json", "status": "modified"}] if fault == "unexpected_diff" else [])}
+        assert endpoint == f"contents/{path}?ref=old"
+        if fault == "missing":
+            raise RuntimeError("missing file")
+        return {"type": "file", "sha": "blob", "content": b64encode(json.dumps(original).encode()).decode()}
+
+    items = [{"type": "publish_dive", "document": json.dumps(fields)}]
+    if fault == "extra":
+        items.append({"type": "publish_dive", "document": "{}"})
+    args = (api, "o/r", "main", "3", "8", "research/result-4-456" if fault == "wrong_branch" else branch, items)
+    if fault not in {"ok", "lagging"}:
+        with pytest.raises((ValueError, RuntimeError)):
+            publish(*args)
+        assert len(writes) == int(fault in {"rejected", "unexpected_diff", "stale", "diverged"})
+        return
+    publish(*args)
+    assert bool(waits) == (fault == "lagging")
+    (target, commit), (report, request) = writes
+    assert target == f"contents/{path}" and commit["sha"] == "blob" and commit["branch"] == branch
+    saved = json.loads(b64decode(commit["content"]))
+    assert saved["generated_at"] and saved["generated_by"] == "ai-deep-dive"
+    assert all(saved[key] == value for key, value in doc.items())
+    assert report == "actions/workflows/research-report.yml/dispatches"
+    assert request == {"ref": "main", "inputs": {"branch": branch, "pr_number": "8", "issue_number": "3"}}
 
 
 def test_placeholder_matches_reference_and_lists_other_candidates(tmp_path):

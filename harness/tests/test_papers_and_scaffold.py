@@ -89,6 +89,13 @@ def test_collect_papers_combines_openalex_and_arxiv_with_dedup():
     assert "arxiv:2501.00001v1" in ids
 
 
+def test_deep_dive_workflow_name_is_static():
+    workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    lock = yaml.safe_load((workflows / "research-deep-dive.lock.yml").read_text(encoding="utf-8"))
+    assert "${{" not in lock["name"]
+    assert "github.event.inputs.issue_number" in lock["run-name"]
+
+
 def test_scaffold_workflows_creates_valid_yaml_with_all_required_steps(tmp_path):
     cfg = tmp_path / "research" / "config.json"
     cfg.parent.mkdir(parents=True)

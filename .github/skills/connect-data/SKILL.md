@@ -25,4 +25,4 @@ description: GATE 0 체크리스트, 데이터 가명화 원칙, data-source.jso
    - `label`과 `outcome` 열의 임상적 의미
    - `subgroup` (비교에 쓸 열) 누락 여부
    - 숨겨야 할 식별 정보가 분포에 나오지 않았는지
-6. 머지가 끝나면 `define-requirements`에서 임상 질문과 D-034 모델 선택을 확인한다. 조립 보류가 아닌 경우만 `build-research`로 넘긴다.
+6. GATE 0과 해당 원천의 최신 요약표가 기본 브랜치에 반영됐는지 확인한다. 누락·불일치 시 해당 PR부터 안내하고 중단한다. 승인된 표의 `record_unit`, `n_records`, `n_subjects`를 구별하고 `distribution`의 건수와 `missing_rate`를 표로 보여 준다. `withheld`는 복원하지 않는다. 가능한 비교와 판단할 수 없는 내용을 나눠 설명하고 `define-requirements`로 넘긴다. 이 단계에서 Build 파일을 쓰지 않는다.

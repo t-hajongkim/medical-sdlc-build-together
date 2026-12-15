@@ -21,10 +21,17 @@
 
 ### 내장 흉부 X선 데모 조립
 
-GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래 두 항목을 추가합니다. 진료과와 연구 질문 등 기존 설정은 그대로 둡니다.
+GATE 0에서 내장 데모를 승인하고 **2절의 종합 계획 최종 승인 후에만** `research/config.json`에 반영합니다. 아래는 예시이며 기존 선택을 예시 값으로 바꾸지 않습니다.
 
 ```json
 {
+  "specialty": "영상의학과",
+  "preset": "radiology",
+  "research_question": "연령대별로 소견 없음 기준선의 오류 비율이 어떻게 다른가요?",
+  "extra_keywords": ["majority baseline"],
+  "extra_venues": ["Korean Journal of Radiology"],
+  "extra_conferences": ["RSNA"],
+  "collect_schedule": "0 0 * * *",
   "comparison_preset": "age",
   "fixed_model": {"target": "github-actions-cpu", "name": "demo-cpu-majority-baseline"}
 }
@@ -50,15 +57,15 @@ GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래
 - `self-hosted-file`: 내부 러너의 저장소 밖 경로. 레포 변수 `MODEL_LOCAL_PATH`
 - `azure-blob`: 데이터와 같은 Storage 계정/컨테이너의 Blob. 레포 변수 `MODEL_STORAGE_PATH` (fetch-data의 Azure 로그인을 이어서 사용)
 
-실행기는 라벨, 대상자 번호, 식별 정보, 자유 텍스트 열을 어댑터에 넘기지 않고, 어댑터에는 Azure 로그인 정보와 GitHub 토큰을 넘기지 않습니다. pickle, joblib, torch 형식은 받지 않습니다. 지표는 하네스가 계산하며 결과에는 모델 파일 SHA-256이 기록됩니다. `artifact.integrity`를 `block`으로 두면 승인된 해시와 다를 때 실행을 멈춥니다. `research/config.json`의 `fixed_model`은 `{"target": "github-actions-cpu", "name": "<model.json의 name>"}`으로 두고 `python -m harness.core scaffold-workflows research/config.json`로 실행 틀을 만듭니다. Build 중에는 `python -m harness.model_runner check`로 설명서를 점검합니다.
+실행기는 라벨, 대상자 번호, 식별 정보, 자유 텍스트 열을 어댑터에 넘기지 않고, 어댑터에는 Azure 로그인 정보와 GitHub 토큰을 넘기지 않습니다. pickle, joblib, torch 형식은 받지 않습니다. 지표는 하네스가 계산하며 결과에는 모델 파일 SHA-256이 기록됩니다. `artifact.integrity`를 `block`으로 두면 승인된 해시와 다를 때 실행을 멈춥니다. `research/config.json`의 `fixed_model`은 `{"target": "github-actions-cpu", "name": "<model.json의 name>"}`으로 두고 `python -m harness.model_runner check`로 설명서를 점검합니다. 지참 모델 등 일반 조립은 승인 쿼리의 `query_name`을 맞추고 `python -m harness.recommend.scaffold research/config.json`을 사용합니다. D-036 모듈이 없으면 중단합니다.
 
-## 2. 채팅 중심 제작 루프 (1단계 = 1합의, 단일 Draft PR 누적)
+## 2. 채팅에서 계획하고 승인 후 조립하기 (D-035)
 
-1. **현황과 비교표 제시:** Builder가 먼저 이번 단계의 필요성과 선택지 비교표(추천안 포함)를 개발 용어 없이 설명합니다. 합의 전에는 파일을 수정하지 않습니다.
-2. **합의 기록과 테스트 우선 구현:** 의료진이 승인하면 Builder가 `research/specs/decisions.md`에 합의를 추가하고, 파일 양식(계약)과 `pytest` 테스트를 먼저 맞춘 뒤 현재 작업 Draft PR에 구현을 누적합니다.
-3. **다음 단계 이어서 합의:** 매 단계마다 PR을 따로 머지하지 않고, 같은 채팅에서 다음 단계를 이어서 합의합니다. (팀 비동기 협업이 필요할 때만 `.github/ISSUE_TEMPLATE/build-step.yml` 이슈를 선택적으로 사용합니다.)
+1. **복원:** 한국어 한 줄로 시작합니다. GATE 0과 해당 STEP 01의 반영 여부, 기존 결정·설정·세션·Draft를 대조합니다. 미승인·불일치·읽기 실패면 중단합니다. 승인된 표에서 기록 단위, 대상자 수, 분포와 누락만 시각화하고 알 수 없는 교차 분포와 라벨 한계를 설명합니다.
+2. **임시 합의:** 연구 목적 → 실제 분포에 근거한 비교 기준 → D-034 모델 → 진료과 → 키워드 → 학술지 → 학회 → 일정(기본 매일 09:00 KST, UTC `0 0 * * *`) 순으로 미정인 것만 묻습니다. 한 턴에 상황 한 줄, 추천 이유 한 줄, 선택지 2~4개로 결정 하나만 받습니다. 실습은 약 25분을 목표로 하며 시간을 이유로 승인을 생략하지 않습니다.
+3. **명시적 최종 승인:** 데이터와 활용 한계, 목적·성공 기준, 비교군, 모델 입력·구조·출력·위치·평가·한계, 실제 검색 목록과 일정, 결과물·검수·가정을 종합 계획으로 제시합니다. Builder의 Mermaid 구조도를 선택에 맞게 함께 보여 줍니다. “이 계획대로 조립해 주세요”와 같은 명시적 동의 전에는 세션에서만 정리하며 파일 수정, 결정 기록, 명령 실행을 통한 점검·조립, PR 생성·수정을 금지합니다. 보류는 승인이 아닙니다. 승인 후 기록에 계획과 동의 근거를 추가하고 기존 계약·테스트를 먼저 확인한 뒤 승인 경로만 `check-target`으로 한 번 점검하고 단일 Draft PR에 조립합니다.
 4. **완료 직전 자동 검수:** 모든 단계 조립이 끝나면 `medical-sdlc-reviewer` 서브에이전트로 최종 검수를 받습니다. 서브에이전트 미지원 환경에서는 자가 점검 후 PR 본문에 "독립 리뷰 미수행"을 명시합니다.
-5. **사람 최종 승인 (1회 Merge):** 의료진이 PR 본문의 한눈에 보기, 검수 결과, CI 통과를 확인하고 Merge합니다.
+5. **최종 반영 (1회 Merge):** 의료진이 PR 본문의 한눈에 보기, 검수 결과, 최신 CI 통과를 확인하고 Merge합니다. 이후 추가 채팅 없이 논문 추천 → 의료진의 연구 요청 Issue → 계획·결과 PR 검토로 인계합니다.
 
 ## 3. 대기 상태 5종 구분과 세션 연속성
 
@@ -70,7 +77,7 @@ GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래
 - **머지 대기 (`Merge pull request`):** 검수와 CI 통과 후 의료진이 최종 반영
 - **연구 실행 승인 대기 (GATE 1~3):** 구축 PR 머지 후 실제 연구 실행 시 단계별 승인
 
-연결이 끊겼다가(`Connection paused`) 재개되면 새 세션이나 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
+연결이 끊겼다가(`Connection paused`) 재개되면 기존 세션과 기존 Draft PR을 재사용합니다. 마지막 계획과 동의 근거, 실제 파일, 테스트·검수 기록과 CI 상태를 대조해 확인된 것과 대기 사유, 다음 행동을 알립니다. 동의가 불명확하면 다시 받습니다. 변경 요청 시 쓰기를 멈추고 영향받는 결정만 다시 확인한 뒤 수정 계획과 구조도를 재승인받습니다.
 
 ## 4. 완료 기준
 
@@ -78,3 +85,4 @@ GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래
 - 고정 부품(`harness/core/` 등)을 AI가 임의로 수정하지 않았다.
 - 합의 기록에 없는 가정과 독립 리뷰 수행 여부를 PR 본문에 명시했다.
 - 출력 결과에 식별 정보와 원문 텍스트가 없고 집계 수치만 있다.
+- 승인 계획과 설정, 승인 쿼리, 필요한 모델 연결, `paper-analysis.yml`과 `research-collect.yml`, `research-plan.yml`, `research-run.yml`, `research-report.yml`이 일치한다. 계획·미구현·미실행 상태를 완료로 표시하지 않는다.

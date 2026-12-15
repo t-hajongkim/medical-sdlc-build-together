@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 
 from harness.core.capability import check_build_time_target
 from harness.core.gates import verify_approved_execution
+from harness.core.papers import resolve_search_plan
 from harness.core.query import check_publishability, load_query
 from harness.demo_model.baseline import MODEL_NAME, run_demo_baseline
 from harness.demo_model.prepare_build import prepare_build
@@ -99,6 +100,42 @@ def test_first_model_question_matches_build_guide():
         positions = [text.index(choice) for choice in choices]
         assert positions == sorted(positions), path
         assert "계획만" in text[positions[1]:positions[2]], path
+
+
+def test_build_plan_approval_precedes_assembly():
+    for path in (".github/copilot-instructions.md", ".github/agents/medical-sdlc-builder.agent.md",
+                 "harness/build-protocol.md", "instructions-build.md"):
+        text = _read_text(REPO_ROOT / path)
+        for rule in ("임시 합의", "Mermaid", "최종 승인", "매일", "09:00", "추가 채팅 없이"):
+            assert rule in text, (path, rule)
+    builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
+    assert builder.index("**연구 목적") < builder.index("**비교 기준") < builder.index("**첫 모델 질문")
+    assert builder.index("```mermaid") < builder.index("이 계획대로 조립해 주세요") < builder.index("check-target")
+    assert "python -m harness.recommend.scaffold research/config.json" in builder
+    for skill in ("define-requirements", "build-model", "build-research", "build-analysis", "build-report"):
+        text = _read_text(REPO_ROOT / ".github" / "skills" / skill / "SKILL.md")
+        assert "최종 승인" in text and "세션" in text, skill
+    reviewer = _read_text(REPO_ROOT / ".github" / "agents" / "medical-sdlc-reviewer.agent.md")
+    approval = next(line for line in reviewer.splitlines() if "D-035" in line)
+    assert "재승인" in approval and "NEEDS_FIX" in approval and "CANNOT_JUDGE" in approval
+
+
+def test_build_protocol_example_preserves_search_and_schedule(demo_build):
+    protocol = _read_text(REPO_ROOT / "harness" / "build-protocol.md")
+    config = json.loads(protocol.split("```json\n", 1)[1].split("```", 1)[0])
+    demo_build.write_text(json.dumps(config), encoding="utf-8")
+    root = demo_build.parent.parent
+    prepare_build(root)
+    saved = json.loads(_read_text(demo_build))
+    plan = resolve_search_plan(saved)
+    for key, field in (("extra_keywords", "keywords"), ("extra_venues", "journals"),
+                       ("extra_conferences", "conferences")):
+        assert config[key] and set(config[key]) <= set(plan[field])
+    collect = _read_text(root / ".github" / "workflows" / "research-collect.yml")
+    assert saved["collect_schedule"] == "0 0 * * *"
+    assert yaml.load(collect, Loader=yaml.BaseLoader)["on"]["schedule"] == [{"cron": saved["collect_schedule"]}]
+    issue = _read_text(root / ".github" / "ISSUE_TEMPLATE" / "paper-analysis.yml")
+    assert config["research_question"] in issue
 
 
 def test_research_shell_scripts_follow_safety_rules():

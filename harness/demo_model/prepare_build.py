@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from harness.core.scaffold import scaffold_workflows
+from harness.recommend.scaffold import scaffold_workflows
 from harness.core.spec import SpecError, load
 from harness.demo_model.baseline import AGE_BANDS, AGE_EDGES, MODEL_NAME
 

@@ -1,0 +1,159 @@
+name: Research collect
+
+on:
+  push:
+    branches: [main]
+    paths: [research/config.json]
+  schedule:
+    - cron: "__SCHEDULE__"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "신규 후보 최대 편수 (1~20)"
+        type: number
+        default: 20
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: research-collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: 비공개 저장소 및 Pages 꺼짐 확인
+        run: |
+          echo "STAGE=저장소 정책 확인" >> "$GITHUB_ENV"
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
+          echo "STAGE=저장소 및 Python 실행 환경 준비" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 공개 논문 수집과 중복 제외
+        id: collect
+        env:
+          LIMIT: ${{ github.event.inputs.limit || '20' }}
+        run: |
+          echo "STAGE=공개 논문 수집 및 추천 작성" >> "$GITHUB_ENV"
+          for attempt in 1 2; do
+            if python -m harness.recommend --limit "$LIMIT"; then
+              exit 0
+            fi
+            if [ "$attempt" = 2 ]; then exit 1; fi
+            sleep 30
+          done
+      - name: 공개 논문과 허용 구조 정보만 전달
+        id: request
+        if: env.COUNT != '0'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: gh-aw Copilot 자동 사전 검토
+        if: steps.request.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 22
+        run: |
+          echo "AI_FAILURE=dispatch" >> "$GITHUB_ENV"
+          REVIEW_ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/recommend-review.lock.yml/dispatches" \
+            -f ref=main -f "inputs[collection]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
+            --jq '.workflow_run_id')"
+          [[ "$REVIEW_ID" =~ ^[0-9]+$ ]]
+          echo "AI_FAILURE=job" >> "$GITHUB_ENV"
+          echo "gh-aw: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$REVIEW_ID" >> "$GITHUB_STEP_SUMMARY"
+          for _ in {1..80}; do
+            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REVIEW_ID" --jq '.conclusion // "pending"')"
+            case "$RESULT" in
+              success) break ;;
+              pending) sleep 15 ;;
+              *) exit 1 ;;
+            esac
+          done
+          if [ "$RESULT" != success ]; then
+            echo "AI_FAILURE=timeout" >> "$GITHUB_ENV"
+            exit 1
+          fi
+          echo "AI_FAILURE=missing" >> "$GITHUB_ENV"
+          gh run download "$REVIEW_ID" -n reviews.json -D "$RUNNER_TEMP/review-output"
+          echo "AI_FAILURE=downloaded" >> "$GITHUB_ENV"
+      - name: 후보 ID와 출처 대조 및 이력 저장
+        if: env.COUNT != '0'
+        run: python -m harness.recommend --pr-body "$RUNNER_TEMP/pr.md"
+      - name: 후보 PR 열기 및 자동 반영
+        id: publish
+        if: env.COUNT != '0'
+        run: |
+          echo "STAGE=추천 이력 저장과 브랜치 게시" >> "$GITHUB_ENV"
+          BRANCH="research/candidates-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add "research/recommended/$DAY/candidates.json"
+          if [ -n "$REVIEW_REQUEST" ]; then git add "$REVIEW_REQUEST"; fi
+          git commit -m "[후보 논문] $DAY 신규 $COUNT편"
+          git push -u origin "$BRANCH"
+          echo "STAGE=후보 PR 생성" >> "$GITHUB_ENV"
+          if ! PR_URL="$(gh pr create --base main --head "$BRANCH" \
+            --title "[후보 논문] $DAY 신규 $COUNT편" --body-file "$RUNNER_TEMP/pr.md" 2>"$RUNNER_TEMP/pr-error")"; then
+            cat "$RUNNER_TEMP/pr-error" >&2
+            if grep -qiE 'not permitted to create or approve pull requests|not allowed to create pull requests' "$RUNNER_TEMP/pr-error"; then
+              echo "STAGE=PR 생성 권한 없음: Settings → Actions → General → Workflow permissions에서 Allow GitHub Actions to create and approve pull requests 확인" >> "$GITHUB_ENV"
+            fi
+            exit 1
+          fi
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+          REF=main
+          if gh pr merge "$PR_URL" --squash --delete-branch; then
+            STATE="main 자동 반영 완료"
+          else
+            STATE="자동 반영 실패: 브랜치 보호와 필수 검사를 확인하고 직접 Merge한 뒤 분석 요청"
+            REF="$BRANCH"
+          fi
+          echo "STATE=$STATE" >> "$GITHUB_ENV"
+          echo "STAGE=CI 실행 요청" >> "$GITHUB_ENV"
+          gh workflow run ci.yml --ref "$REF"
+          echo "STAGE=후보 PR 상태 댓글" >> "$GITHUB_ENV"
+          gh pr comment "$PR_URL" --body "$STATUS · $STATE · $RUN_URL"
+      - name: Build PR 댓글 또는 정기 수집 실패 안내
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          if [ "$RESULT" = success ]; then
+            NOTE="$STATUS · ${STATE:-새 PR 없음}"
+          else
+            NOTE="추천 실행 실패: ${STAGE:-실행 환경 준비}. 실행 기록을 확인한 뒤 다시 실행해 주세요."
+          fi
+          printf '%s\n\n%s\n\n%s\n' "$NOTE" "${PR_URL:-}" "$RUN_URL" > "$RUNNER_TEMP/status.md"
+          cat "$RUNNER_TEMP/status.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')"
+            if [ -n "$BUILD" ]; then
+              gh pr comment "$BUILD" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/status.md"
+            fi
+          elif [ "$RESULT" = failure ]; then
+            gh label create collect-failure --repo "$GITHUB_REPOSITORY" --color B60205 --force
+            OPEN="$(gh issue list --repo "$GITHUB_REPOSITORY" --label collect-failure --state open --limit 1 --json number --jq '.[0].number // empty')"
+            if [ -n "$OPEN" ]; then
+              gh issue comment "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/status.md"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --label collect-failure --title "[자동 수집 실패] 후보 논문 수집" --body-file "$RUNNER_TEMP/status.md"
+            fi
+          fi

@@ -1,0 +1,48 @@
+"""신규 후보만 안내하고 GATE 1 이슈 양식을 채운다."""
+import html
+import re
+from urllib.parse import quote, urlencode
+
+from harness.recommend.review import FIELDS
+
+
+def _plain(value: str) -> str:
+    text = html.escape(" ".join(value.split())).replace("@", "@\u200b")
+    return re.sub(r"([\\`*_\[\]#|])", r"\\\1", text)
+
+
+def render(doc: dict, repo: str) -> str:
+    lines = [f"## 논문 후보 {len(doc['candidates'])}편 · {_plain(doc.get('specialty', ''))}",
+             "공개 메타데이터와 초록 기준입니다. 원문 검증이나 선택 후 딥리서치를 대신하지 않습니다.",
+             *doc["warnings"]]
+    if request := doc.get("review_request"):
+        batch = request.split("/")[-2]
+        issue = urlencode({
+            "title": f"[후보 사전 검토] Cloud agent {batch}",
+            "body": (f"대상: `{request}`\n\n"
+                     "이 Issue를 Copilot에 배정하세요. 이미 검토 PR이 있으면 중복 위임하지 마세요.\n\n"
+                     "Copilot cloud agent: `harness/recommend/cloud-review.md`의 단일 요청 절차를 따르세요. "
+                     "위 요청 JSON만 근거로 사용하고 다른 연구 자료는 열지 마세요. 연구 시작 요청이 아닙니다.\n"
+                     f"저장소: {repo}"),
+        })
+        lines.extend(["", "후보가 main에 반영된 뒤, 기존 검토 PR이 없으면 "
+                      f"[Cloud agent 사전 검토 Issue 열기]({repo}/issues/new?{issue}) → "
+                      "등록 후 **Assignees → Copilot**을 선택하세요. 연구 시작과는 별개입니다.",
+                      f"[검토 PR 찾기]({repo}/pulls?q=is%3Apr+in%3Atitle+{batch})"])
+    for item in doc["candidates"]:
+        review = item.get("review", {})
+        cid = item["id"]
+        params = urlencode({"template": "paper-analysis.yml", "title": f"[논문 분석 요청] {cid}",
+                            "candidate_id": cid, "target_paper": item["url"],
+                            "focus_question": review.get("question") or "비교할 임상 질문을 입력해 주세요."})
+        url = quote(item["url"], safe=":/")
+        lines.extend(["", f"### {_plain(item['title'][:240])}",
+                      f"[{cid}]({url}) · {_plain(item['venue'][:120])} · {item.get('year') or '연도 미확인'}",
+                      "", f"**{item.get('review_status', '미검토')}** · 출처: 수집 ID와 링크 기준"
+                      + (" · 공개 초록 없음" if not item.get("abstract") else "")])
+        if review:
+            lines.extend(f"- {label}: {_plain(review[k])}" for k, label in FIELDS.items())
+        else:
+            lines.append(_plain((item.get("abstract") or "초록 없음")[:300]))
+        lines.extend(["", f"[이 논문으로 분석 요청]({repo}/issues/new?{params})"])
+    return "\n".join(lines) + "\n"

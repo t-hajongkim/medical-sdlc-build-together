@@ -32,10 +32,22 @@
 
 **현재 화면: 내 비공개 저장소 -> Pull requests**
 
-1. Build PR을 Merge하면 **`Research collect`가 자동으로 실행**됩니다. Actions에 들어가 직접 실행할 필요가 없습니다.
-2. 몇 분 뒤 머지한 Build PR에 **"Build 완료, 후보 논문이 수집되었습니다"** 댓글과 후보 논문 PR 링크가 달립니다. 수집에 실패하면 실패 댓글과 실행 기록 링크가 달립니다.
-3. **Pull requests** 탭의 Closed 목록에 우리 데이터 요약표와 진료과 프리셋(및 추가 학술지, 학회)을 바탕으로 **학술지(OpenAlex)와 학회(arXiv)**에서 실제 수집한 **후보 논문 목록 PR**(`research/recommended/`)이 있습니다. 이 PR은 **자동으로 main에 반영**되므로 Merge를 누를 필요가 없습니다. 이후에는 매일 09:00(한국 시간)에 새 후보 PR이 자동으로 열리고 반영됩니다.
-4. PR 본문의 **한국어 후보 논문 표**에서 제목, 요약, 데이터 관련성을 읽어 보고 깊게 분석해 볼 논문 1편을 고릅니다.
+1. Build 설정이 `main`에 반영되면 **`Research collect`가 바로 시작**합니다. 이후 채팅을 닫거나 다른 연구가 진행 중이어도 기본 매일 **한국 시간 오전 9시**에 예약 실행됩니다. GitHub 상황에 따라 시작이 늦어질 수 있습니다.
+2. 첫 결과는 Build PR 댓글에서 확인합니다. OpenAlex와 PubMed에서는 설정한 학술지와 키워드로, arXiv에서는 키워드와 학회 언급 또는 관련 분야로 찾습니다. 학회 이름이 적힌 프리프린트도 채택이 확인된 논문은 아닙니다.
+3. 새 논문이 있으면 **후보 PR**을 열고 자동 반영합니다. **Pull requests → Closed**에서 출처, 한국어 소개, 추천 이유, 임상 관련성, 보유 변수와 고정 모델의 적합성, 추가 요건과 한계를 확인하세요. 자동 반영이 막히면 열린 PR의 상태 댓글을 보고 직접 반영합니다.
+4. **이 논문으로 분석 요청**을 누르면 후보 ID, 링크와 제안 질문이 채워집니다. 질문을 검토해 제출해야 연구 계획이 시작됩니다. 매일 하는 사전 검토는 선택한 논문 1편을 나중에 깊게 읽는 딥리서치와 다릅니다.
+
+추천 이력은 `research/recommended/한국날짜/candidates.json`에 쌓입니다. 같은 날 다시 실행해도 기존 목록은 남고, `main`에 이미 반영한 DOI, ID 또는 제목은 다시 추천하지 않습니다. **신규 후보 없음**은 검색에 성공했지만 새 후보가 없어 PR을 열지 않았다는 뜻입니다. 일부 검색이 실패하면 PR에 표시하고, 검색 실패로 신규 여부를 판단할 수 없으면 실패로 알립니다.
+
+**자동 사전 검토:** 개인·조직 저장소 모두 새 논문이 있으면 별도 GitHub Agentic Workflows(gh-aw)의 Copilot 엔진으로 검토를 시도합니다. 개인 계정을 일괄 제외하지 않습니다. 계정의 이용 조건과 사용 한도, 조직·저장소 정책에 따라 실행 여부와 비용이 달라집니다. 권한 거부, 시간 초과, 응답 검증 실패 시 **AI 미검토**와 이유가 표시되며, 공개 수집분과 분석 요청 링크는 그대로 남습니다.
+
+**미검토 후보를 보완하려면:** 후보 PR이 반영된 뒤 **검토 PR 찾기**로 중복을 확인합니다. 검토 PR이 없으면 **Cloud agent 사전 검토 Issue 열기 → 등록 → Assignees → Copilot**으로 지정합니다. [GitHub Copilot cloud agent](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/kick-off-a-task)가 별도의 검토 PR을 제안합니다. 변경 파일과 검사를 확인하고 반영합니다. 담당자 목록에 Copilot이 없으면 권한과 사용 정책을 확인하세요. 이 Issue는 연구를 시작하지 않으며, 검토 없이도 아래 GATE 1을 진행할 수 있습니다.
+
+Copilot에는 공개 제목·초록·출처와 미리 허용한 변수 이름, 비교 열, 고정 모델 구분만 전달합니다. 건수, 결측률, 분포, 기관 정보, 개별 자료, 연구 질문과 지참 모델명은 보내지 않습니다. 출처 대조는 수집 ID와 링크가 일치하는지 확인하는 절차이며 논문 주장 자체를 검증하지 않습니다.
+
+> 운영자: 내장 데모는 `python -m harness.demo_model.prepare_build`, 일반 조립은 `python -m harness.recommend.scaffold research/config.json`으로 실행 틀 5개를 생성합니다. 이전 조립본은 다시 생성해 검토 후 반영하세요. `collect_schedule`은 UTC 기준입니다. 자동 검토는 `recommend-review.md`를 `gh aw compile recommend-review`로 컴파일한 고정 이름의 `recommend-review.lock.yml`을 호출합니다. 수집과 분리된 AI 작업은 저장소를 체크아웃하지 않습니다.
+>
+> **직접 위임과의 차이:** [Cloud agent API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)는 사용자 인증이 필요합니다. 기본 `GITHUB_TOKEN`은 사용자 토큰이 아닙니다. 기관이 별도로 승인한 사용자 인증과 [Agent tasks 쓰기 권한](https://docs.github.com/en/rest/agent-tasks/agent-tasks)을 갖춘 경우에만 별도 연동을 설계할 수 있습니다. 이 템플릿은 해당 자격증명을 추가하거나 사용하지 않습니다. 별도 [Cloud agent 예약 자동화](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/create-automations)가 허용된 환경이라면 [미검토 건 처리 절차](harness/recommend/cloud-review.md)를 사용할 수 있습니다. 직접 위임 시 Cloud agent는 저장소에 접근할 수 있으므로 기관 정책상 허용된 저장소에서만 사용하세요.
 
 > 바로 다시 수집하고 싶을 때만 **Actions -> Research collect -> Run workflow**를 누릅니다.
 
@@ -47,7 +59,7 @@
 
 **현재 화면: 내 비공개 저장소 -> Issues**
 
-1. **New issue** -> **`논문 분석 요청 (paper-analysis)`**을 선택합니다.
+1. 후보 PR의 링크를 쓰거나 **New issue** -> **`논문 분석 요청 (paper-analysis)`**을 선택합니다.
 2. 2장에서 고른 논문 1편의 **후보 ID, 링크(또는 제목)**와 집중해서 비교하고 싶은 임상 질문, 범위를 적습니다.
 3. **Submit new issue**를 누릅니다. (이후 계획 PR과 결과 PR이 열릴 때마다 **봇이 이 이슈에 안내 댓글과 링크를 자동으로 달아 드립니다.**)
 
@@ -124,6 +136,7 @@
 | 분석 요청 이슈에 "실행 실패" 댓글이 달렸습니다 | 댓글에 적힌 실패 단계와 다음 할 일을 확인합니다. 일시적 오류면 바로, 수정이 필요하면 고친 뒤 이슈에 `/retry` 댓글을 남기면 멈춘 단계(계획 또는 연구 실행)를 다시 실행합니다 |
 | `/retry`를 남겼는데 반응이 없습니다 | 첫 줄이 정확히 `/retry`인지, 저장소 멤버나 협업자 계정인지, 분석 요청 이슈인지 확인합니다. `/retry`는 다시 실행만 하며 원인을 고쳐 주지는 않습니다 |
 | `collect-failure` 이슈가 생겼습니다 | 정기 논문 수집이 실패했다는 알림입니다. 일시적 오류면 다음 날 자동으로 다시 수집합니다 |
+| 후보 PR 생성 권한이 없습니다 | 실습 저장소 **Settings → Actions → General → Workflow permissions**에서 관리자가 **Allow GitHub Actions to create and approve pull requests**를 확인합니다. 이미 열린 PR의 자동 반영 실패는 별개로 브랜치 보호와 필수 검사를 확인합니다 |
 
 <details>
 <summary>운영자용 상세 확인 (Actions 상태, 아티팩트 경로, Node.js 20 경고)</summary>

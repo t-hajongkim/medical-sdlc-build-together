@@ -1,7 +1,8 @@
 # 연구 실행 워크플로 표준 청사진 (Run Pipeline Blueprint)
 
 Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(Run Pipeline)을 조립할 때 참고하는 표준 구조입니다.
-YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작성한 뒤 **`python -m harness.core scaffold-workflows research/config.json`**을 실행하면 아래 5개 파일이 검증된 형태로 1초 만에 생성됩니다. (필요한 부분만 진료과에 맞게 미세 조정합니다.)
+계획 승인 후 일반 조립은 `research/config.json`을 작성한 뒤 **`python -m harness.recommend.scaffold research/config.json`**으로 아래 5개 파일을 생성합니다. 내장 데모는 `python -m harness.demo_model.prepare_build`로 같은 틀을 생성합니다.
+기존 `scaffold-workflows`만 직접 실행하면 D-036 수집 단계가 빠지므로 일반 조립 명령을 대신할 수 없습니다.
 
 ## 1. `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1 연구 요청 양식)
 - **역할:** `research-collect.yml`이 자유롭게 추천한 논문 목록 중 의료진이 딥리서치할 **논문 1편**을 고르는 화면.
@@ -17,8 +18,8 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
 - **동작 순서:**
   1. `actions/checkout@v4`
   2. `research/analysis/_profile/data-profile.json`과 `research/config.json`(진료과, 학술지) 읽기
-  3. 설정된 학술지(OpenAlex, arXiv 등 공개 메타데이터)에서 데이터셋에 어울리는 최신 논문을 **실제로 조회**해 `research/recommended/<날짜>/candidates.json` 생성 (빈 배열만 저장하는 스텁 금지, 후보가 0편이면 실패로 끝냄)
-  4. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body candidates <candidates.json> --out "$RUNNER_TEMP/pr.md"` 실행 (후보 논문 전체 표와 GATE 1 복사용 ID 포함)
+  3. `python -m harness.recommend --limit "$LIMIT"`로 OpenAlex, arXiv, PubMed에서 실제 조회한다. 기존 DOI, ID, 제목을 제외한다. 정상 조회 후 신규 없음은 PR 없이 종료하고, 일부 실패에 신규도 없으면 수집 실패로 알린다.
+  4. 신규가 있으면 개인·조직 모두 `recommend-review.lock.yml`(gh-aw Copilot)에 허용된 입력만 아티팩트로 전달한다. `python -m harness.recommend --pr-body "$RUNNER_TEMP/pr.md"`로 응답과 출처를 대조하고 한국 날짜별 `research/recommended/<날짜>/candidates.json`에 추가한다. 미검토 시 별도 Cloud agent 검토 Issue 링크와 이유를 제공한다. 후보마다 GATE 1 양식을 사전 입력한다.
   5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 열고 **`gh pr merge --squash --delete-branch`로 main에 자동 반영** (D-026). 계획과 결과 단계가 main의 `research/recommended/**/candidates.json`에서 논문 정보를 찾기 때문이다. 같은 날 같은 내용이면 PR을 열지 않는다.
   6. 기본 토큰으로 연 PR과 머지에는 CI가 자동으로 돌지 않으므로 `gh workflow run ci.yml`을 직접 호출 (반영 성공 시 `main`, 브랜치 보호로 반영 실패 시 후보 브랜치에서 실행하고 PR을 열어 둠)
   7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실패한 단계, 다음 할 일, 실행 기록 링크)
@@ -69,7 +70,9 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
 - **역할:** `workflow_dispatch` 입력 `issue_number`, 선택 `pr_number`, 선택 `branch`. `branch`(없으면 기본 브랜치)를 체크아웃해 `paper-dive check` -> `bundle` -> `upload-artifact`(덮어쓰기). `pr_number`가 있으면 `pr-body result`로 PR 본문을 다시 쓰고, AI 딥리서치 결과면 Issue에 댓글을 단다. `research-deep-dive`가 끝날 때 자동으로 부르고, 사람이 수동으로 돌려도 된다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)
-- Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive`로 `.lock.yml`을 다시 만든다 (컴파일 시 `research-report.yml`이 있어야 함).
+- Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive --strict`로 `.lock.yml`을 다시 만든다. 실행할 때는 조립된 `research-report.yml`이 필요하다.
+- 워크플로 이름(`name`)은 고정한다. 이슈 번호 같은 실행 시점 값은 `run-name`에만 넣는다. `name`에 식을 넣으면 GitHub가 작업을 시작하기 전에 파일을 거부한다.
 - Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)만 읽어 `research/analysis/<이슈>/paper-dive.json` 한 파일을 ELI5 6단계(`eli5`)와 근거(`sources`)로 채운다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
-- safe-outputs: `push-to-pull-request-branch`(제목 `[연구 결과와 검증]` PR, 허용 파일 `paper-dive.json`만) -> `dispatch-workflow`(`research-report`).
+- arXiv 정규 주소는 실행기가 공개 PDF 앞 30쪽까지 준비하고, 실패하면 공개 초록을 시도한다. AI는 준비된 자료와 기존 초록, 사용 가능한 경우 `web_fetch`를 참고해 `publish_dive`에 문서 하나만 제출한다. 본문과 초록을 모두 읽지 못하면 중단한다. AI에게 브랜치 쓰기나 보고서 호출 도구를 주지 않는다.
+- 기본 브랜치의 `harness/publish_dive.py`가 결과 PR과 이슈, 선택 논문, AI 형식을 검증한다. PR 전체 이력을 패치로 보내지 않고 해당 이슈의 기존 `paper-dive.json`만 교체한다. 새 커밋의 부모와 단일 변경, PR 최신 커밋이 일치해야 `research-report`를 호출한다. 미제출·거부 시 `verify_delivery`가 실패한다.
 - 형식: `harness/contracts/paper-dive.schema.json`. `generated_by: ai-deep-dive`이면 `eli5`와 `sources`가 필수.
