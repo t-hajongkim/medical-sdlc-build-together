@@ -30,7 +30,7 @@ GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래
 | 파일 | 위치 | 내용 |
 |---|---|---|
 | `model.json` | `research/model/model.json` | 모델 이름, 입력 열, 라벨, 비교 그룹, 모델 파일 위치 (`harness/contracts/model.schema.json`) |
-| `predict.py` | `research/model/predict.py` | 입력 CSV(`row_id` + 입력 열)를 읽어 `row_id,prediction`(0/1) CSV를 쓰는 어댑터 |
+| `predict.py` | `research/model/predict.py` | 입력 CSV(`row_id` + 입력 열)를 읽어 `row_id,prediction`(0/1) CSV를 쓰는 어댑터. 양성 확률 `score`(0~1) 열을 더하면 AUC도 계산하고, 없으면 AUC는 비워 둠 |
 | `prepare_model_input.sh` | `research/scripts/prepare_model_input.sh` | `python -m harness.model_runner run` 호출 |
 
 모델 파일 위치(`artifact.source`)는 세 가지입니다.

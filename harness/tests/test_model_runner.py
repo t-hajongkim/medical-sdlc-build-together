@@ -182,6 +182,57 @@ def test_self_hosted_model_must_be_outside_workspace(tmp_path):
     assert result["model"]["weights_source"].startswith("self-hosted-file:MODEL_LOCAL_PATH")
 
 
+def _score_adapter(score_expr: str) -> str:
+    pred = "1 if s >= 0.5 else 0" if score_expr.startswith("[") else "1"
+    return (
+        "import argparse, csv\n"
+        "p = argparse.ArgumentParser(); [p.add_argument(a) for a in ('--model', '--input', '--output')]\n"
+        "a = p.parse_args()\n"
+        "rows = list(csv.DictReader(open(a.input, encoding='utf-8')))\n"
+        "w = csv.writer(open(a.output, 'w', encoding='utf-8', newline='')); w.writerow(['row_id', 'prediction', 'score'])\n"
+        "for r in rows:\n"
+        f"    i = int(r['row_id']); s = {score_expr}\n"
+        f"    w.writerow([i, {pred}, s])\n"
+    )
+
+
+def _brute_auc(labels, scores):
+    pairs = [(p, n) for p, yp in zip(scores, labels) if yp for n, yn in zip(scores, labels) if not yn]
+    return sum(1.0 if p > n else 0.5 if p == n else 0.0 for p, n in pairs) / len(pairs)
+
+
+def test_score_column_adds_auc_with_small_cell_hiding(tmp_path):
+    repo, config = _repo(tmp_path, adapter=_score_adapter("[0.9, 0.2, 0.9, 0.4, 0.1, 0.7, 0.3, 0.6][i]"))
+    result = run_model(SPEC, config, file_path=str(DATA), repo_root=repo, env=_env(tmp_path))
+
+    rows = [r.split(",") for r in DATA.read_text(encoding="utf-8").splitlines()[1:]]
+    scores = [0.9, 0.2, 0.9, 0.4, 0.1, 0.7, 0.3, 0.6]
+    labels = [r[4] == "none" for r in rows]
+    overall = result["conditions"][0]["metrics"]
+    assert overall["auc"] == round(_brute_auc(labels, scores), 4)
+    for cond in result["conditions"][1:]:
+        sex = cond["name"].split("=")[1]
+        y = [lab for lab, r in zip(labels, rows) if r[1] == sex]
+        if min(sum(y), len(y) - sum(y)) < 2:
+            assert cond["metrics"]["auc"] is None
+        else:
+            s = [sc for sc, r in zip(scores, rows) if r[1] == sex]
+            assert cond["metrics"]["auc"] == round(_brute_auc(y, s), 4)
+
+
+def test_without_score_auc_is_left_out(tmp_path):
+    repo, config = _repo(tmp_path)
+    result = run_model(SPEC, config, file_path=str(DATA), repo_root=repo, env=_env(tmp_path))
+    assert all("auc" not in c["metrics"] for c in result["conditions"])
+
+
+@pytest.mark.parametrize("expr", ["1.5", "'abc'", "''"])
+def test_bad_score_is_rejected(tmp_path, expr):
+    repo, config = _repo(tmp_path, adapter=_score_adapter(expr))
+    with pytest.raises(ModelRunError):
+        run_model(SPEC, config, file_path=str(DATA), repo_root=repo, env=_env(tmp_path))
+
+
 def test_cli_check_and_run(tmp_path, monkeypatch, capsys):
     repo, config = _repo(tmp_path)
     monkeypatch.setattr(model_runner, "ROOT", repo)

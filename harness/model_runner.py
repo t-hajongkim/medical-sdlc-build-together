@@ -155,24 +155,53 @@ def _write_input(rows: list[dict], columns: list[str], path: Path) -> None:
             writer.writerow([i, *(row.get(c, "") for c in columns)])
 
 
-def _read_predictions(path: Path, n_rows: int) -> list[bool]:
+def _read_predictions(path: Path, n_rows: int) -> tuple[list[bool], list[float] | None]:
+    """예측(0/1)과 선택 열 score(양성 확률 0~1)를 읽는다. score가 없으면 None."""
     try:
         with path.open(encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
-            if set(reader.fieldnames or []) != {"row_id", "prediction"}:
-                raise ModelRunError("예측 파일은 row_id, prediction 두 열만 가져야 합니다.")
+            fields = set(reader.fieldnames or [])
+            if fields not in ({"row_id", "prediction"}, {"row_id", "prediction", "score"}):
+                raise ModelRunError("예측 파일은 row_id, prediction 열(선택: score 열)만 가져야 합니다.")
+            has_score = "score" in fields
             preds: dict[int, bool] = {}
+            scores: dict[int, float] = {}
             for rec in reader:
                 rid = int(rec["row_id"])
                 value = rec["prediction"].strip()
                 if value not in ("0", "1") or rid in preds or not 0 <= rid < n_rows:
                     raise ModelRunError("예측 파일의 row_id 또는 prediction(0/1) 값이 올바르지 않습니다.")
                 preds[rid] = value == "1"
-    except (OSError, ValueError, KeyError):
+                if has_score:
+                    score = float(rec["score"])
+                    if not 0.0 <= score <= 1.0:
+                        raise ModelRunError("예측 파일의 score는 0~1 사이 확률이어야 합니다.")
+                    scores[rid] = score
+    except ModelRunError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError):
         raise ModelRunError("예측 파일을 읽지 못했습니다.") from None
     if len(preds) != n_rows:
         raise ModelRunError("예측 개수가 입력 행 수와 다릅니다.")
-    return [preds[i] for i in range(n_rows)]
+    return [preds[i] for i in range(n_rows)], ([scores[i] for i in range(n_rows)] if has_score else None)
+
+
+def _auc(labels: list[bool], scores: list[float]) -> float:
+    """순위 기반 AUC(동점은 평균 순위). 양성과 음성이 모두 있어야 한다."""
+    order = sorted(range(len(scores)), key=lambda i: scores[i])
+    ranks = [0.0] * len(scores)
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and scores[order[j + 1]] == scores[order[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            ranks[order[k]] = (i + j) / 2 + 1
+        i = j + 1
+    pos = sum(labels)
+    neg = len(labels) - pos
+    rank_sum = sum(r for r, y in zip(ranks, labels) if y)
+    return (rank_sum - pos * (pos + 1) / 2) / (pos * neg)
 
 
 def _run_adapter(adapter: Path, model_path: Path, input_csv: Path, output_csv: Path, timeout: int, work_dir: Path) -> None:
@@ -191,15 +220,21 @@ def _run_adapter(adapter: Path, model_path: Path, input_csv: Path, output_csv: P
         raise ModelRunError(f"모델 어댑터가 실패했습니다 (종료 코드 {done.returncode}, {kind or '오류 정보 없음'}).")
 
 
-def _conditions(rows, config, labels, preds, min_cell) -> tuple[list[dict], bool]:
+def _conditions(rows, config, labels, preds, min_cell, scores=None) -> tuple[list[dict], bool]:
     conditions, any_withheld = [], False
 
     def add(name, idx):
         nonlocal any_withheld
+        idx = list(idx)
         y = [labels[i] for i in idx]
         p = [preds[i] for i in idx]
         m, w = _compute_metrics(y, p, min_cell)
         any_withheld = any_withheld or w
+        if scores is not None:
+            # 양성과 음성이 모두 최소 숨김 건수 이상일 때만 AUC를 공개한다.
+            pos = sum(y)
+            ok = not w and pos >= min_cell and len(y) - pos >= min_cell
+            m["auc"] = round(_auc(y, [scores[i] for i in idx]), 4) if ok else None
         conditions.append({"name": name, "n_records": f"<{min_cell}" if len(y) < min_cell else len(y), "metrics": m})
 
     add("전체", range(len(rows)))
@@ -247,11 +282,11 @@ def run_model(
         _write_input(rows, config["input_columns"], input_csv)
         _run_adapter(adapter, model_path, input_csv, output_csv,
                      int(config.get("timeout_seconds", DEFAULT_TIMEOUT)), work_dir)
-        preds = _read_predictions(output_csv, len(rows))
+        preds, scores = _read_predictions(output_csv, len(rows))
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
-    conditions, withheld = _conditions(rows, config, labels, preds, min_cell)
+    conditions, withheld = _conditions(rows, config, labels, preds, min_cell, scores)
     art = config["artifact"]
     where = art.get("path") or art["path_var"]
     result = {

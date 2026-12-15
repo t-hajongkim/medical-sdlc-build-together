@@ -4,6 +4,7 @@
 - 입력: --input CSV (row_id + model.json의 input_columns, 라벨 없음)
 - 모델: --model 파일 경로 (json/onnx/safetensors/text)
 - 출력: --output CSV, 열은 row_id,prediction (prediction은 0 또는 1)
+  선택 열 score(양성 확률 0~1)를 추가하면 하네스가 AUC를 계산한다. 없으면 AUC는 비워 둔다.
 - 네트워크 접속, 다른 파일 쓰기, 입력 값 출력(print)은 하지 않는다.
 """
 import argparse
