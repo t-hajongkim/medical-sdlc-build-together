@@ -51,7 +51,15 @@
       "minimum": 2
     },
     "extracted_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
-    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "sha256": {
+      "description": "승인한 추출본의 SHA-256. integrity가 block이면 필수이고 실행 파일과 달라지면 멈춘다.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "integrity": {
+      "description": "record(기본): 실행한 파일의 해시를 결과에 기록만 한다 / block: sha256과 다른 파일이면 멈춘다",
+      "enum": ["record", "block"]
+    },
     "approval": {
       "description": "demo 또는 GATE 0 '데이터 연결' 이슈 번호(#번호)",
       "type": "string",
@@ -59,6 +67,10 @@
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["integrity"], "properties": { "integrity": { "const": "block" } } },
+      "then": { "required": ["sha256"] }
+    },
     {
       "if": { "properties": { "type": { "const": "demo-postgres" } } },
       "then": {
@@ -69,7 +81,7 @@
     {
       "if": { "properties": { "type": { "const": "azure-blob" } } },
       "then": {
-        "required": ["location", "sha256", "extracted_at"],
+        "required": ["location", "extracted_at"],
         "properties": {
           "format": { "const": "csv" },
           "approval": { "pattern": "^#[0-9]+$" },
@@ -87,7 +99,7 @@
     {
       "if": { "properties": { "type": { "const": "self-hosted-file" } } },
       "then": {
-        "required": ["location", "sha256", "extracted_at"],
+        "required": ["location", "extracted_at"],
         "properties": {
           "format": { "const": "csv" },
           "approval": { "pattern": "^#[0-9]+$" },

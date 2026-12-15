@@ -86,7 +86,7 @@ def _column(source, col: dict, n: int, k: int) -> dict:
 def profile(source, spec: dict, *, generated_at: str | None = None) -> dict:
     k = spec["min_cell_size"]
     n = source.count()
-    return {
+    result = {
         "source": describe_source(spec),
         "record_unit": spec["record_unit"],
         "n_records": n,
@@ -95,6 +95,10 @@ def profile(source, spec: dict, *, generated_at: str | None = None) -> dict:
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "columns": [_column(source, col, n, k) for col in spec["columns"]],
     }
+    data_hash = source.sha256()
+    if data_hash:
+        result["data_sha256"] = data_hash
+    return result
 
 
 def same_content(old: dict, new: dict) -> bool:

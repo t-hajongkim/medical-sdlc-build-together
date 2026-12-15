@@ -8,6 +8,11 @@
   "additionalProperties": false,
   "properties": {
     "source": { "type": "string" },
+    "data_sha256": {
+      "description": "요약표를 만든 데이터 파일의 SHA-256 (파일 원천일 때만). 어떤 추출본으로 만들었는지 기록한다.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "record_unit": {
       "description": "기록 1건이 무엇인지 (설명서에서 그대로 옮김)",
       "type": "string"

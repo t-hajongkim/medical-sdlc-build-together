@@ -41,7 +41,8 @@ def run_checks(source, spec: dict) -> list[str]:
         problems.append(f"설명서에는 있지만 데이터에 없는 열이 있습니다: {', '.join(missing)}.")
 
     expected_hash, actual_hash = spec.get("sha256"), source.sha256()
-    if expected_hash and actual_hash is not None and expected_hash != actual_hash:
+    if (spec.get("integrity") == "block" and expected_hash and actual_hash is not None
+            and expected_hash != actual_hash):
         problems.append("받은 파일이 설명서의 추출본과 다릅니다 (sha256 불일치). 다시 내보냈다면 설명서의 sha256 을 갱신하세요.")
 
     for col in spec["columns"]:

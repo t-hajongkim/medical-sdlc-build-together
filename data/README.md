@@ -38,7 +38,8 @@ Issues → New issue → **데이터 연결 (GATE 0)** 에서 "실제 데이터�
 4. `data/data-source.example.json` (Azure) 또는 `data/data-source.self-hosted.example.json` (내부 파일)을 참고해 `data/data-source.json` 을 작성합니다.
    - `location` 에는 값이 아니라 레포 변수의 **이름**만 적습니다. 실제 경로와 리소스 정보는 Settings → Variables 에 넣습니다.
    - Azure 인증은 OIDC를 사용하므로 비밀번호나 키를 파일에 적지 않습니다.
-   - `sha256` 은 CSV 파일의 해시, `approval` 은 GATE 0 이슈 번호(`#번호`)입니다.
+   - `sha256` 은 선택 항목입니다. 기본(`integrity` 생략 또는 `"record"`)은 실행한 CSV의 해시를 요약표와 분석 결과에 **기록만** 하고 실행은 계속합니다. 승인한 추출본 외에는 실행을 막아야 하면 `"integrity": "block"` 과 승인한 파일의 `sha256` 을 함께 적습니다.
+   - `approval` 은 GATE 0 이슈 번호(`#번호`)입니다.
    - `record_unit` 에 기록(행) 1건이 무엇인지 적습니다. 예: "폐암 수술 1건", "흉부 X선 영상 1장". 영상 단위 분석인지 환자 단위 분석인지를 가르는 정보입니다.
    - 열마다 역할(`role`)과 임상적 의미(`description`)를 적습니다. 의미는 이후 단계 AI가 연구를 추천할 때 읽습니다.
    - 식별 의심 검사에 걸렸지만 식별 정보가 아닌 열은 `not_identifier_reason` 에 이유를 적습니다.

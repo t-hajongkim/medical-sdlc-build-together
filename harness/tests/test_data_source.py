@@ -122,7 +122,9 @@ def test_azure_source_uses_expected_variable_names():
     with pytest.raises(SpecError):
         validate(spec)
     spec = read_json("data/data-source.example.json")
-    del spec["sha256"]
+    spec.pop("sha256", None)
+    assert validate(spec)
+    spec["integrity"] = "block"
     with pytest.raises(SpecError):
         validate(spec)
 

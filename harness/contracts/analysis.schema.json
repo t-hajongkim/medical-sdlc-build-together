@@ -23,6 +23,11 @@
     "study_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
     "build_pr": { "type": "integer", "minimum": 1 },
     "data_connection_issue": { "type": "integer", "minimum": 1 },
+    "data_sha256": {
+      "description": "분석 쿼리를 실행한 데이터 파일의 SHA-256 (파일 원천일 때만)",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "disclosure_status": {
       "description": "결과 공개 상태: not_run(미실행), withheld(실행했으나 최소 건수 기준 미달로 공개 보류), publishable(공개 가능한 집계)",
       "enum": ["not_run", "withheld", "publishable"]

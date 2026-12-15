@@ -34,10 +34,18 @@ def test_column_mismatch_stops(tiny_source, tiny_spec, clone):
     assert any("설명서에 없는 열" in p and "sex" in p for p in problems)
 
 
-def test_hash_mismatch_stops(tiny_source, tiny_spec, clone):
+def test_hash_mismatch_is_recorded_by_default_and_stops_in_block_mode(tiny_source, tiny_spec, clone):
     spec = clone(tiny_spec)
     spec["sha256"] = "f" * 64
+    assert run_checks(tiny_source, spec) == []
+    spec["integrity"] = "block"
     assert any("sha256" in p for p in run_checks(tiny_source, spec))
+
+
+def test_profile_records_data_file_hash(tiny_source, tiny_spec):
+    from harness.core.profile import profile
+
+    assert profile(tiny_source, tiny_spec)["data_sha256"] == tiny_source.sha256()
 
 
 def test_flags_undeclared_rrn_values_without_echoing_them(tmp_path):

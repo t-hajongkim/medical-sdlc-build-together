@@ -698,6 +698,10 @@ jobs:
               "evidence": [{{"claim": f"승인 쿼리 {query_name} 결과 ({{qres.get('summary', '')}})", "source_ref": "research/queries/{query_name}.sql"}}],
               "model_request": {{"required": {"True" if model_target != "none" else "False"}, "target_runtime": "{model_target}", "conditions": []}},
           }}
+          data_file = os.environ.get("DATA_FILE", "")
+          if data_file:
+              import hashlib
+              analysis["data_sha256"] = hashlib.sha256(Path(data_file).read_bytes()).hexdigest()
           Path(f"research/analysis/{{num}}/analysis.json").write_text(json.dumps(analysis, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
 {model_step}

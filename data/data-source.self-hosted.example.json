@@ -7,7 +7,6 @@
   },
   "min_cell_size": 5,
   "extracted_at": "2026-12-01",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "approval": "#1",
   "columns": [
     { "name": "subject_key", "type": "string", "role": "subject_key", "description": "병원 키로 만든 가명 번호" },

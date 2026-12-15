@@ -170,12 +170,17 @@ def _cmd_check(a: argparse.Namespace) -> None:
     spec, source = _open(a.spec, a.file)
     try:
         problems = run_checks(source, spec)
+        actual_hash = source.sha256()
     finally:
         source.close()
     if problems:
         _fail("데이터 점검 실패:\n" + "\n".join(f"- {x}" for x in problems))
     roles = ", ".join(f"{k} {v}" for k, v in sorted(role_counts(spec).items()))
     print(f"OK 열 {len(spec['columns'])}개 ({roles})")
+    if actual_hash:
+        print(f"기록 데이터 파일 sha256 {actual_hash}")
+        if spec.get("sha256") and spec["sha256"] != actual_hash:
+            print("참고: 설명서의 sha256과 다른 파일입니다. 기록 모드라 실행은 계속합니다.")
 
 
 def _cmd_profile(a: argparse.Namespace) -> None:
