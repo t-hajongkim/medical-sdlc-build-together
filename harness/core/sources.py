@@ -191,11 +191,10 @@ def open_source(spec: dict, *, file_path: str | None = None):
             # 공용 데모 이미지의 공개 기본값. 실데이터 접속 정보는 이렇게 두지 않는다 (OIDC).
             password=os.environ.get("DEMO_DB_PASSWORD", "llm-readonly-local"),
         )
-    if spec["type"] == "azure-blob":
+    if spec["type"] in ("azure-blob", "self-hosted-file"):
         if file_path and spec["format"] == "csv":
             return CsvSource(file_path)
         raise NotVerified(
-            "azure-blob 원천은 아직 규격과 코드 자리만 있습니다 (Azure 연결 전, 미검증). "
-            "지금은 데모 데이터로 진행해 주세요."
+            f"미검증: {spec['type']} 원천은 준비된 CSV 파일이 필요합니다. 데이터 연결 단계를 먼저 실행하세요."
         )
     raise NotVerified(f"지원하지 않는 원천 유형입니다: {spec['type']}")

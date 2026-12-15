@@ -14,6 +14,7 @@ permissions:
   pull-requests: write
   pages: read
   actions: write
+  id-token: write
 
 concurrency:
   group: runtime-profile
@@ -25,7 +26,7 @@ env:
 
 jobs:
   profile:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.MEDICAL_DATA_RUNNER || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,8 +35,10 @@ jobs:
         uses: ./.github/actions/fetch-data
 
       - name: 요약표 만들기 (STEP 01)
+        env:
+          DATA_FILE: ${{ steps.data.outputs.file }}
         run: |
-          python -m harness.core profile "${{ steps.data.outputs.source }}" --out "$OUT"
+          python -m harness.core profile "${{ steps.data.outputs.source }}" --out "$OUT" --file "$DATA_FILE"
           python -m harness.core summary "$OUT" > "$RUNNER_TEMP/body.md"
 
       - name: 요약표 PR (바뀌었을 때만)
@@ -60,3 +63,9 @@ jobs:
           fi
           # 기본 토큰이 만든 PR 에는 CI 가 자동으로 돌지 않으므로 직접 호출한다.
           gh workflow run ci.yml --ref "$BRANCH"
+
+      - name: 받은 Azure 파일 정리
+        if: always()
+        env:
+          SRC: data/data-source.json
+        run: python -m harness.data_access cleanup --spec "$SRC"

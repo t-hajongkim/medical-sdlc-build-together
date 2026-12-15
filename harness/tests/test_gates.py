@@ -91,12 +91,25 @@ def test_setup_report_demo_failure_fails():
     assert not ok
 
 
+def test_setup_report_skips_demo_when_using_internal_runner():
+    text, ok = gates.setup_report(demo_ok=False, chosen=False, source_type="", private="unknown",
+                                  pages="unknown", chosen_ok=False, demo_checked=False)
+    assert ok and "건너뜀" in text
+
+
 def test_fetch_data_action_runs_preflight_before_connecting():
     """사전 점검이 setup-check 에만 있지 않고 모든 실행의 첫 단계에 있어야 한다."""
     action = (ROOT / ".github/actions/fetch-data/action.yml").read_text(encoding="utf-8")
     assert action.index("python -m harness.core preflight") < action.index("python -m harness.core check")
+    assert "python -m harness.data_access acquire" in action
+    assert "DATA_LOCAL_PATH: ${{ vars.DATA_LOCAL_PATH }}" in action
     workflow = (ROOT / ".github/workflows/runtime-profile.yml").read_text(encoding="utf-8")
     assert "./.github/actions/fetch-data" in workflow
+    assert "DATA_FILE: ${{ steps.data.outputs.file }}" in workflow
+    assert "id-token: write" in workflow
+    setup_check = (ROOT / ".github/workflows/setup-check.yml").read_text(encoding="utf-8")
+    assert "fromJSON(vars.MEDICAL_DATA_RUNNER" in setup_check
+    assert "demo-checked" in setup_check
 
 
 def test_progress_markdown_tracks_completed_and_not_applicable_stages(tmp_path):

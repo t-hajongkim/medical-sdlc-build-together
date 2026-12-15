@@ -17,8 +17,11 @@ outputs:
     description: 검사를 통과한 설명서 경로
     value: ${{ steps.spec.outputs.source }}
   type:
-    description: 원천 유형 (demo-postgres | azure-blob)
+    description: 원천 유형 (demo-postgres | self-hosted-file | azure-blob)
     value: ${{ steps.spec.outputs.type }}
+  file:
+    description: 현재 실행에서만 쓰는 로컬 CSV 경로
+    value: ${{ steps.data.outputs.file }}
   private:
     description: 레포 private 여부 (true | false | unknown)
     value: ${{ steps.policy.outputs.private }}
@@ -68,6 +71,14 @@ runs:
         echo "pages=$pages" >> "$GITHUB_OUTPUT"
         python -m harness.core preflight "$SRC" --private "$private" --pages "$pages"
 
+    - name: Azure OIDC 로그인
+      if: steps.spec.outputs.type == 'azure-blob'
+      uses: azure/login@v2
+      with:
+        client-id: ${{ vars.AZURE_CLIENT_ID }}
+        tenant-id: ${{ vars.AZURE_TENANT_ID }}
+        subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
     - name: 데모 DB 컨테이너 준비 (데모일 때만)
       if: steps.spec.outputs.type == 'demo-postgres'
       shell: bash
@@ -88,8 +99,20 @@ runs:
           sleep 2
         done
 
+    - name: 승인된 데이터 파일 준비
+      id: data
+      shell: bash
+      env:
+        SRC: ${{ inputs.source }}
+        DATA_STORAGE_ACCOUNT: ${{ vars.DATA_STORAGE_ACCOUNT }}
+        DATA_STORAGE_CONTAINER: ${{ vars.DATA_STORAGE_CONTAINER }}
+        DATA_STORAGE_PATH: ${{ vars.DATA_STORAGE_PATH }}
+        DATA_LOCAL_PATH: ${{ vars.DATA_LOCAL_PATH }}
+      run: python -m harness.data_access acquire --spec "$SRC"
+
     - name: 연결 · 열 구성 · 식별 열 검사
       shell: bash
       env:
         SRC: ${{ inputs.source }}
-      run: python -m harness.core check "$SRC"
+        DATA_FILE: ${{ steps.data.outputs.file }}
+      run: python -m harness.core check "$SRC" --file "$DATA_FILE"

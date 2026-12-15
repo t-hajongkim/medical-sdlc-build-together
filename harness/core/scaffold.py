@@ -584,6 +584,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  id-token: write
 
 jobs:
   resolve:
@@ -629,7 +630,7 @@ jobs:
   run:
     needs: resolve
     if: needs.resolve.outputs.issue_num != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{{{ fromJSON(vars.MEDICAL_DATA_RUNNER || '["ubuntu-latest"]') }}}}
     env:
       ISSUE_NUM: ${{{{ needs.resolve.outputs.issue_num }}}}
     steps:
@@ -665,9 +666,11 @@ jobs:
         uses: ./.github/actions/fetch-data
       - name: STEP 04a 승인 쿼리 실행과 공개 가능성 판정
         id: query
+        env:
+          DATA_FILE: ${{{{ steps.fetch_retry.outputs.file || steps.fetch_first.outputs.file }}}}
         run: |
           mkdir -p "research/analysis/${{ISSUE_NUM}}"
-          python -m harness.core query data/data-source.json {query_name} --queries-dir research/queries > "$RUNNER_TEMP/query.json"
+          python -m harness.core query data/data-source.json {query_name} --queries-dir research/queries --file "$DATA_FILE" > "$RUNNER_TEMP/query.json"
           python -m harness.core check-publish "$RUNNER_TEMP/query.json" --min-cell-size {min_cell} > "$RUNNER_TEMP/publish.json"
           python - <<'PY'
           import json, os
@@ -691,6 +694,9 @@ jobs:
           Path(f"research/analysis/{{num}}/analysis.json").write_text(json.dumps(analysis, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
 {model_step}
+      - name: Azure에서 받은 원본 데이터 정리
+        if: always()
+        run: python -m harness.data_access cleanup --spec data/data-source.json
       - name: STEP 04b 논문 정보 정리와 자동 검사
         id: checks
         run: |

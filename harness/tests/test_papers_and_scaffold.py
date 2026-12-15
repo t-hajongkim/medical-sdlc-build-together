@@ -157,6 +157,9 @@ def test_cli_scaffold_workflows(tmp_path, capsys):
     assert "실행 틀 5개 생성" in capsys.readouterr().out
     run_yml = (tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8")
     assert "not_applicable" in run_yml
+    workflow = yaml.safe_load(run_yml)
+    assert workflow["permissions"]["id-token"] == "write"
+    assert "MEDICAL_DATA_RUNNER" in run_yml
 
 
 def test_scaffold_collect_schedule_from_config(tmp_path):
@@ -318,7 +321,10 @@ def test_failure_comments_point_to_existing_steps(tmp_path):
 
 
 def test_research_run_retries_data_connection_once(tmp_path):
-    steps = {s.get("id"): s for s in _scaffold_all(tmp_path)["research-run.yml"]["jobs"]["run"]["steps"]}
+    workflows = _scaffold_all(tmp_path)
+    assert workflows["research-run.yml"]["permissions"]["id-token"] == "write"
+    assert "id-token" not in workflows["research-plan.yml"]["permissions"]
+    steps = {s.get("id"): s for s in workflows["research-run.yml"]["jobs"]["run"]["steps"]}
     assert steps["fetch_first"]["continue-on-error"] is True
     assert steps["fetch_first"]["uses"] == steps["fetch_retry"]["uses"] == "./.github/actions/fetch-data"
     assert steps["fetch_retry"]["if"] == "steps.fetch_first.outcome == 'failure'"

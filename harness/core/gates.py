@@ -73,12 +73,13 @@ def issue_comment(result: dict, number: str | int) -> str:
         return (
             "확인 감사합니다. 다음 순서로 진행해 주세요.\n\n"
             "1. 가명 처리한 파일을 **기관이 승인한 저장소**에 올립니다. 이 레포에는 올리지 않습니다.\n"
-            "2. `data/data-source.example.json` 을 참고해 `data/data-source.json` 을 작성합니다. "
+            "2. Azure Blob이면 `data/data-source.example.json`, 내부 runner 파일이면 "
+            "`data/data-source.self-hosted.example.json` 을 참고해 `data/data-source.json` 을 작성합니다. "
             f"`approval` 에는 `#{number}` 를 적습니다.\n"
-            "3. 저장소 위치는 Settings → Variables 에 넣고, 설명서에는 변수 이름만 적습니다. "
-            "비밀번호나 키는 어디에도 적지 않습니다 (OIDC).\n"
+            "3. 실행 위치와 접속 설정은 `data/README.md` 를 따릅니다. 설명서에는 변수 이름만 적고, "
+            "비밀번호나 키는 어디에도 적지 않습니다.\n"
             "4. PR로 올리면 사람이 확인한 뒤 머지합니다.\n\n"
-            "> 현재 단계에서 Azure Blob 연결은 아직 검증 전입니다. 자세한 안내는 `data/README.md`."
+            "> 현재 연결은 CSV 파일만 지원합니다. 실제 데이터에는 기관이 승인한 저장소와 러너를 사용하고, Azure는 OIDC 설정이 필요합니다. 자세한 안내는 `data/README.md`."
         )
     return "선택을 읽지 못했습니다. 이슈 양식의 '실제 데이터가 있나요?' 항목에서 하나를 골라 주세요."
 
@@ -123,11 +124,12 @@ def verify_approved_execution(
 
 
 def setup_report(*, demo_ok: bool, chosen: bool, source_type: str, private: str, pages: str,
-                 chosen_ok: bool) -> tuple[str, bool]:
+                 chosen_ok: bool, demo_checked: bool = True) -> tuple[str, bool]:
     rows, failures = [], []
 
-    rows.append(("데모 연결 (공용 mock)", "✅" if demo_ok else "❌", "복사 직후 바로 쓸 수 있는지"))
-    if not demo_ok:
+    rows.append(("데모 연결 (공용 mock)", "✅" if demo_ok else ("건너뜀" if not demo_checked else "❌"),
+                 "복사 직후 바로 쓸 수 있는지" if demo_checked else "내부 데이터 러너에서는 데모 DB를 실행하지 않음"))
+    if demo_checked and not demo_ok:
         failures.append("데모 컨테이너 연결에 실패했습니다. Actions 로그의 fetch-data 단계를 확인하세요.")
 
     if not chosen:

@@ -8,16 +8,18 @@ on:
 permissions:
   contents: read
   pages: read
+  id-token: write
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.MEDICAL_DATA_RUNNER || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
 
       - name: 데모 연결 점검
         id: demo
         continue-on-error: true
+        if: vars.MEDICAL_DATA_RUNNER == ''
         uses: ./.github/actions/fetch-data
         with:
           source: data/demo/data-source.json
@@ -40,11 +42,28 @@ jobs:
         with:
           source: data/data-source.json
 
+      - name: 받은 Azure 파일 정리
+        if: always() && steps.choice.outputs.chosen == 'yes'
+        env:
+          SRC: data/data-source.json
+        run: python -m harness.data_access cleanup --spec "$SRC"
+
+      - name: setup-report용 Python 준비
+        if: always() && steps.demo.outcome == 'skipped' && steps.chosen.outcome == 'skipped'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: setup-report용 패키지 설치
+        if: always() && steps.demo.outcome == 'skipped' && steps.chosen.outcome == 'skipped'
+        run: pip install -q -r requirements.txt
+
       - name: 요약
         if: always()
         run: |
           python -m harness.core setup-report \
             --demo-ok "${{ steps.demo.outcome }}" \
+            --demo-checked "${{ steps.demo.outcome != 'skipped' }}" \
             --chosen "${{ steps.choice.outputs.chosen }}" \
             --type "${{ steps.choice.outputs.type }}" \
             --private "${{ steps.chosen.outputs.private || steps.demo.outputs.private || 'unknown' }}" \

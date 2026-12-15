@@ -1,0 +1,18 @@
+{
+  "type": "self-hosted-file",
+  "format": "csv",
+  "record_unit": "연구 대상 1건",
+  "location": {
+    "path_var": "DATA_LOCAL_PATH"
+  },
+  "min_cell_size": 5,
+  "extracted_at": "2026-12-01",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "approval": "#1",
+  "columns": [
+    { "name": "subject_key", "type": "string", "role": "subject_key", "description": "병원 키로 만든 가명 번호" },
+    { "name": "sex", "type": "string", "role": "subgroup", "description": "성별" },
+    { "name": "age", "type": "integer", "role": "subgroup", "bins": [0, 50, 65, 80, null], "description": "나이 (세)" },
+    { "name": "outcome", "type": "string", "role": "label", "description": "연구 결과 라벨" }
+  ]
+}

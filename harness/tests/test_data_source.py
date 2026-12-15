@@ -13,6 +13,7 @@ def test_schema_is_valid():
 @pytest.mark.parametrize("path", [
     "data/demo/data-source.json",
     "data/data-source.example.json",
+    "data/data-source.self-hosted.example.json",
     "harness/tests/fixtures/tiny-source.json",
 ])
 def test_shipped_specs_pass(path):
@@ -99,6 +100,25 @@ def test_demo_must_be_marked_demo():
 def test_own_data_needs_issue_hash_and_extract_date():
     spec = read_json("data/data-source.example.json")
     spec["approval"] = "demo"
+    with pytest.raises(SpecError):
+        validate(spec)
+
+
+def test_self_hosted_source_is_csv_and_uses_fixed_runner_path_variable():
+    spec = read_json("data/data-source.self-hosted.example.json")
+    assert validate(spec)["type"] == "self-hosted-file"
+    spec["location"]["path_var"] = "CUSTOM_PATH"
+    with pytest.raises(SpecError):
+        validate(spec)
+    spec = read_json("data/data-source.self-hosted.example.json")
+    spec["format"] = "parquet"
+    with pytest.raises(SpecError):
+        validate(spec)
+
+
+def test_azure_source_uses_expected_variable_names():
+    spec = read_json("data/data-source.example.json")
+    spec["location"]["container_var"] = "DATA_CONTAINER"
     with pytest.raises(SpecError):
         validate(spec)
     spec = read_json("data/data-source.example.json")

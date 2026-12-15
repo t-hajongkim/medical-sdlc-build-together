@@ -13,8 +13,8 @@
       "minLength": 2
     },
     "type": {
-      "description": "demo-postgres: 공용 데모 컨테이너 / azure-blob: 기관이 승인한 저장소의 정제 파일",
-      "enum": ["demo-postgres", "azure-blob"]
+      "description": "demo-postgres: 공용 데모 컨테이너 / self-hosted-file: 내부 러너의 CSV / azure-blob: OIDC로 읽는 Azure Blob CSV",
+      "enum": ["demo-postgres", "self-hosted-file", "azure-blob"]
     },
     "format": { "enum": ["postgres-view", "csv", "parquet"] },
     "demo": {
@@ -29,7 +29,7 @@
     "location": {
       "description": "값이 아니라 레포 변수(Settings → Variables)의 이름만 적는다.",
       "type": "object",
-      "required": ["account_var", "container_var", "path_var"],
+      "required": [],
       "additionalProperties": false,
       "properties": {
         "account_var": { "$ref": "#/$defs/var_name" },
@@ -71,8 +71,30 @@
       "then": {
         "required": ["location", "sha256", "extracted_at"],
         "properties": {
-          "format": { "enum": ["csv", "parquet"] },
-          "approval": { "pattern": "^#[0-9]+$" }
+          "format": { "const": "csv" },
+          "approval": { "pattern": "^#[0-9]+$" },
+          "location": {
+            "required": ["account_var", "container_var", "path_var"],
+            "properties": {
+              "account_var": { "const": "DATA_STORAGE_ACCOUNT" },
+              "container_var": { "const": "DATA_STORAGE_CONTAINER" },
+              "path_var": { "const": "DATA_STORAGE_PATH" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "self-hosted-file" } } },
+      "then": {
+        "required": ["location", "sha256", "extracted_at"],
+        "properties": {
+          "format": { "const": "csv" },
+          "approval": { "pattern": "^#[0-9]+$" },
+          "location": {
+            "required": ["path_var"],
+            "properties": { "path_var": { "const": "DATA_LOCAL_PATH" } }
+          }
         }
       }
     }

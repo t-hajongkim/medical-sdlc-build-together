@@ -138,6 +138,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("setup-report")
     r.add_argument("--demo-ok", required=True)
+    r.add_argument("--demo-checked", default="true", choices=["true", "false"])
     r.add_argument("--chosen", required=True)
     r.add_argument("--type", default="")
     r.add_argument("--private", default="unknown")
@@ -354,6 +355,7 @@ def _cmd_setup_report(a: argparse.Namespace) -> None:
         private=a.private,
         pages=a.pages,
         chosen_ok=a.chosen_ok == "success",
+        demo_checked=a.demo_checked == "true",
     )
     print(text)
     sys.exit(0 if ok else 1)

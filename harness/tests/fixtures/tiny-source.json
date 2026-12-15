@@ -4,8 +4,8 @@
   "record_unit": "수술 1건 (테스트용 합성)",
   "location": {
     "account_var": "DATA_STORAGE_ACCOUNT",
-    "container_var": "DATA_CONTAINER",
-    "path_var": "DATA_PATH"
+    "container_var": "DATA_STORAGE_CONTAINER",
+    "path_var": "DATA_STORAGE_PATH"
   },
   "min_cell_size": 2,
   "extracted_at": "2026-12-01",
