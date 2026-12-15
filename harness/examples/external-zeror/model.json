@@ -1,0 +1,17 @@
+{
+  "name": "external-zeror-example",
+  "version": "1.0.0",
+  "description": "하네스 실행기 연결을 확인하는 예시 모델 (모든 행에 같은 값을 예측)",
+  "adapter": "research/model/predict.py",
+  "artifact": {
+    "source": "repo",
+    "path": "research/model/zeror-model.json",
+    "format": "json",
+    "integrity": "record"
+  },
+  "input_columns": ["sex", "age", "surgery_type"],
+  "label_col": "complication",
+  "positive_label": "none",
+  "group_col": "sex",
+  "timeout_seconds": 60
+}

@@ -558,6 +558,8 @@ def _research_run_workflow(config: dict) -> str:
     else:
         model_step = """      - name: STEP 05 고정 모델 실행 (.sh, 런타임 분기 0)
         id: model
+        env:
+          DATA_FILE: ${{ steps.fetch_retry.outputs.file || steps.fetch_first.outputs.file }}
         run: |
           bash research/scripts/prepare_model_input.sh data/data-source.json "research/analysis/${ISSUE_NUM}/execution-result.json\""""
 
@@ -637,6 +639,8 @@ jobs:
       DATA_STORAGE_ACCOUNT: ${{{{ vars.DATA_STORAGE_ACCOUNT }}}}
       DATA_STORAGE_CONTAINER: ${{{{ vars.DATA_STORAGE_CONTAINER }}}}
       DATA_STORAGE_PATH: ${{{{ vars.DATA_STORAGE_PATH }}}}
+      MODEL_LOCAL_PATH: ${{{{ vars.MODEL_LOCAL_PATH }}}}
+      MODEL_STORAGE_PATH: ${{{{ vars.MODEL_STORAGE_PATH }}}}
       AZURE_CLIENT_ID: ${{{{ vars.AZURE_CLIENT_ID }}}}
       AZURE_TENANT_ID: ${{{{ vars.AZURE_TENANT_ID }}}}
       AZURE_SUBSCRIPTION_ID: ${{{{ vars.AZURE_SUBSCRIPTION_ID }}}}

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/model.schema.json",
+  "title": "model (연구자 지참 모델 설명서)",
+  "description": "연구자가 research/model/model.json에 적는 모델 설명서. 모델 파일 위치는 값이 아니라 레포 변수 이름만 적는다. 하네스는 어댑터(predict.py)에 라벨을 뺀 입력 열만 넘기고, 받은 예측으로 지표를 직접 계산한다.",
+  "type": "object",
+  "required": ["name", "version", "adapter", "artifact", "input_columns", "label_col", "positive_label"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+    "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "description": { "type": "string", "minLength": 2 },
+    "adapter": {
+      "description": "Build PR에서 검토한 예측 어댑터. research/model/ 아래 .py 파일만 쓴다.",
+      "type": "string",
+      "pattern": "^research/model/[A-Za-z0-9_-]+\\.py$"
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["source", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "description": "repo: 저장소의 research/model/ 파일 / self-hosted-file: 내부 러너의 파일(MODEL_LOCAL_PATH) / azure-blob: 데이터와 같은 Azure Storage의 Blob(MODEL_STORAGE_PATH)",
+          "enum": ["repo", "self-hosted-file", "azure-blob"]
+        },
+        "path": {
+          "description": "source가 repo일 때만 쓰는 저장소 경로",
+          "type": "string",
+          "pattern": "^research/model/[A-Za-z0-9_./-]+$"
+        },
+        "path_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "format": {
+          "description": "로딩할 때 코드가 실행되지 않는 형식만 허용한다. pickle, joblib, torch .pt는 받지 않는다.",
+          "enum": ["json", "onnx", "safetensors", "text"]
+        },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "integrity": {
+          "description": "record(기본): 실행한 모델 파일 해시를 결과에 기록 / block: sha256과 다르면 멈춘다",
+          "enum": ["record", "block"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["integrity"], "properties": { "integrity": { "const": "block" } } },
+          "then": { "required": ["sha256"] }
+        },
+        {
+          "if": { "properties": { "source": { "const": "repo" } } },
+          "then": { "required": ["path"], "not": { "required": ["path_var"] } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "self-hosted-file" } } },
+          "then": { "required": ["path_var"], "not": { "required": ["path"] }, "properties": { "path_var": { "const": "MODEL_LOCAL_PATH" } } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "azure-blob" } } },
+          "then": { "required": ["path_var"], "not": { "required": ["path"] }, "properties": { "path_var": { "const": "MODEL_STORAGE_PATH" } } }
+        }
+      ]
+    },
+    "input_columns": {
+      "description": "어댑터에 넘길 열. 데이터 설명서에 있어야 하며 대상자 번호, 식별 정보, 자유 텍스트, 라벨 열은 넣을 수 없다.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "label_col": { "type": "string", "minLength": 1 },
+    "positive_label": { "type": "string", "minLength": 1 },
+    "group_col": { "type": "string", "minLength": 1 },
+    "group_values": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "timeout_seconds": { "type": "integer", "minimum": 10, "maximum": 3600 }
+  }
+}

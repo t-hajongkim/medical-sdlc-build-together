@@ -15,8 +15,14 @@ if [[ "${GROUP_AGE_BANDS:-0}" == "1" ]]; then
 else
   group_args+=(--group-values "${GROUP_VALUES}")
 fi
+# fetch-data가 준비한 CSV 경로(내부 러너 또는 Azure 임시 파일). demo-postgres에서는 비어 있다.
+file_args=()
+if [[ -n "${DATA_FILE:-}" ]]; then
+  file_args+=(--file "${DATA_FILE}")
+fi
 python3 -m harness.demo_model.baseline \
   --spec "${SPEC_PATH}" \
+  ${file_args[@]+"${file_args[@]}"} \
   --label-col "${LABEL_COL}" \
   --positive-label "${POSITIVE_LABEL}" \
   "${group_args[@]}" \

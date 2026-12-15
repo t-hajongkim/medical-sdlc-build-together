@@ -23,6 +23,24 @@ GATE 0에서 내장 데모를 승인한 경우, `research/config.json`에 아래
 
 저장소 루트에서 `python -m harness.demo_model.prepare_build`를 실행하면 비교 설정, 그룹별 영상 건수 SQL, 내장 모델 연결 스크립트(모델 사용 시), 실행 틀 5개가 생성됩니다. 누락되거나 프리셋 범위 밖인 값은 그룹 비교에서 제외되며, 모델 결과의 전체 행에는 포함됩니다. SQL과 연결 스크립트도 Build PR에서 검토합니다. 지참 모델, 실제 데이터와 그 밖의 비교는 일반 조립 경로를 사용합니다. 데모에서도 데이터 원천에 승인된 최소 숨김 건수를 낮추지 않습니다.
 
+### 연구자 지참 모델 연결 (D-030)
+
+연구자 모델은 코드를 새로 짜지 않고 파일 3개와 레포 변수만 맞춥니다. `harness/examples/external-zeror/`를 그대로 복사해 시작합니다.
+
+| 파일 | 위치 | 내용 |
+|---|---|---|
+| `model.json` | `research/model/model.json` | 모델 이름, 입력 열, 라벨, 비교 그룹, 모델 파일 위치 (`harness/contracts/model.schema.json`) |
+| `predict.py` | `research/model/predict.py` | 입력 CSV(`row_id` + 입력 열)를 읽어 `row_id,prediction`(0/1) CSV를 쓰는 어댑터 |
+| `prepare_model_input.sh` | `research/scripts/prepare_model_input.sh` | `python -m harness.model_runner run` 호출 |
+
+모델 파일 위치(`artifact.source`)는 세 가지입니다.
+
+- `repo`: `research/model/` 안의 작은 모델 파일 (`artifact.path`)
+- `self-hosted-file`: 내부 러너의 저장소 밖 경로. 레포 변수 `MODEL_LOCAL_PATH`
+- `azure-blob`: 데이터와 같은 Storage 계정/컨테이너의 Blob. 레포 변수 `MODEL_STORAGE_PATH` (fetch-data의 Azure 로그인을 이어서 사용)
+
+실행기는 라벨, 대상자 번호, 식별 정보, 자유 텍스트 열을 어댑터에 넘기지 않고, 어댑터에는 Azure 로그인 정보와 GitHub 토큰을 넘기지 않습니다. pickle, joblib, torch 형식은 받지 않습니다. 지표와 최소 숨김은 하네스가 계산하며 결과에는 모델 파일 SHA-256이 기록됩니다. `artifact.integrity`를 `block`으로 두면 승인된 해시와 다를 때 실행을 멈춥니다. `research/config.json`의 `fixed_model`은 `{"target": "github-actions-cpu", "name": "<model.json의 name>"}`으로 두고 `python -m harness.core scaffold-workflows research/config.json`로 실행 틀을 만듭니다. Build 중에는 `python -m harness.model_runner check`로 설명서를 점검합니다.
+
 ## 2. 채팅 중심 제작 루프 (1단계 = 1합의, 단일 Draft PR 누적)
 
 1. **현황과 비교표 제시:** Builder가 먼저 이번 단계의 필요성과 선택지 비교표(추천안 포함)를 개발 용어 없이 설명합니다. 합의 전에는 파일을 수정하지 않습니다.

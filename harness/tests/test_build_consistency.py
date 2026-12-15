@@ -170,6 +170,8 @@ def test_demo_build_prepares_matching_query_model_and_workflow(demo_build, prese
     run_steps = yaml.safe_load(_read_text(root / ".github" / "workflows" / "research-run.yml"))["jobs"]["run"]["steps"]
     assert any(step.get("id") == "query" and cfg["query_name"] in step["run"] for step in run_steps)
     assert any(step.get("id") == "model" and wrapper.name in step["run"] for step in run_steps)
+    model_step = next(step for step in run_steps if step.get("id") == "model")
+    assert "steps.fetch_first.outputs.file" in model_step["env"]["DATA_FILE"]
     assert f"GROUP_COL={column}" in _read_text(wrapper)
     if preset == "age":
         assert "GROUP_AGE_BANDS=1" in _read_text(wrapper)

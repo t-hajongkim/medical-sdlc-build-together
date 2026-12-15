@@ -18,6 +18,7 @@ Build-time 채팅에서 확정한 **고정 모델 1종**과 **데이터-모델 �
 2. **데이터-모델 변환 스크립트(`.sh`) 사전 생성:**
    - 내장 데모의 연령대, 성별, 촬영 방향 비교는 `python -m harness.demo_model.prepare_build`가 기존 `harness/demo_model/prepare_model_input.sh`를 호출하는 연결 스크립트를 생성한다. 내장 경로에서는 `.sh`를 새로 작성하지 않는다.
    - 고정된 입력 데이터 스키마(`data-profile.json`)와 고정된 모델의 입력 포맷을 맞추는 컨버터 스크립트(`research/scripts/prepare_model_input.sh`)를 Build-time에 생성한다.
+   - **연구자 지참 모델(B)은 실행기를 새로 작성하지 않는다:** `harness/examples/external-zeror/`의 `model.json`, `predict.py`를 `research/model/`로, `prepare_model_input.sh`를 `research/scripts/`로 복사한 뒤 `model.json`의 입력 열, 라벨, 모델 파일 위치와 어댑터의 예측 부분만 바꾼다. 모델 파일은 `repo`(작은 파일), `self-hosted-file`(`MODEL_LOCAL_PATH`), `azure-blob`(`MODEL_STORAGE_PATH`) 중 하나이며 pickle, joblib, torch 형식은 쓰지 않는다. `python -m harness.model_runner check`로 점검한다. (D-030, `harness/build-protocol.md`)
    - 스크립트에는 `set -euo pipefail`을 포함하고, 비밀번호·토큰·원본 환자 데이터를 하드코딩하지 않는다.
 3. **조건별 실행과 재현성:**
    - 의존성 버전을 고정하고, 모델 가중치 출처와 라이선스를 명시한다.
