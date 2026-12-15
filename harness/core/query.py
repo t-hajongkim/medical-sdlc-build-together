@@ -3,7 +3,7 @@
 AI는 자유 SQL이나 접속 정보를 다루지 않고, 사람이 PR로 승인해 queries/ 에 둔
 쿼리 이름과 매개변수만 지정한다.
 - queries/ 밖의 파일 접근과 다중 쿼리(;) 및 쓰기 명령을 차단한다.
-- 결과의 소규모 건수(0 < n < min_cell_size)는 '<k' 로 자동 숨긴다.
+- 결과는 집계 그대로 돌려준다. 작은 숫자 숨김은 쓰지 않는다 (D-031).
 """
 import re
 import sqlite3
@@ -101,35 +101,19 @@ def _run_postgres(source: PostgresSource, sql: str, params: dict) -> list[dict]:
         raise QueryError(f"DB 쿼리 실행 실패: {error}") from None
 
 
-def suppress_rows(rows: list[dict], min_cell_size: int) -> list[dict]:
-    """결과의 소규모 정수 건수(0 < n < min_cell_size)를 '<k' 로 숨긴다."""
-    out = []
-    for row in rows:
-        masked = {}
-        for k, v in row.items():
-            if isinstance(v, int) and not isinstance(v, bool) and 0 < v < min_cell_size:
-                masked[k] = f"<{min_cell_size}"
-            else:
-                masked[k] = v
-        out.append(masked)
-    return out
-
-
-def execute_query(source, sql: str, params: dict | None = None, *, min_cell_size: int = 5) -> list[dict]:
-    """읽기 전용 검사 후 원천에서 쿼리를 실행하고 소규모 칸을 숨긴다."""
+def execute_query(source, sql: str, params: dict | None = None) -> list[dict]:
+    """읽기 전용 검사 후 원천에서 쿼리를 실행해 집계 결과를 그대로 돌려준다."""
     cleaned = check_readonly(sql)
     bound = dict(params or {})
     if isinstance(source, CsvSource):
-        rows = _run_csv_sqlite(source, cleaned, bound)
-    elif isinstance(source, PostgresSource):
-        rows = _run_postgres(source, cleaned, bound)
-    else:
-        raise QueryError("지원하지 않는 데이터 원천입니다.")
-    return suppress_rows(rows, min_cell_size)
+        return _run_csv_sqlite(source, cleaned, bound)
+    if isinstance(source, PostgresSource):
+        return _run_postgres(source, cleaned, bound)
+    raise QueryError("지원하지 않는 데이터 원천입니다.")
 
 
-def check_publishability(rows: list[dict], min_cell_size: int) -> dict:
-    """조회 결과가 최소 건수 기준을 충족해 공개 가능한지 판정하고 안전한 행만 분리한다."""
+def check_publishability(rows: list[dict], min_cell_size: int | None = None) -> dict:
+    """조회 결과의 공개 상태를 판정한다. 작은 숫자 숨김은 쓰지 않으므로 min_cell_size 는 무시한다 (D-031)."""
     if not rows:
         return {
             "disclosure_status": "not_run",
@@ -137,36 +121,11 @@ def check_publishability(rows: list[dict], min_cell_size: int) -> dict:
             "withheld_count": 0,
             "reason": "집계된 행이 없어 아직 공개할 결과가 없습니다.",
         }
-
-    suppressed_marker = f"<{min_cell_size}"
-    safe_rows = []
-    withheld_count = 0
-    for row in rows:
-        has_suppressed = any(
-            v == suppressed_marker
-            or (isinstance(v, int) and not isinstance(v, bool) and 0 < v < min_cell_size)
-            for v in row.values()
-        )
-        if has_suppressed:
-            withheld_count += 1
-        else:
-            safe_rows.append(row)
-
-    if withheld_count > 0:
-        return {
-            "disclosure_status": "withheld",
-            "safe_rows": safe_rows,
-            "withheld_count": withheld_count,
-            "reason": (
-                f"전체 {len(rows)}행 중 {withheld_count}행이 최소 숨김 기준(k={min_cell_size})에 "
-                "미달해 해당 행의 표 공개를 보류했습니다. 임계값은 낮추지 않습니다."
-            ),
-        }
     return {
         "disclosure_status": "publishable",
-        "safe_rows": safe_rows,
+        "safe_rows": list(rows),
         "withheld_count": 0,
-        "reason": f"모든 {len(rows)}행이 최소 숨김 기준(k={min_cell_size})을 충족합니다.",
+        "reason": f"집계된 {len(rows)}행을 모두 보고합니다.",
     }
 
 
@@ -180,7 +139,7 @@ def run_approved_query(
 ) -> dict:
     """승인된 쿼리를 실행해 analysis.schema.json 의 query_results 항목 형식으로 돌려준다."""
     sql = load_query(query_name, queries_dir=queries_dir)
-    rows = execute_query(source, sql, params, min_cell_size=spec["min_cell_size"])
+    rows = execute_query(source, sql, params)
     return {
         "query_name": query_name,
         "params": dict(params or {}),

@@ -3,7 +3,7 @@
 이 요약표가 이후 단계 AI가 보는 데이터의 전부다.
 - 숨길 역할(식별 정보, 대상자 번호, 자유 텍스트, 영상, 날짜)은 처음부터 세지 않는다.
 - 숫자 열은 설명서의 구간으로만 센다. 최솟값·최댓값은 내보내지 않는다 (극단값 하나가 한 사람일 수 있다).
-- 건수가 최소 칸 미만인 범주는 이름까지 숨기고 '기타'로 묶는다. 역할을 잘못 분류해도 이름이 나가지 않게 하기 위해서다.
+- 범주와 구간의 건수는 작아도 그대로 보여 준다. 작은 숫자 숨김은 쓰지 않는다 (D-031).
 """
 from datetime import datetime, timezone
 
@@ -21,10 +21,6 @@ MAX_CATEGORIES = 30       # 공개하는 범주가 이보다 많으면 열 전�
 MAX_DISTINCT_SCAN = 1000  # 고유값이 이보다 많으면 범주를 세지 않고 숨긴다
 
 
-def _cell(n: int, k: int) -> int | str:
-    return n if n >= k else f"<{k}"
-
-
 def _bin_labels(edges: list, integer: bool) -> list[str]:
     labels = []
     for lo, hi in zip(edges, edges[1:]):
@@ -39,16 +35,11 @@ def _bin_labels(edges: list, integer: bool) -> list[str]:
     return labels
 
 
-def _categories(counts: dict[str, int], k: int) -> dict[str, int | str]:
-    shown = sorted(((v, c) for v, c in counts.items() if c >= k), key=lambda vc: (-vc[1], vc[0]))
-    small = [c for c in counts.values() if c < k]
-    dist: dict[str, int | str] = dict(shown)
-    if small:
-        dist[f"기타 ({len(small)}개 항목)"] = _cell(sum(small), k)
-    return dist
+def _categories(counts: dict[str, int]) -> dict[str, int]:
+    return dict(sorted(counts.items(), key=lambda vc: (-vc[1], vc[0])))
 
 
-def _column(source, col: dict, n: int, k: int) -> dict:
+def _column(source, col: dict, n: int) -> dict:
     name, role, ctype = col["name"], col["role"], col["type"]
     entry = {"name": name, "role": role, "missing_rate": round(source.missing(name) / n, 4) if n else 0.0}
     if col.get("description"):
@@ -63,16 +54,16 @@ def _column(source, col: dict, n: int, k: int) -> dict:
         else:
             counts, outside = source.bin_counts(name, col["bins"])
             labels = _bin_labels(col["bins"], ctype == "integer")
-            dist = {label: _cell(c, k) for label, c in zip(labels, counts)}
+            dist = dict(zip(labels, counts))
             if outside:
-                dist["범위 밖"] = _cell(outside, k)
+                dist["범위 밖"] = outside
             entry["distribution"] = dist
     else:
         sep = col.get("multi_value_sep")
         if not sep and source.count_distinct(name) > MAX_DISTINCT_SCAN:
             entry["withheld"] = "too_many_values"
         else:
-            dist = _categories(source.category_counts(name, sep), k)
+            dist = _categories(source.category_counts(name, sep))
             if len(dist) > MAX_CATEGORIES:
                 entry["withheld"] = "too_many_values"
             else:
@@ -84,16 +75,14 @@ def _column(source, col: dict, n: int, k: int) -> dict:
 
 
 def profile(source, spec: dict, *, generated_at: str | None = None) -> dict:
-    k = spec["min_cell_size"]
     n = source.count()
     result = {
         "source": describe_source(spec),
         "record_unit": spec["record_unit"],
         "n_records": n,
         "n_subjects": source.count_distinct(subject_key(spec)),
-        "suppressed_below": k,
         "generated_at": generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "columns": [_column(source, col, n, k) for col in spec["columns"]],
+        "columns": [_column(source, col, n) for col in spec["columns"]],
     }
     data_hash = source.sha256()
     if data_hash:
@@ -138,7 +127,6 @@ def _dist_text(dist: dict) -> str:
 
 
 def summary_markdown(profile_doc: dict) -> str:
-    k = profile_doc["suppressed_below"]
     cols = sorted(profile_doc["columns"],
                   key=lambda c: ROLE_ORDER.index(c["role"]) if c["role"] in ROLE_ORDER else 99)
     lines = [
@@ -147,7 +135,7 @@ def summary_markdown(profile_doc: dict) -> str:
         f"- 원천: `{profile_doc['source']}`",
         f"- 기록 **{profile_doc['n_records']}**건 (기록 1건 = {profile_doc['record_unit']}) · "
         f"대상자 **{profile_doc['n_subjects']}**명",
-        f"- {k}건 미만인 칸은 `<{k}` 로 가렸고, {k}건 미만인 범주는 이름까지 숨기고 '기타'로 묶었습니다.",
+        "- 식별 정보, 대상자 번호, 자유 텍스트, 영상, 날짜 열은 값을 내보내지 않았고, 숫자 열은 구간별 건수로만 보여 줍니다.",
         "",
         "| 열 | 역할 | 의미 | 결측 | 분포 또는 숨긴 이유 |",
         "|---|---|---|---|---|",
@@ -173,8 +161,5 @@ def summary_markdown(profile_doc: dict) -> str:
         "- [ ] '식별 정보 아님'으로 표시된 열의 이유가 맞나요?",
         "",
         "역할이나 의미가 틀렸다면 `data/data-source.json` 을 고치는 PR을 올려 주세요. 요약표는 다시 만들어집니다.",
-        "",
-        "> 알려진 한계: 칸을 가려도 전체 수에서 다른 칸을 빼면 가린 값을 짐작할 수 있는 경우가 있습니다. "
-        "실데이터에서는 기관 검토 항목입니다.",
     ]
     return "\n".join(lines) + "\n"

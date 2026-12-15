@@ -6,7 +6,6 @@
     "image": "ghcr.io/hy2219/medical-sdlc-db@sha256:62c601ebdbdba9e30d50f30f92eab9b70242f9a16e4808e7cdba8f496dbbb010",
     "view": "llm.hospital"
   },
-  "min_cell_size": 2,
   "approval": "demo",
   "columns": [
     { "name": "patient_key", "type": "string", "role": "subject_key", "description": "환자 가명 번호 (같은 환자의 여러 영상을 묶는 데 사용)" },

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contracts/verification.schema.json",
   "title": "verification (STEP 04b 독립 검증)",
-  "description": "분석 에이전트와 분리된 검증 단계가 analysis.json의 수치 일치, 근거 누락, 과장된 인과 해석, 소규모 칸 보호를 재검증한 결과.",
+  "description": "분석 에이전트와 분리된 검증 단계가 analysis.json의 수치 일치, 근거 누락, 과장된 인과 해석, 식별 정보 노출을 재검증한 결과.",
   "type": "object",
   "required": [
     "verified_at",

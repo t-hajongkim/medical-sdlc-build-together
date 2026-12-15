@@ -129,9 +129,14 @@ def test_azure_source_uses_expected_variable_names():
         validate(spec)
 
 
-def test_min_cell_size_at_least_two():
+def test_min_cell_size_is_optional_and_only_kept_for_old_files():
+    """D-031: min_cell_size 는 쓰지 않는다. 없어도 되고, 예전 설명서의 값도 받는다."""
     spec = read_json("harness/tests/fixtures/tiny-source.json")
-    spec["min_cell_size"] = 1
+    assert "min_cell_size" not in spec
+    assert validate(spec)
+    spec["min_cell_size"] = 5
+    assert validate(spec)
+    spec["min_cell_size"] = 0
     with pytest.raises(SpecError):
         validate(spec)
 

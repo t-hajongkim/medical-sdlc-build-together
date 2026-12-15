@@ -7,7 +7,6 @@
     "container_var": "DATA_STORAGE_CONTAINER",
     "path_var": "DATA_STORAGE_PATH"
   },
-  "min_cell_size": 5,
   "extracted_at": "2026-12-01",
   "approval": "#1",
   "columns": [

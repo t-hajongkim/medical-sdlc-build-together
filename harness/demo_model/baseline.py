@@ -3,8 +3,7 @@
 - 원 논문 재현 모델이 아니라, 데모 데이터(demo-postgres 또는 가명 CSV)에서
   런타임 분기 없이 1분 이내에 재현 가능한 기준선(baseline) 지표를 산출한다.
 - 원본 환자 행이나 식별자는 로그 및 출력에 절대 기록하지 않는다.
-- 최소 숨김 기준(min_cell_size)을 위반하는 조건은 수치를 숨기고
-  disclosure_status 를 withheld 로 기록한다.
+- 지표는 건수가 작아도 숨기지 않는다 (D-031). 계산할 수 없는 값만 None 으로 둔다.
 """
 import argparse
 import json
@@ -61,16 +60,11 @@ def _is_positive(value: object, positive_label: str, sep: str | None = None) -> 
     return text == positive_label
 
 
-def _compute_metrics(labels: list[bool], preds: list[bool], min_cell_size: int) -> tuple[dict, bool]:
-    """이진 분류 기준선 지표를 계산하고, 최소 건수 기준 미달 여부를 함께 반환한다."""
+def _compute_metrics(labels: list[bool], preds: list[bool]) -> dict:
+    """이진 분류 기준선 지표를 계산한다. 분모가 0인 지표만 None 으로 둔다."""
     n = len(labels)
-    if n < min_cell_size:
-        return {
-            "accuracy": f"<{min_cell_size}",
-            "positive_rate": f"<{min_cell_size}",
-            "sensitivity": None,
-            "specificity": None,
-        }, True
+    if n == 0:
+        return {"accuracy": None, "positive_rate": None, "sensitivity": None, "specificity": None}
 
     tp = sum(1 for y, p in zip(labels, preds) if y and p)
     tn = sum(1 for y, p in zip(labels, preds) if not y and not p)
@@ -81,15 +75,15 @@ def _compute_metrics(labels: list[bool], preds: list[bool], min_cell_size: int) 
     neg_n = tn + fp
     acc = round((tp + tn) / n, 4)
     pos_rate = round(pos_n / n, 4)
-    sens = round(tp / pos_n, 4) if pos_n >= min_cell_size else None
-    spec = round(tn / neg_n, 4) if neg_n >= min_cell_size else None
+    sens = round(tp / pos_n, 4) if pos_n else None
+    spec = round(tn / neg_n, 4) if neg_n else None
 
     return {
         "accuracy": acc,
         "positive_rate": pos_rate,
         "sensitivity": sens,
         "specificity": spec,
-    }, False
+    }
 
 
 def run_demo_baseline(
@@ -107,7 +101,6 @@ def run_demo_baseline(
 ) -> dict:
     """고정 데모 기준선 모델을 실행하고 execution-result 계약 JSON을 반환한다."""
     spec = load(spec_path)
-    min_cell = int(spec["min_cell_size"])
     col_map = {c["name"]: c for c in spec["columns"]}
     if label_col not in col_map:
         raise ValueError(f"설명서에 없는 라벨 열입니다: {label_col}")
@@ -129,18 +122,11 @@ def run_demo_baseline(
     all_y = [_is_positive(r.get(label_col), positive_label, sep) for r in rows]
     majority_pred = sum(all_y) * 2 >= len(all_y) if all_y else False
 
-    conditions = []
-    any_withheld = False
-
-    overall_metrics, overall_withheld = _compute_metrics(
-        all_y, [majority_pred] * len(all_y), min_cell
-    )
-    any_withheld = any_withheld or overall_withheld
-    conditions.append({
+    conditions = [{
         "name": "전체",
-        "n_records": f"<{min_cell}" if len(all_y) < min_cell else len(all_y),
-        "metrics": overall_metrics,
-    })
+        "n_records": len(all_y),
+        "metrics": _compute_metrics(all_y, [majority_pred] * len(all_y)),
+    }]
 
     if group_col:
         if group_age_bands:
@@ -151,18 +137,16 @@ def run_demo_baseline(
             groups = [str(r.get(group_col)) for r in rows]
         for val in targets:
             sub_y = [y for y, group in zip(all_y, groups) if group == str(val)]
-            m, w = _compute_metrics(sub_y, [majority_pred] * len(sub_y), min_cell)
-            any_withheld = any_withheld or w
             conditions.append({
                 "name": f"{group_col}={val}",
-                "n_records": f"<{min_cell}" if len(sub_y) < min_cell else len(sub_y),
-                "metrics": m,
+                "n_records": len(sub_y),
+                "metrics": _compute_metrics(sub_y, [majority_pred] * len(sub_y)),
             })
 
     result = {
         "executed_at": executed_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "completed",
-        "disclosure_status": "withheld" if any_withheld else "publishable",
+        "disclosure_status": "publishable",
         "runtime": "github-actions-cpu",
         "model": {
             "name": MODEL_NAME,
@@ -170,7 +154,6 @@ def run_demo_baseline(
             "is_substitute": True,
             "weights_source": "builtin-deterministic-baseline (harness/demo_model/baseline.py)",
         },
-        "suppressed_below": min_cell,
         "delivery": "artifact",
         "conditions": conditions,
         "limitations": [

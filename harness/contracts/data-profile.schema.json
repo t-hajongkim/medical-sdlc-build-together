@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contracts/data-profile.schema.json",
   "title": "data-profile (AI가 처음 보는 요약표)",
-  "description": "STEP 01 에서 코드(core/profile.py)가 만든다. 모든 열은 분포(distribution) 또는 숨김 사유(withheld) 중 정확히 하나를 가진다. 숨긴 열에는 값이 하나도 없고, 최소 칸 미만 범주는 이름 없이 '기타'로 묶인다.",
+  "description": "STEP 01 에서 코드(core/profile.py)가 만든다. 모든 열은 분포(distribution) 또는 숨김 사유(withheld) 중 정확히 하나를 가진다. 숨긴 열에는 값이 하나도 없다. 범주와 구간의 건수는 작아도 그대로 보여 준다 (D-031).",
   "type": "object",
-  "required": ["source", "record_unit", "n_records", "n_subjects", "suppressed_below", "generated_at", "columns"],
+  "required": ["source", "record_unit", "n_records", "n_subjects", "generated_at", "columns"],
   "additionalProperties": false,
   "properties": {
     "source": { "type": "string" },
@@ -20,9 +20,9 @@
     "n_records": { "type": "integer", "minimum": 0 },
     "n_subjects": { "type": "integer", "minimum": 0 },
     "suppressed_below": {
-      "description": "이보다 작은 칸은 \"<k\" 로 표시하고, 이보다 작은 범주는 이름을 숨긴다",
+      "description": "사용하지 않음 (D-031). 예전 요약표 호환용으로만 허용",
       "type": "integer",
-      "minimum": 2
+      "minimum": 1
     },
     "generated_at": { "type": "string" },
     "columns": {

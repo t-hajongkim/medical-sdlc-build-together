@@ -177,7 +177,6 @@ def draft_spec(
     *,
     record_unit: str = "기록 1건 (확인 후 수정)",
     approval: str = "#1",
-    min_cell_size: int = 5,
     extracted_at: str | None = None,
 ) -> dict:
     """CSV/TSV/JSON/JSONL 에서 열 이름·타입·안전 기본 역할을 추론해 설명서 초안을 만든다.
@@ -215,7 +214,6 @@ def draft_spec(
             "path_var": "DATA_STORAGE_PATH",
         },
         "columns": columns,
-        "min_cell_size": min_cell_size,
         "extracted_at": extracted_at or date.today().isoformat(),
         "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
         "approval": approval,

@@ -2,3 +2,4 @@
 -r requirements.txt
 pytest>=8
 pyyaml>=6
+Pillow>=12.2

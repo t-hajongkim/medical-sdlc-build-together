@@ -220,22 +220,20 @@ def _run_adapter(adapter: Path, model_path: Path, input_csv: Path, output_csv: P
         raise ModelRunError(f"모델 어댑터가 실패했습니다 (종료 코드 {done.returncode}, {kind or '오류 정보 없음'}).")
 
 
-def _conditions(rows, config, labels, preds, min_cell, scores=None) -> tuple[list[dict], bool]:
-    conditions, any_withheld = [], False
+def _conditions(rows, config, labels, preds, scores=None) -> list[dict]:
+    conditions = []
 
     def add(name, idx):
-        nonlocal any_withheld
         idx = list(idx)
         y = [labels[i] for i in idx]
         p = [preds[i] for i in idx]
-        m, w = _compute_metrics(y, p, min_cell)
-        any_withheld = any_withheld or w
+        m = _compute_metrics(y, p)
         if scores is not None:
-            # 양성과 음성이 모두 최소 숨김 건수 이상일 때만 AUC를 공개한다.
+            # 양성과 음성이 모두 있어야 AUC를 계산할 수 있다.
             pos = sum(y)
-            ok = not w and pos >= min_cell and len(y) - pos >= min_cell
+            ok = pos > 0 and len(y) - pos > 0
             m["auc"] = round(_auc(y, [scores[i] for i in idx]), 4) if ok else None
-        conditions.append({"name": name, "n_records": f"<{min_cell}" if len(y) < min_cell else len(y), "metrics": m})
+        conditions.append({"name": name, "n_records": len(y), "metrics": m})
 
     add("전체", range(len(rows)))
     group_col = config.get("group_col")
@@ -244,7 +242,7 @@ def _conditions(rows, config, labels, preds, min_cell, scores=None) -> tuple[lis
         targets = config.get("group_values") or sorted({g for g, r in zip(groups, rows) if r.get(group_col) not in (None, "")})
         for val in targets:
             add(f"{group_col}={val}", [i for i, g in enumerate(groups) if g == str(val)])
-    return conditions, any_withheld
+    return conditions
 
 
 def run_model(
@@ -267,7 +265,6 @@ def run_model(
     adapter = (repo_root / config["adapter"]).resolve()
     if not adapter.is_file():
         raise ModelRunError("모델 어댑터 파일을 찾지 못했습니다.")
-    min_cell = int(spec["min_cell_size"])
     sep = next(c for c in spec["columns"] if c["name"] == config["label_col"]).get("multi_value_sep")
 
     rows = _read_rows(spec, file_path)
@@ -286,13 +283,13 @@ def run_model(
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
-    conditions, withheld = _conditions(rows, config, labels, preds, min_cell, scores)
+    conditions = _conditions(rows, config, labels, preds, scores)
     art = config["artifact"]
     where = art.get("path") or art["path_var"]
     result = {
         "executed_at": executed_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "completed",
-        "disclosure_status": "withheld" if withheld else "publishable",
+        "disclosure_status": "publishable",
         "runtime": "github-actions-cpu",
         "model": {
             "name": config["name"],
@@ -300,7 +297,6 @@ def run_model(
             "is_substitute": False,
             "weights_source": f"{art['source']}:{where} sha256={model_hash}",
         },
-        "suppressed_below": min_cell,
         "delivery": "artifact",
         "conditions": conditions,
         "limitations": [

@@ -8,7 +8,6 @@
     "generated_at",
     "verdict",
     "verdict_reason",
-    "suppressed_below",
     "query_results",
     "evidence",
     "model_request"
@@ -29,7 +28,7 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "disclosure_status": {
-      "description": "결과 공개 상태: not_run(미실행), withheld(실행했으나 최소 건수 기준 미달로 공개 보류), publishable(공개 가능한 집계)",
+      "description": "결과 공개 상태: not_run(미실행), withheld(예전 결과 호환용. 작은 숫자 숨김을 쓰지 않으므로 새로 만들지 않음, D-031), publishable(공개 가능한 집계)",
       "enum": ["not_run", "withheld", "publishable"]
     },
     "generated_at": { "type": "string", "minLength": 10 },
@@ -39,9 +38,9 @@
     },
     "verdict_reason": { "type": "string", "minLength": 5 },
     "suppressed_below": {
-      "description": "소규모 칸 숨김 기준 (data-source.json의 min_cell_size 이상)",
+      "description": "사용하지 않음 (D-031). 예전 결과 호환용으로만 허용",
       "type": "integer",
-      "minimum": 2
+      "minimum": 1
     },
     "query_results": {
       "description": "승인된 쿼리 목록(queries/)을 실행한 집계 결과만 기록",

@@ -1,7 +1,6 @@
 """요약표 (core/profile.py): 세기만 하고, 숨길 것은 처음부터 내보내지 않는다."""
 import json
 
-from harness.core.checks import run_checks
 from harness.core.profile import profile, same_content, summary_markdown
 from harness.core.sources import CsvSource
 
@@ -17,25 +16,27 @@ def test_counts_records_and_subjects(tiny_source, tiny_spec):
     assert prof["record_unit"] == "수술 1건 (테스트용 합성)"
 
 
-def test_small_categories_are_grouped_without_names(tiny_source, tiny_spec):
+def test_small_categories_are_shown_without_grouping(tiny_source, tiny_spec):
+    """D-031: 작은 범주도 '기타'로 묶지 않고 건수 그대로 보여 준다."""
     prof = profile(tiny_source, tiny_spec)
-    assert _col(prof, "surgery_type")["distribution"] == {"lobectomy": 5, "segmentectomy": 2, "기타 (1개 항목)": "<2"}
-    assert _col(prof, "complication")["distribution"] == {"none": 5, "air_leak": 2, "기타 (1개 항목)": "<2"}
-    text = json.dumps(prof, ensure_ascii=False)
-    assert "pneumonectomy" not in text and "pneumonia" not in text
+    assert _col(prof, "surgery_type")["distribution"] == {"lobectomy": 5, "segmentectomy": 2, "pneumonectomy": 1}
+    assert _col(prof, "complication")["distribution"] == {"none": 5, "air_leak": 2, "pneumonia": 1}
+    assert "suppressed_below" not in prof
+    assert "기타 (" not in json.dumps(prof, ensure_ascii=False)
 
 
-def test_misclassified_name_column_does_not_leak_rare_names(tmp_path):
-    """리뷰에서 재현된 문제: 식별 열을 other 로 잘못 두면 이름이 범주 값으로 나갔다."""
+def test_identifier_column_names_never_exported(tmp_path):
+    """이름이 든 열은 identifier 역할로 두면 값이 하나도 나가지 않는다."""
     path = tmp_path / "x.csv"
     path.write_text("subject_id,doctor\nS1,김철수\nS2,김철수\nS3,이영희\n", encoding="utf-8")
-    spec = {"type": "azure-blob", "format": "csv", "record_unit": "테스트 1건", "min_cell_size": 3, "approval": "#1",
+    spec = {"type": "azure-blob", "format": "csv", "record_unit": "테스트 1건", "approval": "#1",
             "location": {"account_var": "A", "container_var": "B", "path_var": "C"},
             "columns": [{"name": "subject_id", "type": "string", "role": "subject_key"},
-                        {"name": "doctor", "type": "string", "role": "other"}]}
+                        {"name": "doctor", "type": "string", "role": "identifier"}]}
     source = CsvSource(path)
-    assert run_checks(source, spec) == []  # 식별 의심 검사로는 못 잡는 경우다
-    text = json.dumps(profile(source, spec), ensure_ascii=False)
+    prof = profile(source, spec)
+    assert _col(prof, "doctor")["withheld"] == "identifier"
+    text = json.dumps(prof, ensure_ascii=False)
     assert "김철수" not in text and "이영희" not in text
 
 
@@ -54,7 +55,7 @@ def test_subject_key_values_never_exported(tiny_source, tiny_spec):
 
 def test_numbers_only_by_bins(tiny_source, tiny_spec, clone):
     prof = profile(tiny_source, tiny_spec)
-    assert _col(prof, "age")["distribution"] == {"0-49": "<2", "50-64": 2, "65-79": 4, "80+": "<2"}
+    assert _col(prof, "age")["distribution"] == {"0-49": 1, "50-64": 2, "65-79": 4, "80+": 1}
     spec = clone(tiny_spec)
     del next(c for c in spec["columns"] if c["name"] == "age")["bins"]
     assert _col(profile(tiny_source, spec), "age")["withheld"] == "no_bins"

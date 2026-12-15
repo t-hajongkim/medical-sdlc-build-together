@@ -66,7 +66,6 @@ def render_report_markdown(issue_dir: Path, docs: dict[str, dict]) -> str:
         lines += [
             "## 2. 사전 분석 판정 (STEP 04a)",
             f"- 판정: **{analysis.get('verdict', '—')}** ({analysis.get('verdict_reason', '')})",
-            f"- 소규모 칸 숨김 기준: `<{analysis.get('suppressed_below', '?')}`",
             "",
         ]
 

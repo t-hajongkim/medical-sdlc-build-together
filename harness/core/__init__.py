@@ -8,7 +8,7 @@
   checks.py     열 구성 · 해시 · 식별 의심 열 검사
   gates.py      실행해도 되는지 판단 (GATE 0, 사전 점검, setup-check 요약)
   profile.py    요약표와 의사용 표
-  query.py      STEP 04a 승인 쿼리 실행과 소규모 칸 숨김
+  query.py      STEP 04a 승인 쿼리 실행 (읽기 전용)
   capability.py STEP 05 실행 가능성 판단 (Actions CPU vs Azure AI Foundry)
   bundle.py     STEP 06 Private 아티팩트 리포트 묶음 생성
   __main__.py   명령줄 (python -m harness.core <명령>)

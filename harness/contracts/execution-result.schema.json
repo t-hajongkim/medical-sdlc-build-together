@@ -9,7 +9,6 @@
     "status",
     "runtime",
     "model",
-    "suppressed_below",
     "delivery",
     "conditions",
     "limitations"
@@ -25,7 +24,7 @@
     "build_pr": { "type": "integer", "minimum": 1 },
     "data_connection_issue": { "type": "integer", "minimum": 1 },
     "disclosure_status": {
-      "description": "결과 공개 상태: not_run(미실행), withheld(실행했으나 최소 건수 기준 미달로 공개 보류), publishable(공개 가능한 집계)",
+      "description": "결과 공개 상태: not_run(미실행), withheld(예전 결과 호환용. 작은 숫자 숨김을 쓰지 않으므로 새로 만들지 않음, D-031), publishable(공개 가능한 집계)",
       "enum": ["not_run", "withheld", "publishable"]
     },
     "executed_at": { "type": "string", "minLength": 10 },
@@ -45,7 +44,7 @@
         "weights_source": { "type": "string" }
       }
     },
-    "suppressed_below": { "type": "integer", "minimum": 2 },
+    "suppressed_below": { "description": "사용하지 않음 (D-031). 예전 결과 호환용으로만 허용", "type": "integer", "minimum": 1 },
     "delivery": {
       "description": "Private 레포는 artifact가 기본이며, pages는 공용 데모에만 허용한다 (D-009).",
       "enum": ["artifact", "pages-demo-only"]

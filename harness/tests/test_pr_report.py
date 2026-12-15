@@ -47,7 +47,7 @@ def test_plan_pr_body_includes_comparisons_and_cannot_conclude():
         "limitations": ["합성 데모 데이터임"],
         "cannot_conclude": ["관측된 차이를 인과 효과로 단정할 수 없음"],
     }
-    prof = {"n_records": 272, "n_subjects": 153, "record_unit": "흉부 X선 영상 1장", "suppressed_below": 2}
+    prof = {"n_records": 272, "n_subjects": 153, "record_unit": "흉부 X선 영상 1장"}
     paper = {
         "title": "Autonomous Chest Radiograph Reporting",
         "authors": ["Kim J", "Lee S"],
@@ -60,7 +60,7 @@ def test_plan_pr_body_includes_comparisons_and_cannot_conclude():
     assert "연구 계획 검토 요청 (GATE 2)" in md
     assert "선택 논문 상세 소개 및 우리 연구와의 차이" in md
     assert "Kim J, Lee S" in md
-    assert "k = 2" in md
+    assert "k = " not in md and "가리기" not in md
     assert "쉬운 용어 풀이 (사전)" in md
     assert "연합학습 (Federated Learning)" in md
     assert "AUC / AUROC" in md
@@ -184,3 +184,16 @@ def test_bundle_auto_collects_profile_candidates_paper_dive_and_svg(tmp_path):
     assert "Paper 1" in html
     assert "원본 영상 픽셀 없음" in html
     assert "AP 88" in html
+
+
+def test_result_pr_body_shows_ai_deep_dive_sections():
+    paper_dive = {
+        "title": "T", "scope": "공개 초록", "generated_by": "ai-deep-dive",
+        "eli5": {"goal": "조기 발견", "flow": {"input": "영상", "process": ["전처리", "분류"], "output": "위험도"},
+                 "summary5": ["가", "나", "다", "라", "마"]},
+    }
+    md = result_pr_body({"verdict": "go", "query_results": []}, paper_dive=paper_dive)
+    assert "AI 딥리서치" in md
+    assert "조기 발견" in md
+    assert "영상 → 전처리 → 분류 → 위험도" in md
+    assert "5. 마" in md

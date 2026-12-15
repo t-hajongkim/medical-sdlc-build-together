@@ -529,7 +529,6 @@ def _research_run_workflow(config: dict) -> str:
     fixed = config.get("fixed_model") or {}
     model_target = fixed.get("target") or "none"
     query_name = config.get("query_name") or "cohort_by_view"
-    min_cell = int(config.get("min_cell_size") or 2)
 
     if model_target == "none":
         model_step = """      - name: STEP 05 모델 미적용 기록 (none)
@@ -548,7 +547,6 @@ def _research_run_workflow(config: dict) -> str:
               "disclosure_status": "not_run",
               "runtime": "none",
               "model": {"name": "none", "version": "0.0.0", "is_substitute": False},
-              "suppressed_below": """ + str(min_cell) + """,
               "delivery": "artifact",
               "conditions": [],
               "limitations": ["모델 실행 없이 승인 집계와 문헌 딥리서치만으로 완료한 연구입니다."],
@@ -586,6 +584,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
   id-token: write
 
 jobs:
@@ -682,7 +681,7 @@ jobs:
         run: |
           mkdir -p "research/analysis/${{ISSUE_NUM}}"
           python -m harness.core query data/data-source.json {query_name} --queries-dir research/queries --file "$DATA_FILE" > "$RUNNER_TEMP/query.json"
-          python -m harness.core check-publish "$RUNNER_TEMP/query.json" --min-cell-size {min_cell} > "$RUNNER_TEMP/publish.json"
+          python -m harness.core check-publish "$RUNNER_TEMP/query.json" > "$RUNNER_TEMP/publish.json"
           python - <<'PY'
           import json, os
           from datetime import datetime, timezone
@@ -697,7 +696,6 @@ jobs:
               "verdict": "conditional" if pub["disclosure_status"] == "withheld" else "applicable",
               "verdict_reason": pub["reason"],
               "disclosure_status": pub["disclosure_status"],
-              "suppressed_below": {min_cell},
               "query_results": [qres],
               "evidence": [{{"claim": f"승인 쿼리 {query_name} 결과 ({{qres.get('summary', '')}})", "source_ref": "research/queries/{query_name}.sql"}}],
               "model_request": {{"required": {"True" if model_target != "none" else "False"}, "target_runtime": "{model_target}", "conditions": []}},
@@ -712,7 +710,7 @@ jobs:
       - name: Azure에서 받은 원본 데이터 정리
         if: always()
         run: python -m harness.data_access cleanup --spec data/data-source.json
-      - name: STEP 04b 논문 정보 정리와 자동 검사
+      - name: STEP 04b 선택 논문 자리 표시본과 자동 검사
         id: checks
         run: |
           python - <<'PY'
@@ -722,40 +720,10 @@ jobs:
           num = int(os.environ["ISSUE_NUM"])
           base = Path(f"research/analysis/{{num}}")
           plan = json.loads((base / "plan.json").read_text(encoding="utf-8")) if (base / "plan.json").is_file() else {{}}
-          ref_title = plan.get("reference_paper", "선택 논문")
-          matched = {{}}
-          rec_root = Path("research/recommended")
-          if rec_root.is_dir():
-              for cf in sorted(rec_root.rglob("candidates.json"), reverse=True):
-                  try:
-                      for it in (json.loads(cf.read_text(encoding="utf-8")).get("candidates") or []):
-                          if ref_title and ref_title in (it.get("title", ""), it.get("url", ""), it.get("id", "")):
-                              matched = it
-                              break
-                  except Exception:
-                      pass
-                  if matched:
-                      break
-          dive = {{
-              "title": matched.get("title") or ref_title,
-              "authors": matched.get("authors") or [],
-              "venue": matched.get("venue") or "",
-              "year": matched.get("year") or "",
-              "url": matched.get("url") or "",
-              "abstract": matched.get("abstract") or "",
-              "scope": "공개 초록 및 승인 요약표 기준",
-              "summary": matched.get("relevance") or "우리 고정 모델과 승인 집계 결과를 나란히 두고, 선택 논문을 우리 데이터에 적용하기 위해 추가로 필요한 요건을 정리했습니다.",
-              "diffs": [
-                  {{"ok": True, "text": "승인된 요약표와 비교 그룹 열을 보유함"}},
-                  {{"ok": False, "text": "원본 영상 픽셀 또는 전문의 확정 정답 라벨 추가 확인 필요"}},
-              ],
-              "requirements": ["비식별 원천 데이터 추가 열 확인", "전문의 검증 라벨 확보", "필요 시 Azure AI Foundry 추론 환경 연결"],
-          }}
-          (base / "paper-dive.json").write_text(json.dumps(dive, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          from harness.core.paper_dive import write_placeholder
+          write_placeholder(base)
           from harness.core.bundle import scan_for_identifiers
           analysis = json.loads((base / "analysis.json").read_text(encoding="utf-8"))
-          rows = [r for q in (analysis.get("query_results") or []) for r in (q.get("rows") or [])]
-          raw_small = [v for r in rows for v in r.values() if isinstance(v, int) and not isinstance(v, bool) and 0 < v < {min_cell}]
           texts = "\\n".join(p.read_text(encoding="utf-8") for p in sorted(base.glob("*.json")))
           id_hits = scan_for_identifiers(texts)
           query_file = Path("research/queries/{query_name}.sql")
@@ -763,9 +731,9 @@ jobs:
           checks = [
               {{"id": "v-scope", "category": "scope_compliance", "passed": scope_ok,
                 "detail": "승인 계획의 이슈 번호와 승인 쿼리({query_name}) 실행 일치" if scope_ok else "승인 계획 또는 승인 쿼리와 실행 내용이 일치하지 않음"}},
-              {{"id": "v-privacy", "category": "privacy_suppression", "passed": not raw_small and not id_hits,
-                "detail": "k={min_cell} 미만 건수 노출 없음, 주민번호와 전화, 이메일 패턴 없음" if not raw_small and not id_hits
-                else f"k={min_cell} 미만 건수 {{len(raw_small)}}개, 식별자 패턴 {{', '.join(id_hits) or '없음'}}"}},
+              {{"id": "v-privacy", "category": "privacy_suppression", "passed": not id_hits,
+                "detail": "주민번호와 전화, 이메일 패턴 없음" if not id_hits
+                else f"식별자 패턴 {{', '.join(id_hits)}}"}},
           ]
           verif = {{
               "issue_number": num,
@@ -815,6 +783,14 @@ jobs:
           PR_NUM="${{PR_URL##*/}}"
           python -m harness.core issue-comment result --pr-number "$PR_NUM" --pr-url "$PR_URL" --run-url "$RUN_URL" --out "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"
+          if [ -f .github/workflows/research-deep-dive.lock.yml ]; then
+            gh workflow run research-deep-dive.lock.yml --ref "${{{{ github.event.repository.default_branch }}}}" \\
+              -f issue_number="$ISSUE_NUM" -f pr_number="$PR_NUM" -f pr_branch="$BRANCH" \\
+              && echo "::notice::선택 논문 AI 딥리서치를 시작했습니다. 끝나면 결과 PR과 대시보드가 다시 만들어집니다." \\
+              || echo "::warning::AI 딥리서치를 시작하지 못했습니다. 결과 PR에는 자리 표시본이 남습니다."
+          else
+            echo "::notice::AI 딥리서치 워크플로가 없어 자리 표시본으로 둡니다."
+          fi
 {run_failure_step}"""
 
 
@@ -825,32 +801,76 @@ on:
   workflow_dispatch:
     inputs:
       issue_number:
-        description: "대시보드를 다시 묶을 검증 완료 이슈 번호"
+        description: "대시보드를 다시 묶을 이슈 번호"
         required: true
+        type: string
+      pr_number:
+        description: "(선택) 본문을 다시 만들 연구 결과 PR 번호. AI 딥리서치가 끝나면 자동으로 채워집니다."
+        required: false
+        type: string
+      branch:
+        description: "(선택) 결과를 읽을 브랜치. 비우면 기본 브랜치"
+        required: false
         type: string
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 jobs:
   rebuild:
     runs-on: ubuntu-latest
+    env:
+      ISSUE_NUM: ${{ inputs.issue_number }}
+      PR_NUM: ${{ inputs.pr_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.event.repository.default_branch }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
+      - name: 입력 확인
+        run: |
+          case "$ISSUE_NUM" in ''|*[!0-9]*) echo "::error::이슈 번호가 올바르지 않습니다."; exit 1 ;; esac
+          case "$PR_NUM" in *[!0-9]*) echo "::error::PR 번호가 올바르지 않습니다."; exit 1 ;; esac
+      - name: 딥리서치 형식 확인
+        run: |
+          DIVE="research/analysis/${ISSUE_NUM}/paper-dive.json"
+          if [ -f "$DIVE" ]; then python -m harness.core paper-dive check "$DIVE"; fi
       - name: 검증된 JSON으로 오프라인 대시보드 재빌드
         run: |
-          python -m harness.core bundle "research/analysis/${{ inputs.issue_number }}" --out "$RUNNER_TEMP/research-report-${{ inputs.issue_number }}"
+          python -m harness.core bundle "research/analysis/${ISSUE_NUM}" --out "$RUNNER_TEMP/research-report-${ISSUE_NUM}"
       - name: 비공개 결과 아티팩트 업로드
         uses: actions/upload-artifact@v4
         with:
           name: research-report-${{ inputs.issue_number }}
           path: ${{ runner.temp }}/research-report-${{ inputs.issue_number }}
+          overwrite: true
+      - name: 연구 결과 PR 본문 다시 만들기와 Issue 안내
+        if: inputs.pr_number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          D="research/analysis/${ISSUE_NUM}"
+          python -m harness.core pr-body result "$D/analysis.json" \\
+            --execution "$D/execution-result.json" \\
+            --verification "$D/verification.json" \\
+            --paper-dive "$D/paper-dive.json" \\
+            --artifact-name "research-report-${ISSUE_NUM}" \\
+            --run-url "$RUN_URL" \\
+            --out "$RUNNER_TEMP/pr.md"
+          printf '\\nCloses #%s\\n' "$ISSUE_NUM" >> "$RUNNER_TEMP/pr.md"
+          gh pr edit "$PR_NUM" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/pr.md"
+          SOURCE="$(python -c "import json,sys; print(json.load(open(sys.argv[1],encoding='utf-8')).get('generated_by',''))" "$D/paper-dive.json" 2>/dev/null || true)"
+          if [ "$SOURCE" = "ai-deep-dive" ]; then
+            printf '선택 논문 AI 딥리서치(ELI5 6단계)를 결과 PR #%s 에 반영했습니다.\\n\\n- 새 대시보드: [실행 기록](%s)의 아티팩트 `research-report-%s`\\n' "$PR_NUM" "$RUN_URL" "$ISSUE_NUM" > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          fi
 """
-
 
 def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> list[str]:
     """research/config.json 을 읽어 검증된 Run Pipeline 실행 틀 5개 파일을 생성한다."""

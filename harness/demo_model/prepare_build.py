@@ -88,10 +88,10 @@ def prepare_build(root: Path) -> list[str]:
         if target.exists() and target.read_text(encoding="utf-8") not in known:
             raise ValueError(f"직접 수정한 {path.as_posix()} 파일이 있어 덮어쓰지 않습니다.")
 
+    cfg.pop("min_cell_size", None)
     cfg.update(
         comparison={"name": name, "column": column, "values": list(values)},
         query_name=query_name,
-        min_cell_size=spec["min_cell_size"],
         record_unit=spec["record_unit"],
     )
     for path, content in files.items():

@@ -91,6 +91,16 @@ def test_d021_guidance_consistency():
         assert token in blueprint
 
 
+def test_first_model_question_matches_build_guide():
+    choices = ("A. ZeroR", "B. DenseNet121", "C. Self-hosted", "D. 모델 없음")
+    for path in (".github/agents/medical-sdlc-builder.agent.md", "instructions-build.md",
+                 ".github/skills/define-requirements/SKILL.md"):
+        text = _read_text(REPO_ROOT / path)
+        positions = [text.index(choice) for choice in choices]
+        assert positions == sorted(positions), path
+        assert "계획만" in text[positions[1]:positions[2]], path
+
+
 def test_research_shell_scripts_follow_safety_rules():
     """Build-time 에 생성된 research/scripts/*.sh 와 기본 데모 .sh 가 안전 규칙을 지키는지 검사한다."""
     candidates = []
@@ -125,7 +135,8 @@ def test_builtin_demo_model_runs_and_matches_execution_contract():
     assert result["model"]["name"] == MODEL_NAME
     assert result["model"]["is_substitute"] is True
     assert result["study_id"] == "demo-surgery-sex-complication"
-    assert result["disclosure_status"] in ("publishable", "withheld")
+    assert result["disclosure_status"] == "publishable"
+    assert "suppressed_below" not in result
 
 
 @pytest.fixture
@@ -154,7 +165,7 @@ def test_demo_build_prepares_matching_query_model_and_workflow(demo_build, prese
     cfg = json.loads(_read_text(demo_build))
     assert cfg["comparison"]["column"] == column
     assert cfg["comparison"]["values"] == [row[0] for row in expected]
-    assert cfg["min_cell_size"] == 2
+    assert "min_cell_size" not in cfg
     assert cfg["specialty"] == original["specialty"]
     query = load_query(cfg["query_name"], root / "research" / "queries")
     with sqlite3.connect(":memory:") as db:
@@ -181,6 +192,16 @@ def test_demo_build_prepares_matching_query_model_and_workflow(demo_build, prese
     assert all(file.read_bytes() == data for file, data in before.items())
 
 
+def test_planned_densenet_does_not_generate_zeror(demo_build):
+    root = demo_build.parent.parent
+    config = {"comparison_preset": "age", "fixed_model": {"target": "github-actions-cpu", "name": "DenseNet121"}}
+    demo_build.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="기준선 또는 모델 미적용"):
+        prepare_build(root)
+    assert json.loads(_read_text(demo_build)) == config
+    assert not (root / "research" / "scripts" / "prepare_model_input.sh").exists()
+
+
 def test_demo_build_does_not_use_demo_assets_for_other_sources_or_models(demo_build):
     root = demo_build.parent.parent
     config = {"comparison_preset": "age", "fixed_model": {"target": "azure-ai-foundry", "name": "custom"}}
@@ -200,12 +221,8 @@ def test_demo_build_does_not_use_demo_assets_for_other_sources_or_models(demo_bu
     assert "not_applicable" in _read_text(root / ".github" / "workflows" / "research-run.yml")
 
 
-def test_demo_build_keeps_approved_privacy_threshold_and_custom_work(demo_build):
+def test_demo_build_keeps_custom_work_and_drops_old_threshold(demo_build):
     root = demo_build.parent.parent
-    spec = root / "data" / "data-source.json"
-    source = json.loads(_read_text(spec))
-    source["min_cell_size"] = 5
-    spec.write_text(json.dumps(source), encoding="utf-8")
     config = {"comparison_preset": "view", "min_cell_size": 2,
               "fixed_model": {"target": "github-actions-cpu", "name": MODEL_NAME}}
     demo_build.write_text(json.dumps(config), encoding="utf-8")
@@ -219,11 +236,12 @@ def test_demo_build_keeps_approved_privacy_threshold_and_custom_work(demo_build)
 
     script.unlink()
     prepare_build(root)
-    assert json.loads(_read_text(demo_build))["min_cell_size"] == 5
-    assert "--min-cell-size 5" in _read_text(root / ".github" / "workflows" / "research-run.yml")
+    assert "min_cell_size" not in json.loads(_read_text(demo_build))
+    run_wf = _read_text(root / ".github" / "workflows" / "research-run.yml")
+    assert "--min-cell-size" not in run_wf and "suppressed_below" not in run_wf
 
 
-def test_demo_baseline_groups_age_boundaries_and_keeps_small_groups_hidden(tmp_path):
+def test_demo_baseline_groups_age_boundaries_and_reports_small_groups(tmp_path):
     spec = json.loads(_read_text(FIXTURES / "tiny-source.json"))
     age = next(c for c in spec["columns"] if c["name"] == "age")
     age["bins"] = [0, 40, 80, None]
@@ -238,24 +256,24 @@ def test_demo_baseline_groups_age_boundaries_and_keeps_small_groups_hidden(tmp_p
     result = run_demo_baseline(spec_path, label_col="complication", positive_label="none",
                                group_col="age", group_age_bands=True, file_path=str(csv))
     assert [(c["name"], c["n_records"]) for c in result["conditions"]] == [
-        ("전체", 7), ("age=0-39", 2), ("age=40-79", 2), ("age=80+", "<2"),
+        ("전체", 7), ("age=0-39", 2), ("age=40-79", 2), ("age=80+", 1),
     ]
     assert result["conditions"][2]["metrics"]["accuracy"] == 0.0
-    assert result["conditions"][3]["metrics"]["accuracy"] == "<2"
-    assert result["disclosure_status"] == "withheld"
+    # D-031: 1건짜리 그룹도 지표를 계산한다. 음성이 없으면 특이도만 계산하지 않는다.
+    assert result["conditions"][3]["metrics"] == {
+        "accuracy": 1.0, "positive_rate": 1.0, "sensitivity": 1.0, "specificity": None,
+    }
+    assert result["disclosure_status"] == "publishable"
 
 
-def test_check_publishability_three_states():
-    assert check_publishability([], 2)["disclosure_status"] == "not_run"
+def test_check_publishability_reports_all_rows():
+    assert check_publishability([])["disclosure_status"] == "not_run"
 
-    ok = check_publishability([{"group": "AP", "n": 10}, {"group": "PA", "n": 20}], 2)
+    rows = [{"group": "AP", "n": 1}, {"group": "PA", "n": 20}]
+    ok = check_publishability(rows)
     assert ok["disclosure_status"] == "publishable"
-    assert len(ok["safe_rows"]) == 2
-
-    held = check_publishability([{"group": "AP", "n": "<2"}, {"group": "PA", "n": 20}], 2)
-    assert held["disclosure_status"] == "withheld"
-    assert held["withheld_count"] == 1
-    assert held["safe_rows"] == [{"group": "PA", "n": 20}]
+    assert ok["safe_rows"] == rows
+    assert ok["withheld_count"] == 0
 
 
 def test_verify_approved_execution_checks_lineage_and_policy():
@@ -286,7 +304,8 @@ def test_verify_approved_execution_checks_lineage_and_policy():
 def test_dashboard_template_handles_withheld_safely():
     html = (REPO_ROOT / "site" / "dashboard.template.html").read_text(encoding="utf-8")
     assert "disclosure_status" in html
-    assert "표 공개 보류 안내 (정상 결과)" in html
+    assert "표 공개 보류 안내" in html
+    assert "suppressed_below" not in html
 
 
 def test_cli_verify_execution_and_check_publish(tmp_path, capsys):
@@ -303,11 +322,14 @@ def test_cli_verify_execution_and_check_publish(tmp_path, capsys):
     assert "OK 승인 실행 검증" in capsys.readouterr().out
 
     rows_file = tmp_path / "rows.json"
-    rows_file.write_text(json.dumps({"rows": [{"group": "AP", "n": "<2"}, {"group": "PA", "n": 10}]}), encoding="utf-8")
-    cli_main(["check-publish", str(rows_file), "--min-cell-size", "2"])
+    rows_file.write_text(json.dumps({"rows": [{"group": "AP", "n": 1}, {"group": "PA", "n": 10}]}), encoding="utf-8")
+    cli_main(["check-publish", str(rows_file)])
     out = json.loads(capsys.readouterr().out)
-    assert out["disclosure_status"] == "withheld"
-    assert out["withheld_count"] == 1
+    assert out["disclosure_status"] == "publishable"
+    assert out["withheld_count"] == 0
+    # 예전 실행 틀이 넘기는 --min-cell-size 는 받되 무시한다.
+    cli_main(["check-publish", str(rows_file), "--min-cell-size", "5"])
+    assert json.loads(capsys.readouterr().out) == out
 
 
 def test_generated_research_workflows_have_no_empty_stubs_or_missing_fetch_data():

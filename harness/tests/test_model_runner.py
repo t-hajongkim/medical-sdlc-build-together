@@ -201,7 +201,7 @@ def _brute_auc(labels, scores):
     return sum(1.0 if p > n else 0.5 if p == n else 0.0 for p, n in pairs) / len(pairs)
 
 
-def test_score_column_adds_auc_with_small_cell_hiding(tmp_path):
+def test_score_column_adds_auc_unless_one_class_is_missing(tmp_path):
     repo, config = _repo(tmp_path, adapter=_score_adapter("[0.9, 0.2, 0.9, 0.4, 0.1, 0.7, 0.3, 0.6][i]"))
     result = run_model(SPEC, config, file_path=str(DATA), repo_root=repo, env=_env(tmp_path))
 
@@ -213,7 +213,7 @@ def test_score_column_adds_auc_with_small_cell_hiding(tmp_path):
     for cond in result["conditions"][1:]:
         sex = cond["name"].split("=")[1]
         y = [lab for lab, r in zip(labels, rows) if r[1] == sex]
-        if min(sum(y), len(y) - sum(y)) < 2:
+        if min(sum(y), len(y) - sum(y)) == 0:
             assert cond["metrics"]["auc"] is None
         else:
             s = [sc for sc, r in zip(scores, rows) if r[1] == sex]

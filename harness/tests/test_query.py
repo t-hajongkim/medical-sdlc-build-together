@@ -1,7 +1,7 @@
 """STEP 04a 승인 쿼리 실행기(core/query.py) 테스트."""
 import pytest
 
-from harness.core.query import QueryError, check_readonly, load_query, run_approved_query, suppress_rows
+from harness.core.query import QueryError, check_readonly, execute_query, load_query, run_approved_query
 
 
 def test_check_readonly_allows_select_and_with():
@@ -35,31 +35,27 @@ def test_load_query_blocks_traversal_and_raw_sql(tmp_path):
             load_query(bad, queries_dir=tmp_path)
 
 
-def test_suppress_rows_hides_small_counts():
-    rows = [{"group": "AP", "n": 10}, {"group": "RARE", "n": 2}, {"group": "ZERO", "n": 0}]
-    out = suppress_rows(rows, min_cell_size=5)
-    assert out == [
-        {"group": "AP", "n": 10},
-        {"group": "RARE", "n": "<5"},
-        {"group": "ZERO", "n": 0},
+def test_execute_query_reports_small_counts_as_numbers(tiny_source):
+    """D-031: 작은 숫자 숨김을 쓰지 않으므로 1건도 정수로 나온다."""
+    rows = execute_query(
+        tiny_source, "SELECT surgery_type, count(*) AS n FROM data GROUP BY surgery_type ORDER BY n DESC, surgery_type"
+    )
+    assert rows == [
+        {"surgery_type": "lobectomy", "n": 5},
+        {"surgery_type": "segmentectomy", "n": 2},
+        {"surgery_type": "pneumonectomy", "n": 1},
     ]
 
 
-def test_run_approved_query_on_csv_with_params_and_suppression(tmp_path, tiny_source, tiny_spec):
+def test_run_approved_query_on_csv_with_params(tmp_path, tiny_source, tiny_spec):
     (tmp_path / "by_sex.sql").write_text(
         "SELECT sex, count(*) AS n FROM data WHERE age >= :min_age GROUP BY sex ORDER BY sex",
         encoding="utf-8",
     )
-    tiny_spec["min_cell_size"] = 3
     res = run_approved_query(
         tiny_source, tiny_spec, "by_sex", {"min_age": 30}, queries_dir=tmp_path
     )
     assert res["query_name"] == "by_sex"
     assert res["params"] == {"min_age": 30}
     assert len(res["rows"]) >= 1
-    # 3 미만 건수는 숫자가 아니라 '<3' 으로 가려져야 한다
-    for row in res["rows"]:
-        if isinstance(row["n"], int):
-            assert row["n"] == 0 or row["n"] >= 3
-        else:
-            assert row["n"] == "<3"
+    assert all(isinstance(row["n"], int) for row in res["rows"])

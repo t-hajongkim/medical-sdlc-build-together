@@ -44,18 +44,17 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
   1. **실제 레포 공개 설정 조회 (하드코딩 금지):** GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
   2. **안전 데이터 연결:** `uses: ./.github/actions/fetch-data` (원본 데이터 보호 및 레포 정책 점검)
   3. **승인 쿼리와 공개 가능성 판정:**
-     - `python -m harness.core query ...` (`<k` 자동 숨김) -> `analysis.json`
-     - `python -m harness.core check-publish ... --min-cell-size <k>` -> `not_run` / `withheld` / `publishable` 3상태 판정
+     - `python -m harness.core query ...` (읽기 전용 집계) -> `analysis.json`
+     - `python -m harness.core check-publish ...` -> `not_run` / `publishable` 판정 (작은 숫자는 가리지 않음, D-031)
   4. **고정 모델 실행 (런타임 분기 0):**
      - 모델 ON: `bash research/scripts/prepare_model_input.sh` 실행 -> `execution-result.json`
      - 모델 OFF: `execution-result.json` (`status: "not_applicable"`) 기록
-  5. **논문 정보 정리와 자동 검사:**
-     - 고른 논문 1편의 정보를 후보 목록에서 찾아 `paper-dive.json` 생성 (`diffs`: `ok: true/false`로 우리에게 있는 것과 추가로 필요한 것 기록)
+  5. **선택 논문 자리 표시본과 자동 검사:**
+     - `harness.core.paper_dive.write_placeholder`로 `paper-dive.json` 자리 표시본(`generated_by: placeholder`) 생성: 고른 논문의 공개 초록, `diffs`(`ok: true/false`), 나머지 후보의 Introduction 수준 소개(`other_candidates`)
      - `verification.json`에는 **실제로 수행한 검사 결과만** 기록한다. 고정값 `passed: true` 금지.
        - `v-scope`: 계획의 이슈 번호와 승인 쿼리 이름이 실행 내용과 일치하는가
-       - `v-privacy`: k 미만 건수가 남아 있지 않고, 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
+       - `v-privacy`: 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
        - `passed`는 위 검사가 모두 통과일 때만 `true`, 실패 항목은 `blocking_issues`에 기록
-       - AI 독립 검토는 아직 없으므로 `verifier`에 "AI 독립 검토 미수행"을 명시
   6. **비공개 오프라인 대시보드 생성과 업로드:**
      - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (요약표, 후보 논문 21편, `paper-dive.json`, `figure.svg` 자동 인라인)
      - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)
@@ -63,7 +62,14 @@ YAML 4개를 백지에서 타이핑하지 말고, `research/config.json`을 작�
      - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --artifact-name research-report-<이슈> --out "$RUNNER_TEMP/pr.md"`
      - 본문 끝에 `Closes #<이슈 번호>`를 덧붙여 결과 PR 머지 시 원본 Issue가 자동으로 닫히게 한다
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
+     - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
   8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 어느 단계든 실패하면 원본 Issue에 실패한 단계, 원인 종류, 다음 할 일, 실행 기록 링크를 댓글로 단다. 수동 실행에서 이슈 번호 확인이 실패한 경우에도 입력한 번호의 Issue에 댓글을 단다.
 
-## 5. `.github/workflows/research-report.yml` (선택: 검증된 결과로 대시보드만 재빌드)
-- **역할:** GATE 3 머지 후 연구를 다시 실행하지 않고도 확정된 JSON만으로 비공개 `index.html` 아티팩트를 다시 생성할 때 사용 (`workflow_dispatch`로 `issue_number` 입력 -> `python -m harness.core bundle` -> `upload-artifact`).
+## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
+- **역할:** `workflow_dispatch` 입력 `issue_number`, 선택 `pr_number`, 선택 `branch`. `branch`(없으면 기본 브랜치)를 체크아웃해 `paper-dive check` -> `bundle` -> `upload-artifact`(덮어쓰기). `pr_number`가 있으면 `pr-body result`로 PR 본문을 다시 쓰고, AI 딥리서치 결과면 Issue에 댓글을 단다. `research-deep-dive`가 끝날 때 자동으로 부르고, 사람이 수동으로 돌려도 된다.
+
+## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)
+- Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive`로 `.lock.yml`을 다시 만든다 (컴파일 시 `research-report.yml`이 있어야 함).
+- Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)만 읽어 `research/analysis/<이슈>/paper-dive.json` 한 파일을 ELI5 6단계(`eli5`)와 근거(`sources`)로 채운다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
+- safe-outputs: `push-to-pull-request-branch`(제목 `[연구 결과와 검증]` PR, 허용 파일 `paper-dive.json`만) -> `dispatch-workflow`(`research-report`).
+- 형식: `harness/contracts/paper-dive.schema.json`. `generated_by: ai-deep-dive`이면 `eli5`와 `sources`가 필수.

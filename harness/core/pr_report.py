@@ -159,7 +159,6 @@ def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None 
         ]
 
     if profile:
-        k_val = profile.get("suppressed_below") or profile.get("min_cell_size") or "—"
         lines += [
             "",
             "### 3. 우리 데이터셋 요약 (승인된 요약표 기준)",
@@ -169,7 +168,6 @@ def plan_pr_body(plan: dict, *, profile: dict | None = None, paper: dict | None 
             f"| 기록 수 | {profile.get('n_records', '—')} |",
             f"| 대상자 수 | {profile.get('n_subjects', '—')} |",
             f"| 기록 단위 | {_esc(profile.get('record_unit', unit))} |",
-            f"| 소규모 인원 가리기 기준 | k = {k_val} ({k_val}건 미만 숨김) |",
         ]
 
     lines += [
@@ -231,16 +229,15 @@ def result_pr_body(
     disc = analysis.get("disclosure_status") or (execution or {}).get("disclosure_status") or "publishable"
     disc_ko = {
         "publishable": "공개 가능",
-        "withheld": "일부 표 공개 보류 (최소 숨김 기준 보호, 정상 결과)",
+        "withheld": "일부 표 공개 보류 (예전 결과)",
         "not_run": "미실행",
     }.get(disc, disc)
-    k = analysis.get("suppressed_below", "—")
 
     lines = [
         "## 연구 결과와 독립 검증 보고 (GATE 3)",
         "",
         f"- **데이터 적합성 판정:** `{verdict}` ({reason})",
-        f"- **결과 공개 상태:** **{disc_ko}** (소규모 인원 가리기 기준 `k={k}` 유지)",
+        f"- **결과 공개 상태:** **{disc_ko}** (집계 수치만 보고, 식별 정보 제외)",
     ]
     if artifact_name:
         if run_url:
@@ -299,6 +296,20 @@ def result_pr_body(
             lines.append(f"- **검토 범위:** {_esc(paper_dive.get('scope'))}")
         if paper_dive.get("summary"):
             lines.append(f"- **핵심 요약:** {_esc(paper_dive.get('summary'))}")
+        if paper_dive.get("generated_by") == "ai-deep-dive":
+            lines.append("- **작성:** AI 딥리서치 (ELI5 6단계, 대시보드에서 전체 내용 확인)")
+        else:
+            lines.append("- **작성:** 자리 표시본 (AI 딥리서치 진행 중 또는 미실행. 끝나면 이 본문이 다시 만들어집니다)")
+        eli5 = paper_dive.get("eli5") or {}
+        if eli5.get("goal"):
+            lines.append(f"- **핵심 목표:** {_esc(eli5.get('goal'))}")
+        flow = eli5.get("flow") or {}
+        if flow.get("input") and flow.get("output"):
+            parts = [flow.get("input"), *(flow.get("process") or []), flow.get("output")]
+            lines.append("- **흐름:** " + " → ".join(_esc(s) for s in parts))
+        if eli5.get("summary5"):
+            lines += ["", "**5줄 요약:**"]
+            lines += [f"{i}. {_esc(s)}" for i, s in enumerate(eli5["summary5"], 1)]
         diffs = paper_dive.get("diffs") or []
         if diffs:
             lines += ["", "| 충족 여부 | 우리 데이터와 논문의 차이점 및 추가 필요 요건 |", "|---|---|"]

@@ -1,5 +1,7 @@
 """데모 컨테이너로 실제처럼 (완료 기준 3 · 5). CI 에서 항상, 로컬은 DEMO_DB=1 일 때만."""
 import json
+from importlib import import_module
+from io import BytesIO
 
 import pytest
 
@@ -24,6 +26,24 @@ def demo():
 def test_demo_passes_checks(demo):
     spec, source = demo
     assert run_checks(source, spec) == []
+
+
+def test_demo_png_preparation(demo):
+    from PIL import Image
+
+    prepare_png = import_module("data.container-example.images").prepare_png
+    _, source = demo
+    count = 0
+    with source.conn.transaction(), source.conn.cursor("demo_png_batches") as cursor:
+        cursor.itersize = 4
+        cursor.execute("SELECT image_data FROM llm.hospital")
+        for (blob,) in cursor:
+            with Image.open(BytesIO(prepare_png(blob))) as image:
+                image.load()
+                assert image.mode == "L" and image.size == (1024, 1024)
+                assert not image.info
+            count += 1
+    assert count == 272
 
 
 def test_demo_profile_matches_record(demo):

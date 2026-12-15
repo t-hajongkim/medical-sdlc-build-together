@@ -43,9 +43,9 @@ description: 의료진(비개발자)에게 계획, PR 요약, 설정 변경을 �
 | OIDC / Secrets | 기관 계정 로그인 / 비밀 설정 |
 | JSON Schema / Contract | 파일 양식 (정해진 양식) |
 | Mock / Fixture / Synthetic | 테스트 데이터 |
-| min_cell_size / Suppression | 소규모 인원 가리기 (5명 미만 숨김) |
+| Aggregate | 집계 수치 (그룹별 건수와 지표, 작은 숫자도 그대로 표시) |
 | subject_key | 가명 환자 번호 |
-| withheld | 비공개 숨김 항목 |
+| withheld | 공개 보류 (예전 결과에만 나타남) |
 | blocked_capability | 현재 장비로 실행 불가 (GPU 필요) |
 | 403 / 404 오류 | 권한 없음 / 파일이나 설정을 찾을 수 없음 |
 

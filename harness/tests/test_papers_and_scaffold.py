@@ -258,7 +258,7 @@ def test_research_run_issue_number_from_changed_plan(tmp_path):
 
 def _verification_doc(tmp_path, analysis_rows, *, query_name="cohort_by_view", candidates=True):
     _, steps = _run_steps(tmp_path, {"specialty": "영상의학과", "query_name": "cohort_by_view", "min_cell_size": 2})
-    script = steps["STEP 04b 논문 정보 정리와 자동 검사"]["run"]
+    script = steps["STEP 04b 선택 논문 자리 표시본과 자동 검사"]["run"]
     code = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
     work = tmp_path / "work"
     base = work / "research/analysis/5"
@@ -283,7 +283,7 @@ def test_research_run_verification_reflects_real_checks(tmp_path):
     assert "미수행" in ok["verifier"]
 
     small = _verification_doc(tmp_path / "small", [{"view": "AP", "n": 1}])
-    assert small["passed"] is False and small["blocking_issues"]
+    assert small["passed"] is True and small["blocking_issues"] == []
 
     leak = _verification_doc(tmp_path / "leak", [{"view": "AP", "n": 10, "memo": "a@b.com"}])
     assert {c["id"]: c["passed"] for c in leak["checks"]}["v-privacy"] is False
@@ -423,3 +423,15 @@ def test_failure_comment_names_stage_and_next_action(tmp_path):
 
     fetch = comment_for("fetch_retry")
     assert "데이터 연결 (fetch-data)" in fetch and "일시적인 오류" in fetch
+
+
+def test_research_run_dispatches_ai_deep_dive_and_report_accepts_pr(tmp_path):
+    wf, _ = _run_steps(tmp_path, {"specialty": "영상의학과"})
+    text = (tmp_path / ".github/workflows/research-run.yml").read_text(encoding="utf-8")
+    assert wf["permissions"]["actions"] == "write"
+    assert "write_placeholder" in text
+    assert "gh workflow run research-deep-dive.lock.yml" in text
+    report = yaml.safe_load((tmp_path / ".github/workflows/research-report.yml").read_text(encoding="utf-8"))
+    inputs = (report.get("on") or report.get(True))["workflow_dispatch"]["inputs"]
+    assert {"issue_number", "pr_number", "branch"} <= set(inputs)
+    assert "paper-dive check" in (tmp_path / ".github/workflows/research-report.yml").read_text(encoding="utf-8")

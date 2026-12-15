@@ -1,6 +1,6 @@
 ---
 name: build-model
-description: STEP 05 Build-time 고정 모델 1종(Actions CPU Custom 또는 Azure Foundry) 확정, 1회 연결 점검, 데이터 변환 스크립트(.sh) 생성을 구축한다.
+description: STEP 05에서 ZeroR, DenseNet121(계획만), Self-hosted 지참 모델, 모델 없음 중 하나를 안내하고 승인된 실행 경로만 연결한다.
 ---
 
 # STEP 05 고정 모델과 변환 스크립트 구축 (Build Model, 선택 옵션)
@@ -8,17 +8,37 @@ description: STEP 05 Build-time 고정 모델 1종(Actions CPU Custom 또는 Azu
 ## 목표
 Build-time 채팅에서 확정한 **고정 모델 1종**과 **데이터-모델 변환·세팅 스크립트(`.sh`)**를 미리 연결해, 런타임 분기 없이 안정적으로 실행되는 경로를 구축한다. (모델 옵션을 `none`으로 선택한 연구는 이 단계를 건너뛰고 `not_applicable`로 기록한다.)
 
-## 합의할 항목 (Build-time 1회 고정, D-021)
-1. **고정 모델 1종 선택 및 1회 연결 점검:**
-   - **내장 데모 (추천 A):** `demo-cpu-majority-baseline`은 다수 클래스 분류기(ZeroR)다. 흉부 X선 프리셋에서 `No Finding` 라벨이 절반 이상이면 모든 영상에 그 라벨을, 아니면 모두 반대를 예측한다. 그룹 열은 평가용이며 영상 픽셀이나 환자 특성은 학습하지 않는다. GitHub Actions CPU는 이 모델의 실행 환경이다.
-   - **원칙 (연구자 지참 B):** 실제 연구에서는 연구자 본인이 쓸 모델(Actions CPU Custom 또는 Azure AI Foundry)을 가져온다.
-   - **모델 미적용 (C):** 모델 없이 문헌 딥다이브와 승인 집계만 진행할 때는 `not_applicable`로 기록한다.
-   - 채팅 단계에서 `python -m harness.core check-target <target>`으로 연결 가능 여부를 **1회 사전 점검**하고, 런타임에서는 모델/환경 분기를 하지 않는다.
+## 처음 선택할 때 (D-034)
+이미 합의한 모델이 있으면 다시 묻지 않는다. 이전 선택은 당시의 모델명과 설명으로 해석하고, 과거의 B/C를 새 번호로 바꾸지 않는다. 아직 정하지 않았다면 아래처럼 한 번에 한 가지를 묻는다.
+
+> 이번 연구에서 어떤 모델을 쓸지 정할 차례입니다.
+>
+> 제공된 데모로 처음 실습한다면 결과를 이해하기 쉬운 A를 추천합니다.
+>
+> - **A. ZeroR (데모 추천)** — 가장 흔한 답을 모두에게 적용하는 비교 기준입니다. 영상을 판독하지 않습니다.
+> - **B. DenseNet121 (계획만)** — 영상의 픽셀을 보는 모델입니다. 아직 실행할 수 없어 계획만 남기고 멈춥니다.
+> - **C. Self-hosted (기관에서 실행)** — 기관 컴퓨터에서 연구자가 준비한 모델을 씁니다. 어떤 모델인지 따로 확인합니다.
+> - **D. 모델 없음** — 모델 예측 없이 논문 검토와 승인된 집계만 진행합니다.
+>
+> A/B/C/D 중 하나를 골라 주세요.
+
+## 선택 처리와 승인
+- **B는 여기서 중단한다.** DenseNet121 추론은 미구현이다. `research/specs/decisions.md`에 희망 모델과 보류 사유만 기록한다. 영상 정제는 추론이 아니다. `research/config.json` 작성·변경, `check-target` 등 점검, 변환 스크립트와 워크플로 조립, 완료 처리를 하지 않는다. ZeroR이나 `none`으로 자동 대체하지 않는다. 보류를 유지하거나 사용자가 A/C/D를 명시적으로 다시 선택한 뒤에만 해당 경로로 진행한다.
+- **A:** 제공된 흉부 X선 데모의 `demo-cpu-majority-baseline`은 다수 클래스 분류기(ZeroR)다. `No Finding` 라벨이 절반 이상이면 모든 영상에 그 라벨을, 아니면 모두 반대를 예측한다. 그룹 열은 평가용이며 영상 픽셀이나 환자 특성은 학습하지 않는다. GitHub Actions CPU는 실행 환경이다.
+- **C:** 한 번에 하나씩 정확한 모델명·버전, 필요한 입력 열과 형식, 기관 실행기(러너) 준비 상태를 확인한다. 승인된 열 정의와 대조하고 라벨, 대상자 번호, 식별 정보, 자유 텍스트는 예측 입력에서 제외한다. 기관 담당자와 `MEDICAL_DATA_RUNNER`의 라벨, 해당 러너의 가용성, 모델 파일 접근 가능 여부를 확인한다. 확인되지 않으면 보류한다. `self-hosted`는 실행 위치이지 모델명이나 `check-target` 값이 아니다. `self-hosted-file`은 파일 위치이며 러너를 지정하지 않는다.
+- **D:** `fixed_model.name`과 `fixed_model.target`은 모두 `none`이다. 변환 스크립트를 만들지 않고 모델 결과는 `not_applicable`로 기록한다. 보류나 실행 실패와 구분한다.
+- **기존 지참 모델:** 명시적으로 선택한 Actions CPU Custom 또는 Azure AI Foundry는 기존 모델명과 승인된 실행 경로를 유지한다. 기관 실행기로 강제 변경하거나 예시 모델로 대체하지 않는다.
+
+설정이나 조립 전에 **모델 / 입력 / 실행 위치 / 지표 / 한계**를 쉬운 말로 요약하고 한 번에 승인 여부만 묻는다. 예: “ZeroR은 소견 라벨의 빈도로 답을 정하고 촬영 방향별로 비교합니다. GitHub 실행기에서 전체 정답률과 양성·음성을 각각 맞힌 비율을 봅니다. 영상 판독 능력은 알 수 없습니다.” 지참 모델은 실제 확인한 내용으로 바꾸고, 양성 확률(`score`)과 공개 가능한 양성·음성 건수가 있을 때만 구분 능력(AUC)을 안내한다. D는 예측 입력·모델 실행 위치·성능 지표가 없고 집계만으로 예측 성능을 판단할 수 없다고 설명한다.
+
+## 승인 후 연결 (Build-time 1회 고정, D-021)
+1. **실행 환경 1회 점검:**
+   - 승인된 경로에만 `python -m harness.core check-target <target>`을 한 번 실행한다. A와 C의 D-030 CPU 경로는 `github-actions-cpu`, 기존 Foundry 경로는 `azure-ai-foundry`, D는 `none`이다. CPU 점검 통과는 기관 러너 연결이나 실제 추론 성공을 보장하지 않는다. 준비되지 않았으면 중단하고 런타임에서 모델이나 환경을 바꾸지 않는다.
    - 모델이나 데이터 스키마가 바뀌면 런타임에서 분기하지 않고 채팅으로 새 파이프라인을 다시 생성한다.
-2. **데이터-모델 변환 스크립트(`.sh`) 사전 생성:**
+2. **모델을 실행할 때만 데이터-모델 변환 스크립트(`.sh`) 사전 생성:**
    - 내장 데모의 연령대, 성별, 촬영 방향 비교는 `python -m harness.demo_model.prepare_build`가 기존 `harness/demo_model/prepare_model_input.sh`를 호출하는 연결 스크립트를 생성한다. 내장 경로에서는 `.sh`를 새로 작성하지 않는다.
    - 고정된 입력 데이터 스키마(`data-profile.json`)와 고정된 모델의 입력 포맷을 맞추는 컨버터 스크립트(`research/scripts/prepare_model_input.sh`)를 Build-time에 생성한다.
-   - **연구자 지참 모델(B)은 실행기를 새로 작성하지 않는다:** `harness/examples/external-zeror/`의 `model.json`, `predict.py`를 `research/model/`로, `prepare_model_input.sh`를 `research/scripts/`로 복사한 뒤 `model.json`의 입력 열, 라벨, 모델 파일 위치와 어댑터의 예측 부분만 바꾼다. 모델 파일은 `repo`(작은 파일), `self-hosted-file`(`MODEL_LOCAL_PATH`), `azure-blob`(`MODEL_STORAGE_PATH`) 중 하나이며 pickle, joblib, torch 형식은 쓰지 않는다. `python -m harness.model_runner check`로 점검한다. (D-030, `harness/build-protocol.md`)
+   - **C와 기존 D-030 지참 모델은 공통 실행기를 유지한다.** 기존 연결 파일은 덮어쓰지 않는다. 새로 연결할 때만 `harness/examples/external-zeror/`의 `model.json`, `predict.py`를 `research/model/`로, `prepare_model_input.sh`를 `research/scripts/`로 복사한다. 실제 모델명, 입력 열, 라벨, 모델 파일 위치와 어댑터의 예측 부분을 맞춘다. `fixed_model.name`은 `model.json`의 `name`과 일치시킨다. 모델 파일은 `repo`(작은 파일), `self-hosted-file`(`MODEL_LOCAL_PATH`), `azure-blob`(`MODEL_STORAGE_PATH`) 중 하나이며 pickle, joblib, torch 형식은 쓰지 않는다. `python -m harness.model_runner check`로 점검한다. (D-030, `harness/build-protocol.md`)
    - 스크립트에는 `set -euo pipefail`을 포함하고, 비밀번호·토큰·원본 환자 데이터를 하드코딩하지 않는다.
 3. **조건별 실행과 재현성:**
    - 의존성 버전을 고정하고, 모델 가중치 출처와 라이선스를 명시한다.

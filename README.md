@@ -7,7 +7,7 @@
 
 완성된 특정 과 파이프라인을 그대로 가져다 쓰는 대신, **안전한 데이터 바닥과 협업 규칙**만 미리 깔아 두고 우리 과에 맞는 연구 파이프라인 실행 틀을 의료진과 AI가 채팅으로 함께 조립하는 템플릿입니다.
 
-코드를 직접 쓰지 않으셔도 됩니다. **1단계(Build Together)**에서 `안녕` 또는 `같이 만들어줘` 한 줄로 시작해 A/B/C 선택지만 고르면 실행 워크플로가 하나의 Draft PR로 조립되고, **2단계(Run Pipeline)**에서 실제 논문 추천, 딥리서치, 고정 모델 비교, 비공개 대시보드까지 단계별 승인으로 실행합니다.
+코드를 직접 쓰지 않으셔도 됩니다. **1단계(Build Together)**에서 `안녕` 또는 `같이 만들어줘` 한 줄로 시작해 연구 조건을 정하면 실행 워크플로가 하나의 Draft PR로 조립되고, **2단계(Run Pipeline)**에서 논문 추천, 딥리서치, 선택한 모델 평가, 비공개 대시보드까지 단계별 승인으로 실행합니다.
 
 > **실습 안내 (2단계 분리):**
 > - **[Part 1. Build Together (instructions-build.md)](instructions-build.md)** — 저장소 복사부터 채팅으로 파이프라인 틀 조립 및 1회 Merge까지
@@ -15,7 +15,7 @@
 
 ## 1단계: 어떻게 함께 만드나요 (Build Together)
 
-내 비공개 저장소의 **Agents 탭(`medical-sdlc-builder`)**에서 한 번에 한 질문씩 A/B/C 선택지로 **데이터 소스(Input)와 고정 모델 옵션(Output: 기본 데모 모델 / 내 모델 / 모델 없음)**을 확정합니다. Builder가 실제 연구를 돌릴 **이슈 양식과 실행 워크플로(`.github/workflows/research-*.yml`), 승인 쿼리, `.sh` 변환 스크립트, 테스트**를 하나의 Draft PR에 누적하고, 독립 검수(`medical-sdlc-reviewer`)를 거쳐 딱 1번 승인(Merge)합니다.
+내 비공개 저장소의 **Agents 탭(`medical-sdlc-builder`)**에서 데이터와 분석 방식을 한 번에 하나씩 정합니다. 첫 모델 질문은 **A. ZeroR / B. DenseNet121(계획만 가능) / C. Self-hosted(기관에서 실행할 내 모델) / D. 모델 없음**입니다. 실행 조건이 확정되면 Builder가 이슈 양식, 워크플로, 승인 쿼리, 필요한 모델 연결 스크립트와 테스트를 하나의 Draft PR에 모읍니다. 독립 검수(`medical-sdlc-reviewer`) 후 한 번에 승인(Merge)합니다.
 
 ![Medical SDLC Build Together 함께 만들기 흐름](site/build-loop.svg)
 

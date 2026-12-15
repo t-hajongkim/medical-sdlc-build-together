@@ -18,6 +18,7 @@ from harness.core import gates
 from harness.core.bundle import BundleError, create_bundle
 from harness.core.capability import assess_capability, check_build_time_target
 from harness.core.checks import role_counts, run_checks
+from harness.core.paper_dive import PaperDiveError, validate_dive, write_placeholder
 from harness.core.papers import collect_papers
 from harness.core.profile import profile, same_content, summary_markdown
 from harness.core.pr_report import (
@@ -95,7 +96,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     cp = sub.add_parser("check-publish")
     cp.add_argument("rows_json")
-    cp.add_argument("--min-cell-size", type=int, required=True)
+    cp.add_argument("--min-cell-size", type=int, default=None,
+                    help="사용하지 않음 (D-031). 예전 실행 틀 호환용으로만 받고 무시합니다.")
 
     pb = sub.add_parser("pr-body")
     pb.add_argument("kind", choices=["candidates", "plan", "result"])
@@ -125,6 +127,12 @@ def _build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("scaffold-workflows")
     sc.add_argument("config")
     sc.add_argument("--root", default=".")
+
+    pd = sub.add_parser("paper-dive")
+    pd.add_argument("action", choices=["placeholder", "check"])
+    pd.add_argument("target", help="placeholder: 이슈 폴더, check: paper-dive.json")
+    pd.add_argument("--recommended", default="research/recommended")
+    pd.add_argument("--require-ai", action="store_true", help="check 시 generated_by=ai-deep-dive 여야 통과")
 
     bn = sub.add_parser("bundle")
     bn.add_argument("issue_dir")
@@ -270,7 +278,7 @@ def _cmd_verify_execution(a: argparse.Namespace) -> None:
 def _cmd_check_publish(a: argparse.Namespace) -> None:
     raw = json.loads(Path(a.rows_json).read_text(encoding="utf-8"))
     rows = raw.get("rows", []) if isinstance(raw, dict) else raw
-    verdict = check_publishability(rows, a.min_cell_size)
+    verdict = check_publishability(rows)
     print(json.dumps(verdict, ensure_ascii=False, indent=2))
 
 
@@ -332,6 +340,28 @@ def _cmd_scaffold_workflows(a: argparse.Namespace) -> None:
     print(f"OK 실행 틀 {len(created)}개 생성: {', '.join(created)}")
 
 
+def _cmd_paper_dive(a: argparse.Namespace) -> None:
+    if a.action == "placeholder":
+        try:
+            out = write_placeholder(a.target, a.recommended)
+        except PaperDiveError as error:
+            _fail(str(error))
+        print(f"OK {out} (자리 표시본, AI 딥리서치 전)")
+        return
+    target = Path(a.target)
+    if target.is_dir():
+        target = target / "paper-dive.json"
+    if not target.is_file():
+        _fail(f"paper-dive.json이 없습니다: {target}")
+    doc = json.loads(target.read_text(encoding="utf-8"))
+    problems = validate_dive(doc)
+    if a.require_ai and doc.get("generated_by") != "ai-deep-dive":
+        problems.append("generated_by: AI 딥리서치 결과(ai-deep-dive)가 아닙니다.")
+    if problems:
+        _fail("paper-dive 형식 오류:\n" + "\n".join(f"- {x}" for x in problems))
+    print(f"OK {a.target} ({doc.get('generated_by')})")
+
+
 def _cmd_bundle(a: argparse.Namespace) -> None:
     try:
         manifest = create_bundle(a.issue_dir, a.out)
@@ -382,6 +412,7 @@ HANDLERS = {
     "issue-comment": _cmd_issue_comment,
     "collect-papers": _cmd_collect_papers,
     "scaffold-workflows": _cmd_scaffold_workflows,
+    "paper-dive": _cmd_paper_dive,
     "bundle": _cmd_bundle,
     "progress": _cmd_progress,
     "gate0": _cmd_gate0,

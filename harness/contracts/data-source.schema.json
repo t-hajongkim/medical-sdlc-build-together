@@ -4,7 +4,7 @@
   "title": "data-source (데이터 원천 설명서)",
   "description": "연구자나 병원 IT가 미리 준비해 넣는 설명서. 데이터 값과 접속 정보는 절대 들어가지 않는다. 저장소 위치는 레포 변수의 '이름'만 적는다.",
   "type": "object",
-  "required": ["type", "format", "record_unit", "columns", "min_cell_size", "approval"],
+  "required": ["type", "format", "record_unit", "columns", "approval"],
   "additionalProperties": false,
   "properties": {
     "record_unit": {
@@ -46,9 +46,9 @@
       "maxContains": 1
     },
     "min_cell_size": {
-      "description": "이보다 작은 칸은 요약과 조회 결과에서 숨긴다. 데모 2, 실데이터 5 이상 권장.",
+      "description": "사용하지 않음 (D-031). 예전 설명서 호환용으로만 허용",
       "type": "integer",
-      "minimum": 2
+      "minimum": 1
     },
     "extracted_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "sha256": {

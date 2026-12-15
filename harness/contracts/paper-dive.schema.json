@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "paper-dive.schema.json",
+  "title": "선택 논문 딥리서치 (STEP 04b)",
+  "description": "선택 논문 1편을 ELI5 6단계로 풀어 쓴 딥리서치와, 선택하지 않은 후보 논문의 소개. 자리 표시본(placeholder)은 Run이 만들고, AI 딥리서치(ai-deep-dive)가 같은 파일을 채운다.",
+  "type": "object",
+  "required": ["issue_number", "generated_by", "title", "url", "scope"],
+  "properties": {
+    "issue_number": { "type": "integer", "minimum": 1 },
+    "generated_by": {
+      "description": "placeholder: 공개 초록만 옮긴 자리 표시본. ai-deep-dive: AI가 논문 원문과 승인 집계를 읽고 6단계를 채운 결과.",
+      "enum": ["placeholder", "ai-deep-dive"]
+    },
+    "generated_at": { "type": "string" },
+    "title": { "type": "string", "minLength": 1 },
+    "authors": { "type": "array", "items": { "type": "string" } },
+    "venue": { "type": "string" },
+    "year": { "type": ["integer", "string"] },
+    "url": { "type": "string" },
+    "abstract": { "type": "string" },
+    "scope": { "type": "string", "description": "무엇을 읽고 썼는지 (예: 공개 초록, 오픈 액세스 원문)" },
+    "summary": { "type": "string" },
+    "eli5": {
+      "type": "object",
+      "required": ["goal", "flow", "steps", "why", "failures", "summary5"],
+      "additionalProperties": false,
+      "properties": {
+        "goal": { "type": "string", "minLength": 1, "description": "[1] 문제와 논문의 핵심 목표" },
+        "flow": {
+          "type": "object",
+          "description": "[2] 입력 → 과정 → 출력 흐름",
+          "required": ["input", "process", "output"],
+          "additionalProperties": false,
+          "properties": {
+            "input": { "type": "string", "minLength": 1 },
+            "process": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "output": { "type": "string", "minLength": 1 }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "description": "[3] 단계별 설명 (12살 버전과 전문가 버전)",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["title", "kid", "expert"],
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "kid": { "type": "string", "minLength": 1 },
+              "expert": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "why": {
+          "type": "array",
+          "description": "[4] 왜 이 방법인가 (다른 방법과 비교)",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["alternative", "comparison"],
+            "additionalProperties": false,
+            "properties": {
+              "alternative": { "type": "string", "minLength": 1 },
+              "comparison": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "failures": {
+          "type": "array",
+          "description": "[5] 오답과 실패 사례, 그 이유",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["case", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "case": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "summary5": {
+          "type": "array",
+          "description": "[6] 전체 요약 5줄",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "diffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ok", "text"],
+        "properties": { "ok": { "type": "boolean" }, "text": { "type": "string" } }
+      }
+    },
+    "requirements": { "type": "array", "items": { "type": "string" } },
+    "sources": {
+      "type": "array",
+      "description": "딥리서치에 쓴 자료. 논문에 관한 주장마다 근거 링크가 있어야 한다.",
+      "items": {
+        "type": "object",
+        "required": ["label", "url"],
+        "properties": { "label": { "type": "string" }, "url": { "type": "string" } }
+      }
+    },
+    "other_candidates": {
+      "type": "array",
+      "description": "선택하지 않은 후보 논문의 Introduction 수준 소개",
+      "items": {
+        "type": "object",
+        "required": ["title", "intro"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "venue": { "type": "string" },
+          "year": { "type": ["integer", "string"] },
+          "url": { "type": "string" },
+          "intro": { "type": "string" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "generated_by": { "const": "ai-deep-dive" } } },
+      "then": { "required": ["eli5", "sources"] }
+    }
+  ]
+}

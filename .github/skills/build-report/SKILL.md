@@ -18,7 +18,7 @@ description: STEP 06 분야별 평가지표, 오류 사례, 한계를 묶어 Pri
    - 흉부외과 예: 합병증 발생률, 생존곡선, 보정(Calibration), 하위군별 비교
 3. **과장 방지 규칙:**
    - 모든 수치 옆에 표본 수(`n`)와 근거 파일을 함께 적는다.
-   - 소규모 칸(`n < min_cell_size`)은 숨김 규칙을 그대로 유지한다.
+   - 표본 수가 적은 칸은 수치를 그대로 보고하되 해석 한계를 함께 적는다.
    - 관측된 차이를 인과관계로 쓰지 않는다.
 4. **결과 전달 방식 (D-009):**
    - Private 레포에서는 **GitHub Actions 아티팩트 묶음** 다운로드를 기본값으로 한다.
@@ -26,4 +26,4 @@ description: STEP 06 분야별 평가지표, 오류 사례, 한계를 묶어 Pri
 
 ## 산출물과 검증 (Build Together)
 - `.github/workflows/research-run.yml` 마지막 단계에서 `python -m harness.core bundle`을 호출해 오프라인 대시보드(`index.html`)를 생성하고, `actions/upload-artifact`로 **비공개 결과 묶음을 자동 업로드**하도록 연결한다.
-- `harness/tests/`에 소규모 칸 숨김, 공개 보류(`withheld`) 처리, 필수 한계 문구 포함 여부를 검증하는 테스트를 추가한 뒤, `medical-sdlc-reviewer` 최종 검수를 거쳐 의료진에게 1회 승인을 요청한다.
+- `harness/tests/`에 식별 정보 미노출, 필수 한계 문구 포함 여부를 검증하는 테스트를 추가한 뒤, `medical-sdlc-reviewer` 최종 검수를 거쳐 의료진에게 1회 승인을 요청한다.
