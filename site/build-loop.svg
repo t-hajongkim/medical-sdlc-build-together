@@ -14,7 +14,7 @@
   <path fill="#eef5fa" d="M0 70H1040V142H0ZM0 214H1040V286H0ZM0 358H1040V430H0Z"/>
   <g class="steps">
     <text class="step" x="32" y="114">01　대화 시작</text>
-    <text x="261" y="114">Agents에서 medical-sdlc-builder를 선택하고 “같이 만들어줘”를 입력합니다.</text>
+    <text x="261" y="114">Agents → medical-sdlc-builder → “우리 과에 맞는 연구 환경을 만들어줘”</text>
     <text class="step" x="32" y="186">02　조건 선택</text>
     <text x="261" y="172">분야 → 목적과 비교 기준 → 모델과 실행 환경 → 검색 출처와 주기 확인</text>
     <text class="note" x="261" y="201">기본은 CPU입니다. Azure Foundry GPU는 준비 점검만 가능합니다.</text>
@@ -23,10 +23,10 @@
     <text x="561" y="258">계획과 흐름도에 동의한 뒤에만 답합니다.</text>
     <text class="step" x="32" y="330">04　검사 허용</text>
     <text class="button" x="261" y="330">Approve workflows to run</text>
-    <text x="561" y="330">표준본과 대조합니다. 요청이 뜨면 허용하세요.</text>
+    <text x="561" y="330">변경을 확인하고 승인 요청이 보일 때만 누릅니다.</text>
     <text class="step" x="32" y="402">05　구축 PR 반영</text>
     <text class="button" x="261" y="402">Merge pull request</text>
-    <text x="561" y="402">최신 검사 통과 후 반영하면 추천이 시작됩니다.</text>
+    <text x="561" y="402">검수와 검사 통과 후 Confirm merge → Merged</text>
   </g>
-  <text class="note" x="32" y="474">Approve once는 도구 한 번만 허용합니다. 계획을 바꾸려면 조립 전에 수정된 계획을 다시 확인하세요.</text>
+  <text class="note" x="32" y="474">Approve once는 도구 한 번만 허용합니다. 구축 PR 반영 후 실행 권한이 있으면 논문 검색이 시작됩니다.</text>
 </svg>

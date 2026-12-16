@@ -1,143 +1,268 @@
-# 처음 한 번, 우리 과의 연구 환경 만들기
+# Part 1. Build Together 실습 안내 (파이프라인 함께 만들기)
 
-[처음 화면](README.md) → **1. 함께 만들기** → [2. 논문으로 실습하기](instructions-run.md)
+GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. 구축 PR을 반영하면 [Part 2. 연구 실행](instructions-run.md)으로 넘어가세요.
+화면을 누르면 크게 볼 수 있습니다. 저장소 이름과 번호는 본인 화면을 기준으로 보세요.
 
-**준비물은 GitHub 계정과 Copilot을 쓸 수 있는 환경입니다.** 개인 Public 복사본과 제공 데모로 진행합니다. Enterprise 가입, 병원 자료, 서명이나 키 준비는 필요 없습니다.
+> **원본 템플릿에서는 Actions를 켜지 마세요.** 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하고 Pages는 꺼 두세요.
+>
+> Issue, PR, Actions 로그와 Artifact는 공개될 수 있습니다. 공개 논문과 허용된 집계만 남기세요. 개별 영상, 행, 점수와 민감정보는 올리거나 AI에 보내지 마세요. 기관 자료는 사용 승인을 받은 별도 Private 저장소에서만 다루며 이번 실습에는 넣지 않습니다.
 
-[내 복사본](#1-내-저장소-만들기) → [Pages 확인](#pages) → [검토 요청 허용](#permissions) → [환경 점검](#setup) → [데모 선택](#data) → [요약표](#profile) → [Builder 대화](#builder) → [최종 반영](#finish)
+## 목차
+
+- [0. 전체 순서와 버튼 정리](#0-전체-순서와-버튼-정리)
+- [1. 내 저장소 만들기](#1-내-저장소-만들기)
+- [2. 기본 설정 확인 (처음 한 번만)](#2-기본-설정-확인-처음-한-번만)
+- [3. 환경 점검 실행하기 (Setup check)](#3-환경-점검-실행하기-setup-check)
+- [4. 데이터 고르기 (GATE 0)](#4-데이터-고르기-gate-0)
+- [5. 데이터 요약표 확인하고 승인하기 (STEP 01)](#5-데이터-요약표-확인하고-승인하기-step-01)
+- [6. Agents 채팅으로 우리 과 파이프라인 틀 조립하기](#6-agents-채팅으로-우리-과-파이프라인-틀-조립하기)
+- [7. 자동 안전 검사 승인하고 최종 반영하기 (1회 Merge)](#7-자동-안전-검사-승인하고-최종-반영하기-1회-merge)
+- [8. Build 단계에서 막혔을 때](#8-build-단계에서-막혔을-때)
+
+---
+
+## 0. 전체 순서와 버튼 정리
+
+### 0-1. 전체 흐름 한눈에 보기
+
+![Medical SDLC Build Together 실습 전체 순서](site/walkthrough-flow.svg)
+
+- **처음이라면** 제공 데모를 고르고 촬영 방향을 비교해 보세요. 모델은 영상을 판독하지 않는 단순 비교 기준인 ZeroR을 추천합니다.
+- **준비:** 데이터 선택과 요약표는 AI 없이 처리합니다. 두 검토 요청(PR)을 각각 확인하고 반영합니다. Builder는 승인된 요약표로 연구 조건을 논의합니다.
+- **구축:** 채팅에서 계획을 승인하면 Builder가 연구 요청 양식과 자동 작업을 하나의 구축 PR에 모읍니다. **1회 Merge는 이 구축 PR만** 뜻합니다.
+
+### 0-2. 화면별로 할 일
+
+| 탭 | 열어 둘 화면 | 언제 보나요 |
+|---|---|---|
+| **탭 1 (작업)** | 내 저장소의 Issues 또는 Pull requests | 데이터 선택, 검토 요청(PR) 확인, 최종 반영(Merge) |
+| **탭 2 (진행 확인)** | 같은 저장소의 Actions | 자동 작업 진행 상태 확인 |
+| **탭 3 (대화)** | 내 저장소의 **Agents 탭** | Builder의 질문에 답해 파이프라인 틀을 조립할 때 |
+
+---
 
 ## 1. 내 저장소 만들기
 
-1. [원본 템플릿](https://github.com/t-hajongkim/medical-sdlc-build-together) 오른쪽 위 **Use this template → Create a new repository**를 누르세요. [버튼 위치 보기](site/img/01-01-use-this-template.png)
-2. **Owner**에서 내 계정을 고르고 **Repository name**에 `my-medical-sdlc`처럼 공백 없는 이름을 적으세요.
-3. **Public → Create repository**를 누르세요. 상단에 **내 계정 / 내가 지은 이름**과 **Public**이 보이면 내 복사본입니다. 원본의 Actions는 켜거나 실행하지 마세요.
+**현재 화면: 원본 템플릿 저장소**
 
-> **Public에서는 제공 데모 `demo-postgres`만 사용합니다.** NIH 공개 흉부 X선과 합성 운영 정보로 구성됩니다. 요청, 댓글, 검토 내용, 실행 기록과 파일이 공개될 수 있습니다. 공개 논문과 허용된 집계 외에 개별 영상, 행, 점수, 환자 정보나 비밀 설정을 올리거나 AI에 보내지 마세요.
+1. GitHub에 로그인하고 [원본 템플릿](https://github.com/t-hajongkim/medical-sdlc-build-together)을 여세요.
+2. 오른쪽 위 초록색 **Use this template** → **Create a new repository**를 누릅니다.
 
-<a id="pages"></a>
-## 2. 웹사이트가 꺼져 있는지 확인하기
+[![Use this template 메뉴에서 Create a new repository 선택](site/img/01-01-use-this-template.png)](site/img/01-01-use-this-template.png)
 
-내 복사본 상단 **Settings**를 누르세요. 왼쪽 **Code and automation** 아래의 **Pages**를 선택한 뒤 오른쪽 **GitHub Pages**를 봅니다.
+3. **Owner**에서 본인 계정을 선택하고, **Repository name**에 공백 없는 이름을 적습니다 (예: `my-medical-sdlc`).
+4. 제공 데모로 실습할 때는 **Public**을 선택한 뒤 **Create repository**를 누릅니다.
 
-[![Settings에서 Pages를 선택합니다. 현재 비활성 문구와 Branch None은 꺼짐 예시입니다. 게시 주소가 있거나 상태가 불명확하면 멈춥니다.](site/pages-check.svg)](site/pages-check.svg)
+상단에 **내 계정 / 내가 지은 이름**과 **Public**이 보이는지 확인하세요.
 
-- **꺼짐:** `GitHub Pages is currently disabled`처럼 비활성 상태가 명시되면 그대로 두세요. **Save**를 누르거나 게시할 위치를 고르지 않습니다.
-- **켜짐 또는 불명확:** `Your site is live at`과 주소가 보이거나, 메뉴가 없거나, 게시 방식만 보이면 진행하지 마세요. 운영자에게 내 복사본의 Pages 상태 확인을 요청하세요. **화면을 찾을 수 없다는 메시지만으로 꺼졌다고 판단하지 않습니다.**
+여기부터는 원본이 아니라 방금 만든 **내 저장소**에서 진행합니다.
 
-<details>
-<summary>운영자용 | Pages 상태가 명확하지 않을 때</summary>
+---
 
-`GET /repos/{owner}/{repo}`에서 공개 범위와 `has_pages=false`를 함께 확인합니다. 이때 `/pages`의 404만으로 중단하지 않습니다. 반대로 404만으로 꺼짐을 확정할 수도 없습니다. 활성 또는 미확인이면 보류하고 임의로 설정을 바꾸지 않습니다. [기존 Upgrade 화면](site/img/02-02-pages-disabled.png)은 Private 플랜 안내이며 Public의 꺼짐 근거가 아닙니다.
+## 2. 기본 설정 확인 (처음 한 번만)
 
-</details>
+복사본의 **Actions** 탭에서 자동 작업을 사용할 수 있는지 확인합니다. 사용이 제한돼 있으면 저장소 관리자에게 문의하세요. 원본의 설정은 복사되지 않습니다.
 
 <a id="permissions"></a>
-### 검토 요청을 자동으로 만들 수 있게 하기
+### 2-1. 검토 요청(PR) 자동 생성 허용하기
 
-**정책상 허용된 본인 실습 복사본에서만** 확인하세요. **Settings → Actions → General**을 열고 아래쪽 **Workflow permissions**로 내려가세요. [체크란과 Save 위치 보기](site/img/02-01-workflow-permissions.png)
+**현재 화면: 내 저장소 → Settings → Actions → General**
 
-**Allow GitHub Actions to create and approve pull requests**가 이미 체크돼 있으면 그대로 두세요. 비어 있으면 체크하고 **Save**를 누르세요. 체크가 유지되면 준비된 것입니다. 선택이나 저장이 막혀 있으면 운영자에게 문의하세요. 이 설정은 사람의 연구 승인을 대신하지 않습니다.
+1. 맨 아래 **Workflow permissions**로 내려갑니다.
+2. **Allow GitHub Actions to create and approve pull requests**가 비어 있을 때만 체크하고 **Save**를 누르세요. 이미 체크되어 있으면 그대로 두세요.
+
+이 설정은 자동 작업이 검토 요청을 만들 수 있게 합니다. 연구 계획을 대신 승인하지는 않습니다. 선택할 수 없다면 조직 관리자에게 문의하세요.
+
+[![Actions의 PR 자동 생성 허용 체크박스와 Save 버튼](site/img/02-01-workflow-permissions.png)](site/img/02-01-workflow-permissions.png)
+
+<a id="pages"></a>
+### 2-2. 외부 공개 웹(Pages)이 꺼져 있는지 확인하기
+
+**현재 화면: 내 저장소 → Settings → Pages**
+
+1. **Build and deployment → Branch**에서 **GitHub Pages is currently disabled** 문구와 **None**이 모두 보이는지 확인하세요.
+2. 두 표시가 보이면 **설정을 바꾸거나 Save를 누르지 말고** 바로 [3단계](#setup)로 넘어가세요. 게시 주소가 보이거나 상태가 불분명하면 진행을 멈추고 담당자에게 확인하세요.
+
+[![GitHub Pages가 꺼져 있는 상태 확인](site/img/02-02-pages-disabled.png)](site/img/02-02-pages-disabled.png)
+
+---
 
 <a id="setup"></a>
-## 3. 데모를 열 수 있는지 확인하기
+## 3. 환경 점검 실행하기 (Setup check)
 
-**내가 누를 곳:** 내 복사본 **Actions → Setup check → Run workflow**. 펼쳐진 창에서 `main`을 확인하고 **Run workflow**를 한 번 더 누르세요.
+**현재 화면: 탭 2 (내 저장소 → Actions)**
 
-**자동으로 하는 일:** 데모 연결과 현재 설정을 확인합니다. 실행 중이면 다시 누르지 마세요.
+1. 왼쪽 목록에서 **Setup check**를 선택합니다.
+2. 오른쪽 **Run workflow**를 누르고 `main`을 확인한 뒤 펼쳐진 창에서 **Run workflow**를 한 번 더 누릅니다.
+3. 완료(초록 체크) 후 실행 제목을 눌러 데모 연결이 초록 체크이고, 데이터 선택이 `아직 안 함`으로 나오는지 확인합니다.
 
-**완료 표시:** 초록 체크가 뜨면 실행 제목을 열어 [요약 화면](site/img/03-02-setup-check-summary.png)을 봅니다. **데모 연결**에 초록 체크가 있고 첫 실습에서 **데이터 선택 → 아직 안 함**이면 정상입니다. 실패하거나 상태가 불명확하면 운영자에게 실행 화면 링크를 보내세요.
+[![Setup check 실행 요약표](site/img/03-02-setup-check-summary.png)](site/img/03-02-setup-check-summary.png)
+
+---
 
 <a id="data"></a>
 ## 4. 데이터 고르기 (GATE 0)
 
-1. **Issues → New issue → 데이터 연결 (GATE 0)**을 여세요.
-2. **실제 데이터가 있나요?**에서 **아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)**을 선택하세요. 내 데이터용 체크란은 비워 둡니다. [선택 화면 보기](site/img/04-02-select-synthetic-demo.png)
-3. 제목 앞부분을 유지해 `Connect data: 데모 실습`으로 적고 **Submit new issue**를 누르세요. 이 요청 화면을 열어 두세요.
+제공된 데모 DB는 따로 설치할 필요가 없습니다.
 
-**자동으로 하는 일:** 데이터 선택에 대한 검토 요청(PR)이 생깁니다. **Pull requests**에서 열고 내가 고른 제공 데모가 맞는지 확인하세요.
+**현재 화면: 탭 1 (내 저장소 → Issues)**
 
-**직접 반영:** 검사가 통과하고 내용이 맞을 때 **Merge pull request → Confirm merge**를 누릅니다. **Merged**가 보이면 선택이 끝나고 요약표 작성이 시작됩니다. `Approved`는 아직 반영 전입니다.
+1. **New issue → 데이터 연결 (GATE 0)**
+2. **실제 데이터가 있나요?**에서 **아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)**을 고르세요. 내 데이터용 체크란은 비워 둡니다.
+3. 제목 앞부분을 유지해 `Connect data: 데모 실습`으로 적고 **Create** 또는 **Submit new issue**를 누르세요.
+
+[![제공 데모 데이터 선택 화면](site/img/demo-choice.png)](site/img/demo-choice.png)
+
+### 4-1. 데이터 선택 PR 반영하기
+
+원 Issue 댓글의 링크 또는 **Pull requests → Data: 데모 데이터로 시작**을 여세요.
+
+1. **Files changed**에서 제공 데모 `demo-postgres`를 선택한 변경만 있는지 확인하세요.
+2. **Conversation** 아래에 **1 workflow awaiting approval**이 보이면 **Approve workflows to run**을 누르세요. 이 버튼은 검사만 시작합니다. 이미 실행 중이면 기다리세요.
+
+[![검사 대기 표시와 Approve workflows to run 버튼](site/img/08-01-copilot-approve-ci.png)](site/img/08-01-copilot-approve-ci.png)
+
+3. **All checks have passed**가 표시되면 **Merge pull request → Confirm merge**를 누르세요. 검사가 실패하면 반영하지 마세요.
+4. **Merged**를 확인하세요. **Actions → Runtime profile**이 자동으로 요약표를 만들고 새 PR을 엽니다.
+
+---
 
 <a id="profile"></a>
-## 5. 요약표에서 영상 수와 환자 수 확인하기
+## 5. 데이터 요약표 확인하고 승인하기 (STEP 01)
 
-**Pull requests**에 새로 생긴 **STEP 01** [요약표 검토 요청](site/img/05-01-profile-review.png)을 여세요. 앞에서 반영한 데이터 선택과는 다른 요청입니다.
+데이터 선택 PR을 Merge하면, 고정 프로그램이 AI 없이 안전한 요약표(`research/analysis/_profile/data-profile.json`)를 만들어 **`Profile: 우리 데이터 요약`** PR을 자동으로 엽니다.
 
-| 확인할 항목 | 제공 데모에서 읽는 법 |
-|---|---|
-| 한 건의 의미 | 환자 153명의 영상 272장입니다. 한 사람이 여러 번 촬영할 수 있어 한 건은 환자 한 명이 아니라 영상 한 장입니다. |
-| 비교할 그룹 | 촬영 방향, 성별, 연령대별 건수와 누락을 보세요. 표에 없는 그룹 조합의 수는 추정하지 않습니다. |
-| 소견의 의미 | 자동으로 추출한 표시입니다. 의료진이 확정한 진단이 아닙니다. |
+**현재 화면: 탭 1 (Pull requests → Profile: 우리 데이터 요약)**
 
-자료와 단위가 맞고 검사도 통과했다면 **Merge pull request → Confirm merge**를 누르세요. **데이터 선택과 요약표 모두 Merged**여야 다음으로 넘어갑니다. 다르면 반영하지 말고 운영자에게 알리세요.
+PR 본문의 표에서 아래 4가지를 확인합니다. 잘못된 값이나 식별 정보가 보이면 반영하지 말고 담당자에게 알리세요.
 
-<a id="6-agents-채팅으로-우리-과-파이프라인-틀-조립하기"></a>
+- [ ] **영상 수와 환자 수:** 데모의 기록 1건은 영상 한 장입니다. 같은 환자가 여러 번 촬영할 수 있어 환자 153명의 영상은 총 272장입니다. 표의 단위와 건수를 확인하세요.
+- [ ] **자동 추출 라벨과 임상 정답:** 자동 추출된 소견을 임상에서 확인한 정답으로 오인하지 않았나요?
+- [ ] **비교 기준:** 예를 들어 촬영 방향을 비교하려면 앞에서 뒤로 찍은 영상(AP)과 뒤에서 앞으로 찍은 영상(PA)을 구분할 수 있어야 합니다. 필요한 정보와 누락 건수를 확인하세요.
+- [ ] **숨겨야 할 열:** 개인정보나 판독문 원문이 분포에 나와 있지 않나요?
+
+[![요약표 PR 상단에서 영상 272장과 대상자 153명 확인](site/img/profile-counts.png)](site/img/profile-counts.png)
+
+### 5-1. 요약표 PR 반영하기
+
+1. **Files changed**에서 요약표만 추가됐는지 확인하세요. 표에 없는 그룹 조합의 건수는 추정하지 마세요.
+2. **Conversation** 아래에 **1 workflow awaiting approval**이 보이면 **Approve workflows to run**을 누르세요. 이 버튼은 검사만 시작합니다. 이미 실행 중이면 기다리세요.
+
+[![검사 대기 표시와 Approve workflows to run 버튼](site/img/08-01-copilot-approve-ci.png)](site/img/08-01-copilot-approve-ci.png)
+
+3. **All checks have passed**가 표시되면 **Merge pull request → Confirm merge**를 누르세요. 검사가 실패하면 반영하지 마세요.
+4. **Merged**를 확인하세요. 이제 Builder가 승인된 요약표를 읽을 수 있습니다. 두 PR이 모두 **Merged**이면 직접 **Agents**를 여세요. 대화가 자동으로 시작되지는 않습니다.
+
+---
+
 <a id="builder"></a>
-## 6. Copilot과 우리 과에 맞게 만들기
+## 6. Agents 채팅으로 우리 과 파이프라인 틀 조립하기
 
-일반 Chat이 아니라 **내 복사본 → Agents → `medical-sdlc-builder`**를 선택하세요. [선택 위치 보기](site/img/build-08-select-builder.png) 아래 한 문장만 보내세요.
+1. 일반 Chat 대신 내 저장소 상단의 **Agents** 탭을 열고 `medical-sdlc-builder`를 선택합니다.
+
+[![내 저장소 Agents 탭에서 medical-sdlc-builder 선택](site/img/build-08-select-builder.png)](site/img/build-08-select-builder.png)
+
+2. 아래 한 문장만 보내세요.
 
 ```text
 우리 과에 맞는 연구 환경을 만들어줘
 ```
 
-[![한 번에 한 질문씩 진료과, 목적과 비교 기준, 모델을 고릅니다. 마지막에는 계획을 읽고 조립 또는 수정을 선택합니다.](site/builder-choices.svg)](site/builder-choices.svg)
+3. Builder가 승인된 데이터와 요약표, 이전 선택을 확인합니다. 질문이 하나씩 나오면 선택지를 누르거나 짧게 답하세요. 이미 정한 항목은 건너뜁니다.
 
-**[질문 카드](site/img/build-10-question-choices.png)가 하나씩 나옵니다.** 해당 선택지를 누르거나 짧게 답하세요. 이미 정한 내용은 건너뛰며, 준비가 더 필요한 경우만 추가로 묻습니다.
-
-1. **어느 과인가요?** 예: `영상의학과`. 목록에 없으면 `피부과`처럼 직접 적으세요. 다른 과의 학술지로 대신하지 않습니다.
-2. **무엇을 비교할까요?** 예: `촬영 방향별 영상 수와 예측 오류 비교`. 성별로 비교하거나 연령대별 자료 구성만 볼 수도 있습니다. 작은 그룹은 차이를 해석하기 어렵습니다.
-3. **어떻게 분석할까요?** 처음 오류 비교를 연습한다면 A, 건수만 본다면 D를 고르세요.
+질문마다 선택지가 다르므로 현재 카드의 내용을 읽고 고르세요.
 
 <a id="models"></a>
 
-| 선택지 | 무엇을 알 수 있나요? |
-|---|---|
-| **A. ZeroR** | 가장 흔한 답을 모든 영상에 적용해 맞고 틀린 비율을 봅니다. 영상을 판독하지 않습니다. |
-| **B. DenseNet121** | 제공 DB의 정면 흉부 영상을 GitHub Actions CPU에서 읽고 18개 소견별 평균 점수를 봅니다. 질환 확률이나 정확도는 아닙니다. 학습 자료와 겹칠 수 있어 비상업 연구로만 사용합니다. [영상과 모델 준비 조건](harness/build-protocol.md#d-041)이 맞지 않으면 멈춥니다. |
-| **C. Self-hosted 또는 Azure Foundry GPU** | 기관 장비를 쓰거나 [Foundry 준비 점검](harness/build-protocol.md#azure-foundry-gpu)을 선택합니다. Foundry를 골랐을 때만 배포 여부를 묻습니다. 점검을 통과해도 Foundry에서 분석할 수 없습니다. |
-| **D. 모델 없음** | 예측하지 않고 그룹별 집계만 봅니다. |
+   - **진료과 또는 연구 분야:** 여섯 분야는 예시입니다. 예를 들어 목록에 피부과가 없다면 `피부과`라고 입력하세요. 영문명과 학술지 목록을 직접 준비할 필요가 없습니다.
+   - **연구 목적과 비교 기준:** 요약표를 보고 한 조합을 고릅니다. 예: 촬영 방향별 영상 수와 예측 오류 비교, 성별 영상 수와 오류 비교, 연령대별 자료 구성만 보기. 작은 그룹은 차이 해석이 어렵습니다.
 
-**마지막 카드에서 결정하세요.** 앞의 세 답은 임시 합의입니다. 종합 계획과 흐름도(Mermaid)에서 자료, 비교 그룹, 모델, 결과 예시와 한계를 확인하세요. 학술지, 학회, 검색어의 출처와 일정도 봅니다. 기본은 매일 한국 시간 09:00입니다.
+     [![촬영 방향과 성별 등 비교 기준 선택 예시](site/img/build-10-question-choices.png)](site/img/build-10-question-choices.png)
 
-- 바꾸려면 **학술지 수정**, **주기 변경**, **기타 수정** 중 하나를 누르세요. 바뀐 부분을 확인한 뒤 새 계획을 읽습니다.
-- 동의할 때만 **이 계획대로 조립해 주세요**를 누르거나 그대로 보내세요. 이것이 조립의 최종 승인입니다. `A` 한 글자나 도구 허용으로 대신할 수 없습니다.
+   - **모델과 실행 환경:** 선택 전에 역할과 한계, 지원 여부를 확인합니다. 처음 오류를 비교한다면 A, 자료 구성만 보려면 D를 추천합니다.
+     - **A. ZeroR (제공 데모 추천)**: 그룹별 영상 수를 집계하고 가장 흔한 답을 모든 영상에 적용해 얼마나 맞고 틀리는지 봅니다. 영상을 판독하지 않습니다.
+     - **B. DenseNet121 (제공 DB 영상, Actions CPU)**: 사람이 연구 계획을 반영한 뒤 정면 흉부 X선을 읽고 18개 소견별 평균 점수를 비교합니다. 점수는 질환 확률이나 정확도가 아닙니다. 학습 자료와 겹칠 수 있어 비상업 연구 실습에서만 사용하세요. 합성 도형과 CSV는 지원하지 않습니다. 영상 또는 가중치가 없거나 맞지 않으면 멈춥니다. [준비 조건](harness/build-protocol.md#d-041)을 확인하거나 다른 방식을 직접 선택하세요.
+     - **C. Self-hosted 또는 Azure Foundry GPU**: 기관 컴퓨터에서 지참 모델을 실행하려면 Self-hosted를 고르세요. 모델명과 입력, 기관 컴퓨터의 준비 여부를 확인합니다. **Foundry는 준비 점검만 가능**합니다.
+     - **D. 모델 없음**: A와 같은 영상 수 집계만 합니다. 예측이나 성능 평가는 하지 않습니다.
+
+**Foundry를 고른 경우에만** 이미 배포된 GPU 모델이 있는지 묻습니다. 없거나 모르면 모델을 다시 선택하세요. 있다면 기관 담당자가 [모델 버전, 입출력과 권한](harness/build-protocol.md#azure-foundry-gpu)을 확인합니다. 주소, 키, 환자 자료는 채팅에 넣지 마세요. 점검을 통과해도 Azure에서 분석할 수 없습니다. 보류하거나 지원 방식을 직접 고르세요. 다른 답은 유지됩니다.
+
+4. 짧은 답변은 **임시 합의**입니다. 종합 계획과 흐름도(Mermaid)에서 학술지, 학회, 검색어의 출처와 수집 주기(기본 매일 09:00 KST)를 확인하세요. `학술지 수정`, `주기 변경`, `기타 수정`을 고르면 변경 부분만 다시 확인합니다.
+
+```mermaid
+flowchart LR
+  A[데이터와 요약표] --> R[분야] --> S[목적과 비교 기준] --> V[모델과 실행 환경]
+  V -->|Foundry 선택| GPU{GPU 배포가 있나요?}
+  GPU -->|있음| CHECK[입출력과 권한 점검만 가능] --> HOLD[보류 또는 모델 재선택]
+  GPU -->|없음 또는 모름| HOLD
+  HOLD -->|재선택| V
+  V -->|실행 가능 또는 모델 없음| T[검색 목록과 출처 및 주기 제안] --> B[계획 승인] --> C[한 번의 조립과 표준본 검사] --> D[검수 후 구축 PR 반영]
+  D --> E[논문 추천] --> F[연구 요청 Issue] --> G[AI 사전 조사]
+  G -->|가능한 범위 확인| J[공개 논문 해설과 근거 검증]
+  G -->|범위 선택 필요| P[Issue에 사유와 대안 안내]
+  P -->|상담 후 기존 조건 선택| G
+  G -->|근거 부족| Q[자료 보완 전까지 보류]
+  J --> H[계획 PR] -->|사람이 Merge| I[본 분석과 결과 검토]
+```
+
+5. 동의하면 `이 계획대로 조립해 주세요`라고 최종 승인합니다. 그때부터 파일을 만들기 시작합니다. 연구 범위, 데이터, 모델이나 권한이 달라지면 바뀐 계획을 다시 승인합니다. 같은 계획의 문구나 테스트 보완에는 재승인이 필요 없습니다.
+   - 조립 중 `Approve once` 도구 실행 허용 팝업이 뜨면 작업 운영자가 확인 후 허용합니다.
+
+[![Builder 도구 실행 허용 Approve once 화면](site/img/build-12-approve-once.png)](site/img/build-12-approve-once.png)
+
+   - Builder가 요청 양식과 자동 작업, 설정을 **하나의 Draft PR**에 모읍니다. 데모의 연령대, 성별, 촬영 방향 중 선택한 기준과 모델을 연결합니다.
+   - 조립 직후와 구축 PR 검사에서 실제 실행 파일을 표준본과 대조합니다. 다르면 파일과 첫 차이 위치를 알려 줍니다. Builder가 승인 조건을 그대로 두고 같은 PR에서 기술적인 차이만 수정하면 다시 선택하거나 승인할 필요가 없습니다.
+   - 조립 후 `medical-sdlc-reviewer`가 실행 틀과 안전 규칙을 검수합니다. 지원되지 않으면 PR에 `독립 리뷰 미수행 (자가 점검)`으로 표시합니다. 연구 결과 검증과는 다릅니다.
+
+---
 
 <a id="finish"></a>
-## 7. 완성된 연구 환경 반영하기
+## 7. 자동 안전 검사 승인하고 최종 반영하기 (1회 Merge)
 
-**자동으로 하는 일:** Builder가 승인한 내용을 [임시 검토 요청(Draft)](site/img/07-04-copilot-draft-pr.png) 하나에 모읍니다. 대화에서 동의했다고 연구가 시작되지는 않습니다.
+### 7-0. 채팅의 계획 승인과 별개인 버튼 3가지
 
-1. **Pull requests**에서 구축 요청을 열고 **한눈에 보기**, **검수 결과**, **가정 사항**을 읽으세요. 내가 고른 조건과 다른 부분, 수정 요청, 판단 보류가 있으면 먼저 확인하세요. 자가 점검은 독립 검수가 아닙니다.
-2. 작성과 검수가 끝났는데 `Draft`라면 **Ready for review**를 누르세요. [최신 검사](site/img/08-02-ci-pipeline-progress.png)가 모두 초록 체크인지 확인하세요. 실행 허용이 필요하면 운영자에게 알리세요.
-3. 내용에 동의하면 **Merge pull request → Confirm merge**를 누르세요. 앞의 데이터 선택, 요약표와 별개로 **구축 요청은 한 번만** 반영합니다.
+| 화면과 버튼 | 하는 일 | 누가 언제 누르나요 |
+|---|---|---|
+| **Agents 세션 → `Approve once`** | Builder가 개별 도구를 실행하도록 허용 | 작업 운영자 (조립 중 `Needs attention` 대기 시) |
+| **PR 화면 → `Approve workflows to run`** | GitHub Actions 자동 안전 검사(CI) 실행 허용 | 저장소 소유자 (조립 완료 후 PR 검토 시) |
+| **PR 화면 → `Merge pull request`** | 검토를 마친 내용을 저장소에 최종 반영 | 반영 권한이 있는 담당자 (구축 PR 한 건) |
 
-**Merged**가 보이고 실행 권한이 있으면 추가 채팅 없이 첫 논문 검색이 시작됩니다. 구축 요청 댓글에서 진행 상황을 확인하고 **[논문 추천함으로 이동하세요 →](instructions-run.md#inbox)**
+**현재 화면: 탭 1 (Pull requests → Builder가 만든 작업 PR)**
 
-<a id="8-build-단계에서-막혔을-때"></a>
-## 8. 다음 화면이 나타나지 않으면
+1. PR 본문의 **진행 현황**, **한눈에 보기**, **검수 결과**, **가정 사항**을 읽습니다. `NEEDS_FIX`는 수정, `CANNOT_JUDGE`는 근거 보완을 요청하세요. 자가 점검은 독립 검수 통과가 아닙니다.
+2. 상단 **Files changed** 탭에서 기본 안전 설정을 건드리지 않았는지 확인합니다.
 
-| 보이는 상태 | 다음 행동 |
+아래는 **Draft** 표시 위치 예시입니다. 제목은 내 요청과 다를 수 있습니다.
+
+[![구축 요청 제목 아래 Draft 표시](site/img/07-04-copilot-draft-pr.png)](site/img/07-04-copilot-draft-pr.png)
+
+3. 조립이 끝난 Draft라면 **Ready for review**를 누릅니다. 검사 실행 허용이 필요할 때만 권한자가 **Approve workflows to run**을 누릅니다. 이 버튼은 데이터 선택이나 요약표 PR에서도 나타날 수 있습니다.
+
+[![PR에서 자동 검사 실행을 허용하는 Approve workflows to run 버튼](site/img/08-01-copilot-approve-ci.png)](site/img/08-01-copilot-approve-ci.png)
+
+4. 검수 결과와 최신 검사 **All checks have passed**를 확인한 뒤 **Merge pull request → Confirm merge**를 누릅니다. **Merged**가 보이면 구축이 끝났습니다.
+
+[![CI 실행 요약 화면의 연구 파이프라인 진행 현황 표](site/img/08-02-ci-pipeline-progress.png)](site/img/08-02-ci-pipeline-progress.png)
+
+> Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+>
+> 실행 권한이 있는 경우 **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
+
+---
+
+## 8. Build 단계에서 막혔을 때
+
+| 상황 | 할 일 |
 |---|---|
-| 데이터 선택이나 요약표 요청이 없음 | 처음 제출한 요청의 댓글과 앞 단계의 **Merged** 표시를 확인하세요. 새 요청을 만들지 마세요. |
-| Builder가 안 보이거나 같은 질문을 반복함 | 내 복사본의 **Agents**인지 확인하고, 같은 대화에 반영한 요청 링크를 알려 주세요. |
-| `Needs attention`, 검사 대기, 빨간 표시 | 해당 화면 링크와 멈춘 단계를 운영자에게 보내세요. 서명이나 키를 직접 만들지 마세요. |
-| `Connection paused` | 다시 연결한 뒤 같은 대화와 검토 요청에서 이어가세요. 같은 오류가 반복되면 중단하세요. |
+| `medical-sdlc-builder`가 안 보입니다 | 전역 링크 대신 **내 저장소 → Agents 탭**에서 열었는지 확인합니다 |
+| 데이터 PR이 보이지 않습니다 | 원 Issue의 `Connect data` 제목과 댓글, **Actions → GATE 0 connect data**를 확인합니다. |
+| 요약표 PR이 보이지 않습니다 | 데이터 설명서가 `main`에 반영됐는지 확인합니다. **Actions → Runtime profile**에서 대기 중이면 기다리고 실패하면 해당 단계의 기록을 확인합니다 |
+| 채팅이 멈춘 채 진행되지 않습니다 | `Needs attention`이 보이면 PR이 아니라 **Builder 세션 화면**에서 `Approve once` 대기인지 확인합니다. `Connection paused`면 재연결 후 같은 세션과 같은 PR로 이어갑니다 |
+| 이미 승인한 PR을 또 묻습니다 | 해당 PR의 `Merged` 표시를 확인하세요. `Approved`는 검토 동의일 뿐입니다. 이미 반영했다면 같은 대화에 PR 링크를 주고 다음 단계부터 이어가세요 |
+| 요약표를 찾지 못합니다 | 5장의 PR과 현재 `main`에 요약표가 있는지 확인하세요. 반영됐다면 경로나 읽기 권한을 확인합니다. 원자료는 채팅에 넣지 마세요 |
+| 조립이나 검사가 반복됩니다 | 기존 구축 PR에서 마지막으로 끝난 단계와 오류를 확인합니다. 새 PR을 만들지 말고 원인을 고친 뒤 멈춘 단계만 이어가세요 |
+| 자동 PR 생성이 `403`으로 실패합니다 | 2-1의 **Allow GitHub Actions to create and approve pull requests** 체크와 **Save**를 확인하세요 |
 
-<details>
-<summary>운영자용 | 작업 대기와 오류 구분</summary>
+`hook errored`가 보이면 새 요청을 만들지 말고 멈춘 단계와 화면 링크를 담당자에게 보내세요.
 
-- **데이터:** `GATE 0 connect data`와 `Runtime profile` 기록을 확인합니다. Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json`과 정확히 일치하고 해당 선택 PR과 요약표 PR이 모두 반영돼야 합니다. 이름만으로 승인하지 않습니다.
-- **권한:** 403이면 위의 검토 요청 생성 권한을 확인합니다. [Approve once](site/img/build-12-approve-once.png)는 개별 도구 실행, [Approve workflows to run](site/img/08-01-copilot-approve-ci.png)은 검사 실행 허용입니다. 둘 다 Merge가 아닙니다.
-- **검사:** `Files changed`에서 보호 파일 변경 여부를 보고 최신 `pull_request` 검사와 독립 검수 결과를 확인합니다. `NEEDS_FIX`는 수정, `CANNOT_JUDGE`는 근거 보완이 필요합니다. [훅 중단 예시](site/img/11-01-builder-hook-stopped.png)나 서명 오류가 보이면 [공동 구축 절차](harness/build-protocol.md)에 따라 원인을 해결한 뒤 기존 요청에서 실패한 단계부터 재개합니다. 검사를 끄지 않습니다.
-
-</details>
-
-<details>
-<summary>별도 실습 | 기관 자료 또는 직접 만든 자료를 쓰려면</summary>
-
-Public에 기관 자료, 외부 자료, 출처가 불명확한 자료를 넣지 않습니다. 출처와 사용 승인을 확인한 **별도 Private 저장소**에서 Pages를 꺼 두세요. 기관 담당자와 [정제 및 가명화 기준](data/README.md#병원에-기존-db가-있다면)을 확인하고 내 데이터 체크리스트를 작성합니다. 원자료 대신 [데이터 설명서](data/README.md)를 검토하고 반영해야 요약이 시작됩니다.
-
-[합성 자료로 DB 만들기](data/container-example/README.md) / [합성 도형으로 영상 준비 연습](data/container-example/README.md#영상까지-준비하기-선택)
-
-</details>
+[![Builder 작업이 중단된 화면 예시](site/img/11-01-builder-hook-stopped.png)](site/img/11-01-builder-hook-stopped.png)

@@ -22,10 +22,10 @@
     <circle cx="167" cy="200" r="9"/><circle cx="167" cy="372" r="9"/><circle cx="167" cy="544" r="9"/>
   </g>
   <text class="label" x="32" y="121">자동 추천</text>
-  <text x="204" y="109">설정 반영 직후와 매일 오전 9시(한국 시간 기본값)에 새 논문을 찾습니다.</text>
+  <text x="204" y="109">Public 데모 설정 반영 직후와 매일 오전 9시(한국 시간 기본값)에 검색합니다.</text>
   <text class="note" x="204" y="138">AI 검토를 시도합니다. 자동 검사를 통과한 뒤 반영된 후보만 추천함에 올립니다.</text>
   <text class="action" x="32" y="207">GATE 1</text>
-  <text class="action" x="204" y="195">후보가 반영되면 “이 논문으로 분석 요청”을 눌러 Issue를 제출하세요.</text>
+  <text class="action" x="204" y="195">Issues → 논문 추천함 → “이 논문으로 분석 요청”에서 새 Issue를 제출하세요.</text>
   <text class="note" x="204" y="224">임상 질문은 비워도 됩니다. 사전 조사 통과 후 논문 해설과 계획 PR을 받습니다.</text>
   <text class="label" x="32" y="293">사전 조사</text>
   <text x="204" y="281">Copilot이 선택한 논문의 초록과 허용된 요약 정보를 대조합니다.</text>
@@ -40,6 +40,7 @@
   <text class="action" x="204" y="539">갱신된 결과 PR에서 수치와 근거, 해석 한계를 검토한 뒤 반영하세요.</text>
   <text class="note" x="204" y="568">코드 검사와 AI 의견은 별개입니다. 최신 의견이 없으면 AI 미검토입니다.</text>
   <path fill="#eef5fa" d="M0 586H1040V670H0Z"/>
-  <text class="label" x="32" y="637">최신 보고서</text>
-  <text x="204" y="637">결과 반영 → 원 Issue → 연구별 최종 결과 내려받기 → index.html</text>
+  <text class="label" x="32" y="637">오프라인 결과</text>
+  <text x="204" y="625">결과 반영 → 원 Issue → 연구별 최종 결과 내려받기 → 압축 풀기 → index.html</text>
+  <text class="note" x="204" y="654">Pages는 꺼 둡니다. Artifact에는 사람이 반영한 연구 한 건의 최종 결과만 담깁니다.</text>
 </svg>

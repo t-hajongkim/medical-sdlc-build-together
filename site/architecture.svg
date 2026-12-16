@@ -42,11 +42,10 @@
   </g>
   <rect x="30" y="92" width="242" height="136" fill="#faf9f8" stroke="#a19f9d" stroke-width="2" stroke-dasharray="5 4"/>
   <g text-anchor="middle">
-    <path d="M143 120V114a8 8 0 0 1 16 0V120" fill="none" stroke="#605e5c" stroke-width="3"/>
-    <rect x="139" y="119" width="24" height="17" rx="2" fill="#605e5c"/>
-    <text x="151" y="164" font-weight="bold">내 복사본</text>
-    <text x="151" y="192">환자 원본은 AI에</text>
-    <text x="151" y="217">보내지 않습니다</text>
+    <text x="151" y="126" font-weight="bold">내 Public 복사본</text>
+    <text x="151" y="154">Pages 끔</text>
+    <text x="151" y="182">개별 자료 게시 금지</text>
+    <text x="151" y="210">Setup check</text>
   </g>
   <g fill="#f3f2f1" stroke="#d2d0ce" stroke-width="1.5">
     <rect x="360" y="100" width="240" height="120"/>
@@ -87,24 +86,24 @@
     <text x="1140" y="182">자동 점검</text>
     <text x="1470" y="182">요약표 생성</text>
     <text x="1460" y="369">기록 단위와 분포 확인</text>
-    <text x="952" y="369">Builder: CPU 기본, Foundry 점검만</text>
-    <text x="535" y="369">조립 승인 후 표준본 검사와 검수</text>
+    <text x="952" y="369">Agents → medical-sdlc-builder</text>
+    <text x="535" y="369">승인 후 조립과 검수</text>
     <text x="133" y="662">의료진</text>
     <text x="420" y="648">논문 추천함</text>
     <text x="640" y="648">분석 요청</text>
     <text x="860" y="648">AI 사전 조사</text>
     <text x="1080" y="648">본 분석</text>
     <text x="1345" y="648">결과 PR</text>
-    <text x="1565" y="648">최신 HTML</text>
+    <text x="1565" y="648">최신 결과 검토</text>
   </g>
   <g text-anchor="middle" fill="#484644">
-    <text x="480" y="209">데모 또는 기관 자료</text>
-    <text x="810" y="209">데이터 선택 PR 반영</text>
-    <text x="1140" y="209">보안과 자료 형식</text>
-    <text x="1470" y="209">요약표 PR 열기</text>
-    <text x="1460" y="400">요약표 PR 반영 (Merge)</text>
-    <text x="952" y="400">분야 → 목적과 비교 → 모델 → 승인</text>
-    <text x="535" y="400">의료진이 구축 PR 반영</text>
+    <text x="480" y="213">제공 demo-postgres</text>
+    <text x="810" y="213">검사 후 선택 PR 반영</text>
+    <text x="1140" y="213">보안과 자료 형식</text>
+    <text x="1470" y="213">요약표 PR 열기</text>
+    <text x="1460" y="400">검사 후 요약표 PR 별도 반영</text>
+    <text x="952" y="400">분야 → 목적과 비교 → 모델과 환경</text>
+    <text x="535" y="400">표준본 검사 후 구축 PR 반영</text>
     <text x="133" y="693">논문 선택과 승인</text>
     <text x="420" y="677">검사 통과 후</text>
     <text x="420" y="704">자동 반영 시도</text>
@@ -116,8 +115,8 @@
     <text x="1080" y="704">선택한 고정 모델</text>
     <text x="1345" y="677">딥리서치 후</text>
     <text x="1345" y="704">보고서 갱신</text>
-    <text x="1565" y="677">의료진 검토 후</text>
-    <text x="1565" y="704">반영 → 현황 갱신</text>
+    <text x="1565" y="677">반영 후 Artifact</text>
+    <text x="1565" y="704">index.html 열기</text>
     <text x="921" y="752">의료진이 계획을 반영한 뒤에만 본 분석 시작</text>
     <text x="1455" y="752">코드 검사와 별도 AI 의견을 구분</text>
   </g>
