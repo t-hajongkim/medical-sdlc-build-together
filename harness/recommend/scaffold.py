@@ -151,7 +151,7 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
 """
     text = _replace_once(text, "  - type: textarea", options + "  - type: textarea")
     text = text.replace("이슈를 등록하면 `Research plan`이 자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.",
-                        "공개 논문 딥리서치와 승인 범위의 연구 계획 검토는 따로 진행됩니다. 환자나 기관 정보는 넣지 마세요.")
+                        "사전 조사 통과 후 공개 논문 딥리서치를 거쳐 계획을 제안합니다. 환자나 기관 정보는 넣지 마세요.")
     text = text.replace("      label: 집중해서 비교할 임상 질문과 범위",
                         "      label: 집중해서 비교할 임상 질문과 범위\n"
                         "      description: 선택 사항입니다. 비워도 됩니다. 관심사는 참고만 하며 실제 분석은 구축 때 승인한 조건으로만 제안합니다.")

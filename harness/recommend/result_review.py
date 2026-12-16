@@ -20,6 +20,35 @@ NOTICE = ("**본 분석 독립 AI 검토는 별도 PR 댓글에서 확인하세�
           "수치와 출처, 해석 한계를 사람이 확인한 뒤 반영하세요.")
 
 
+def count_display(base: Path) -> str:
+    from harness.demo_model.prepare_build import PRESETS
+
+    if read(base / "probing.json")["answer"].get("visual") != "그룹별 건수와 비율을 함께 표시합니다.":
+        return ""
+    analysis = read(base / "analysis.json")
+    if analysis["disclosure_status"] != "publishable":
+        return ""
+    query, = analysis["query_results"]
+    key = query["query_name"].removeprefix("demo_cohort_by_")
+    if key not in PRESETS or query["query_name"] != "demo_cohort_by_" + key:
+        return ""
+    groups = PRESETS[key][2]
+    if read(base / "plan.json")["comparisons"][0]["values"] != list(groups):
+        raise ValueError("승인된 비교 그룹이 다릅니다.")
+    counts = {}
+    for row in query["rows"]:
+        if (set(row) != {"comparison_group", "n_records"} or row["comparison_group"] not in groups
+                or row["comparison_group"] in counts or type(row["n_records"]) is not int or row["n_records"] < 0):
+            raise ValueError("승인된 그룹별 건수를 확인하세요.")
+        counts[row["comparison_group"]] = row["n_records"]
+    total = sum(counts.values())
+    lines = ["### 승인 조회에 포함된 영상 중 그룹별 비율", "", "| 그룹 | 건수 / 합계 | 비율 |", "|---|---:|---:|"]
+    for group, n in counts.items():
+        percent = f"{n / total:.1%}" if total else "계산 불가"
+        lines.append(f"| {group} | {n} / {total} | {percent} |")
+    return "\n".join([*lines, "", "출처: `analysis.json`의 승인 집계. 환자 수나 모델 정답률이 아닙니다.", ""])
+
+
 def label(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     if path.name == "comment.md":
@@ -31,6 +60,11 @@ def label(path: Path) -> None:
         text = text.replace("## 3. 독립 검증 (STEP 04b)", "## 3. 코드 검사 (STEP 04b)")
         text = text.replace("이 PR을 Merge하는 것은 검증된 연구 결과", "이 PR을 Merge하는 것은 연구 결과")
         text = NOTICE + "\n\n" + text
+        number = os.environ.get("ISSUE_NUM", "")
+        if re.fullmatch("[1-9][0-9]*", number):
+            base = Path("research/analysis") / number
+            if (base / "probing.json").is_file():
+                text += "\n\n" + count_display(base)
     path.write_text(text, encoding="utf-8")
 
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1720 920" role="img" aria-labelledby="title desc" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="21" fill="#201f1e">
   <title id="title">Medical SDLC Build Together 전체 아키텍처</title>
-  <desc id="desc">데이터 선택과 요약표를 각각 반영하고 Builder와 정한 연구 절차를 반영하면 추천을 시작합니다. 논문 추천함에서 한 편을 요청하면 공개 논문 해설과 연구 계획 검토를 따로 진행합니다. 임상 질문은 선택 사항입니다. 선택이 필요한 경우 원 Issue에 사유와 대안을 남기고 상담 후 재개합니다. 의료진이 계획을 반영한 뒤에만 분석합니다. 코드 검사와 별도 AI 의견을 구분하고 최신 보고서를 사람이 검토합니다.</desc>
+  <desc id="desc">데이터 선택과 요약표를 각각 반영하고 Builder와 정한 연구 절차를 반영하면 추천을 시작합니다. 논문 추천함에서 한 편을 요청하면 사전 조사 통과 후 공개 논문을 해설하고 계획을 제안합니다. 임상 질문은 선택 사항입니다. 선택이 필요한 경우 원 Issue에 사유와 대안을 남기고 상담 후 재개합니다. 의료진이 계획을 반영한 뒤에만 분석합니다. 코드 검사와 별도 AI 의견을 구분하고 최신 보고서를 사람이 검토합니다.</desc>
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#3b3a39"/>
@@ -142,7 +142,7 @@
     <text x="160" y="790">의료진이 Issue 제출</text>
     <path d="M640 800H690" fill="none" stroke="#3b3a39" stroke-width="2.2" marker-end="url(#ah)"/>
     <text x="710" y="807" fill="#0067b8" font-weight="bold">공개 논문 딥리서치</text>
-    <text x="915" y="807">계획이 보류돼도 원 Issue에서 별도로 해설 확인</text>
+    <text x="915" y="807">사전 조사 통과 후 해설 검증 → 계획 PR</text>
     <text x="710" y="840">비교 기준 선택이 필요하면 같은 Issue에서 사유와 대안 확인 → 상담 후 재개</text>
   </g>
   <text x="40" y="875" font-size="26" font-weight="bold" fill="#24292f">GitHub</text>

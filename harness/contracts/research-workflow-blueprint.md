@@ -32,7 +32,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry`, `/resume-approved` 또는 `@copilot `으로 시작하는 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
 - **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.
-- **독립 경로:** Issue 개설 시 `public_paper`가 계획 작업과 동시에 `paper-only.lock.yml`에 공개 ID, 제목, URL, 초록만 전달한다. `paper-dive` 형식과 출처를 검사해 원 Issue에 별도 파일 링크를 남긴다. `/retry`와 PR 생성은 이 작업을 부르지 않는다. 본 분석 후의 결과 결합과 별개다.
+- **D-044 순차 경로:** `probing assess`가 승인 범위 내 수행 또는 부분 가능을 확인한 뒤에만 `paper-only.lock.yml`에 공개 ID, 제목, URL, 초록을 전달한다. 검증한 여섯 단계 해설과 근거를 `probing.json`의 `public_paper`에 보존하고 원 Issue에 파일 링크를 남긴다. 해설 실패 시 계획 PR을 열지 않는다. 본 분석 후의 결과 결합과 별개다.
+- **변경 재개:** 보류 기록과 원문 지문, 쓰기 권한자의 수정되지 않은 명시적 댓글, `[Build #이슈번호:댓글번호:열]` 형식의 변경 PR과 사람의 `main` 병합(`pull_request.closed`)을 대조한다. 변경 전후 설정·허용 파일·표준 생성본을 검사하고 같은 Issue에서 다시 조사한다. 변경 PR은 연구 계획 승인이 아니다.
 - **후속 대화:** `@copilot `으로 시작하는 연구 Issue 댓글 중 명시적인 기존 범위 재개 문구는 `plan`에서, 나머지는 `conversation`에서 처리한다. 정책 허용과 사용자 인증이 있을 때만 Agent tasks API로 검토를 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
   1. 비공개·Pages 꺼짐과 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.

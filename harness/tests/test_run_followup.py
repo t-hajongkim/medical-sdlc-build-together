@@ -8,6 +8,63 @@ from harness.recommend import paper_only, probing, run_followup
 from harness.tests.test_paper_dive import _ai_dive
 
 
+def test_explicit_scope_commands_only():
+    assert run_followup.resume_axis("@copilot 그러면 기존에 승인한 성별 기준으로 진행해줘") == "sex"
+    for text in ("그냥 진행", "기존에 승인한 성별 기준으로 진행해줘?", "기존 승인 범위로 진행하지 마",
+                 "촬영 방향으로 변경해서 진행해줘?", "촬영 방향으로 변경해서 진행하지 마"):
+        assert not run_followup.resume_axis("@copilot " + text)
+        if text != "그냥 진행":
+            assert not run_followup.task(7, 31, "@copilot " + text)["create_pull_request"]
+    change = run_followup.task(7, 31, "@copilot 나는 촬영 방향이 더 궁금해. 촬영 방향으로 변경해서 진행해줘")
+    assert change["create_pull_request"] and "[Build #7:31:view_position]" in change["prompt"]
+    assert "나는" not in change["prompt"]
+
+
+def test_retry_uses_only_bot_selection_after_latest_hold(monkeypatch):
+    issue = {"number": 7, "body": "unchanged"}
+    digest = run_followup.fingerprint(issue["body"])
+    bot = {"login": "github-actions[bot]"}
+    hold = {"id": 30, "user": bot, "body": f"<!-- study-hold:{digest}:{digest} -->"}
+    resume = {"id": 32, "user": bot, "body": f"<!-- study-resume:31:{digest}:{digest} -->"}
+    history = [[hold], [resume | {"user": {"login": "other"}}]]
+    monkeypatch.setattr(run_followup, "pages", lambda path: history)
+    assert run_followup.retry_selection(issue, "o/r", digest) == ""
+    history[1].append(resume)
+    assert run_followup.retry_selection(issue, "o/r", digest) == "31"
+    assert not run_followup.retry_selection(issue, "o/r", "a" * 64)
+    history[1].append(hold | {"id": 34})
+    assert not run_followup.retry_selection(issue, "o/r", digest)
+
+
+@pytest.mark.parametrize("text, action", [
+    ("@copilot 그러면 기존에 승인한 성별 기준으로 진행해줘", "resume"),
+    ("@copilot 기존 승인 범위로 진행해줘?", "talk"),
+    ("@copilot 그냥 진행", "talk"), ("@copilot 촬영 방향으로 변경해서 진행해줘", "talk"),
+    ("/retry", "retry"), ("/retry-anything", ""), ("/resume-approved", "resume")])
+def test_only_explicit_choices_route_to_plan(text, action):
+    assert run_followup.route({"issue": {"number": 8}, "comment": {"body": text}}) == ("8", action)
+
+
+def test_change_bound_to_merged_build_and_exact_delta():
+    pr = {"merged": True, "merged_by": {"type": "User"}, "title": "[Build #7:31:view_position]",
+          "base": {"ref": "main"}, "head": {"repo": {"full_name": "o/r"}}, "merge_commit_sha": "abc"}
+    before = {"comparison": {"column": "sex"}, "fixed_model": {"name": "none"}, "query_name": "old"}
+    after = before | {"comparison": {"column": "view_position"}, "query_name": "new"}
+    files = ["research/config.json", "research/queries/new.sql"]
+    def check(p=pr, cfg=after, paths=files):
+        run_followup.check_delta(p, "o/r", "abc", 7, "31", "view_position", before, cfg, paths)
+    check()
+    for patch in ({"merged": False}, {"merged_by": {"type": "Bot"}}, {"title": "[Build #8:31:view_position]"},
+                  {"title": "[Build #7:31:age]"}, {"merge_commit_sha": "later"}):
+        with pytest.raises(ValueError):
+            check(pr | patch)
+    for cfg in (before, after | {"fixed_model": {"name": "other"}}):
+        with pytest.raises(ValueError):
+            check(cfg=cfg)
+    with pytest.raises(ValueError):
+        check(paths=files + ["research/analysis/7/plan.json"])
+
+
 def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     paper = {"id": "pubmed:123", "title": "Study", "url": "https://pubmed.ncbi.nlm.nih.gov/123/",
@@ -52,11 +109,22 @@ def test_issue_handoff_requires_explicit_user_and_never_forwards_raw_text():
     assert run_followup.allowed("alice", "alice", "write")
 
 
-@pytest.mark.parametrize("mode", ["configured", "manual", "unclear", "mismatch", "denied"])
+@pytest.mark.parametrize("mode", ["configured", "manual", "unclear", "mismatch", "denied", "change", "duplicate", "sensitive"])
 def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
+    monkeypatch.chdir(tmp_path)
     actor = "alice"
-    issue = {"number": 7, "state": "open", "title": "[논문 분석 요청] 연구"}
+    issue = {"number": 7, "state": "open", "title": "[논문 분석 요청] 연구", "url": "https://api.github.com/repos/o/r/issues/7"}
     body = "@copilot 그냥 진행해줘" if mode == "unclear" else "@copilot 비교 기준을 설명해 주세요"
+    if mode in ("change", "duplicate"):
+        body = "@copilot 나는 촬영 방향이 더 궁금해. 촬영 방향으로 변경해서 진행해줘"
+        config = Path("research/config.json")
+        config.parent.mkdir()
+        config.write_text(json.dumps({"comparison": {"column": "sex"}}))
+        monkeypatch.setattr(run_followup, "held_scope", lambda *args: (run_followup.fingerprint(config.read_text()), 30))
+        monkeypatch.setattr(run_followup.subprocess, "check_output",
+                            lambda *args, **kwargs: b'[[{"title":"[Build #7:30:age]"}]]' if mode == "duplicate" else b'[[]]')
+    if mode == "sensitive":
+        body = "@copilot 확인 example@example.org"
     event = {"repository": {"full_name": "o/r"}, "action": "created", "issue": issue,
              "comment": {"id": 31, "body": body, "user": {"type": "User", "login": actor}}}
     path = tmp_path / "event.json"
@@ -73,6 +141,7 @@ def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
             writes.append((endpoint, payload, token))
             return {"html_url": "https://github.com/copilot/tasks/42"}
         return {"repos/o/r": {"private": True, "has_pages": False},
+                "repos/o/r/issues/comments/31": event["comment"] | {"issue_url": issue["url"], "created_at": "t", "updated_at": "t"},
                 "repos/o/r/issues/7": issue, "user": {"login": "bob" if mode == "mismatch" else actor},
                 "repos/o/r/collaborators/alice/permission": {"permission": "read" if mode == "denied" else "write"}}[endpoint]
 
@@ -85,9 +154,12 @@ def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
     if mode == "denied":
         assert not writes
         return
-    if mode == "configured":
+    if mode in ("configured", "change"):
         assert writes[0][0] == "agents/repos/o/r/tasks" and writes[0][2] == "test-only"
+        assert writes[0][1]["create_pull_request"] is (mode == "change")
         assert "tasks/42" in writes[-1][1]["body"]
+    elif mode in ("duplicate", "sensitive"):
+        assert len(writes) == 1 and "위임하지 않았습니다" in writes[0][1]["body"]
     else:
         assert len(writes) == 1
         assert ("기존 승인" if mode == "unclear" else "Assignees") in writes[0][1]["body"]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 670" role="img" aria-labelledby="title desc">
   <title id="title">논문 추천부터 연구 결과 확인까지</title>
-  <desc id="desc">논문 한 편을 요청하면 공개 논문 해설과 연구 계획 검토가 별도로 진행됩니다. 선택이 필요하면 원 Issue에서 상담 후 재개합니다. 사람이 계획을 반영한 뒤에만 본 분석을 시작합니다.</desc>
+  <desc id="desc">논문 한 편을 요청하면 사전 조사 통과 후 공개 논문 해설과 계획 검토가 이어집니다. 선택이 필요하면 원 Issue에서 상담 후 재개합니다. 사람이 계획을 반영한 뒤에만 본 분석을 시작합니다.</desc>
   <style>
     text {font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
     .title {font-size:28px;font-weight:700;fill:white}
@@ -26,7 +26,7 @@
   <text class="note" x="204" y="138">AI 검토를 시도합니다. 자동 검사를 통과한 뒤 반영된 후보만 추천함에 올립니다.</text>
   <text class="action" x="32" y="207">GATE 1</text>
   <text class="action" x="204" y="195">후보가 반영되면 “이 논문으로 분석 요청”을 눌러 Issue를 제출하세요.</text>
-  <text class="note" x="204" y="224">임상 질문은 비워도 됩니다. 공개 논문 해설은 연구 계획과 별도로 받습니다.</text>
+  <text class="note" x="204" y="224">임상 질문은 비워도 됩니다. 사전 조사 통과 후 논문 해설과 계획 PR을 받습니다.</text>
   <text class="label" x="32" y="293">사전 조사</text>
   <text x="204" y="281">Copilot이 선택한 논문의 초록과 허용된 요약 정보를 대조합니다.</text>
   <text class="hold" x="204" y="310">선택이 필요하면 원 Issue에서 보류 사유와 대안을 읽고 상담 후 재개하세요.</text>

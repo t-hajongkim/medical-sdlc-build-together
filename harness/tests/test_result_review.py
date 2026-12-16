@@ -46,6 +46,21 @@ def test_minimal_input_and_model(inputs):
         review.evidence(*inputs)
 
 
+def test_requested_count_display_uses_only_returned_groups(tmp_path):
+    review.save(tmp_path / "probing.json", {"answer": {"visual": "그룹별 건수와 비율을 함께 표시합니다."}})
+    review.save(tmp_path / "plan.json", {"comparisons": [{"values": ["F", "M"]}]})
+    rows = [{"comparison_group": "F", "n_records": 3}, {"comparison_group": "M", "n_records": 1}]
+    analysis = {"disclosure_status": "publishable", "query_results": [{"query_name": "demo_cohort_by_sex", "rows": rows}]}
+    review.save(tmp_path / "analysis.json", analysis)
+    table = review.count_display(tmp_path)
+    assert "3 / 4" in table and "75.0%" in table and "25.0%" in table
+    rows[0]["n_records"] = rows[1]["n_records"] = 0
+    review.save(tmp_path / "analysis.json", analysis)
+    assert "계산 불가" in review.count_display(tmp_path)
+    review.save(tmp_path / "analysis.json", analysis | {"disclosure_status": "withheld"})
+    assert not review.count_display(tmp_path)
+
+
 @pytest.mark.parametrize("change", [{"disclosure_status": "withheld"}, {"query_results": []},
                                     {"evidence": [{"source_ref": "other"}]},
                                     {"query_results": [{"query_name": "approved", "params": {},

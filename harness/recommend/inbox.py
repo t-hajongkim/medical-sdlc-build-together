@@ -80,7 +80,7 @@ def sync() -> None:
     pr, day, latest = max(history, key=lambda row: (row[1], row[2]["generated_at"], row[0]))
     _, latest["approved_question"] = current_scope([])
     header = (f"{MARKER}\n**{day} 추천** · [반영된 후보 PR]({repo}/pull/{pr})\n\n"
-              "논문을 골라 별도 요청을 제출하세요. 임상 질문을 비워도 공개 논문 딥리서치를 요청할 수 있습니다. "
+              "논문을 골라 별도 요청을 제출하세요. 임상 질문을 비워도 사전 조사를 요청할 수 있습니다. "
               "지난 추천은 아래 날짜별 댓글에서 확인하세요.\n\n")
     report = render(latest, repo)
     body = header + report

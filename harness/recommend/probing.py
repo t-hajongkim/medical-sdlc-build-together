@@ -1,4 +1,5 @@
 """GATE 1의 논문과 승인 범위를 고정하고 AI 설명과 실행 계획을 따로 검사한다."""
+import base64
 import hashlib
 import json
 import os
@@ -16,6 +17,9 @@ from harness.demo_model.baseline import MODEL_NAME
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.recommend.scaffold import EXTRA, FOCUS, check_run
+from harness.recommend.run_followup import (
+    BUILD, api, change_axis, check_delta, fingerprint, held_scope, resume_axis, retry_selection,
+)
 
 CONTRACTS = Path(__file__).resolve().parents[1] / "contracts"
 PROFILE = Path("research/analysis/_profile/data-profile.json")
@@ -80,7 +84,6 @@ def select(cid: str, target: str) -> tuple[Path, dict]:
     return path, paper
 
 
-RESUME = ("/resume-approved", "@copilot 기존 승인 범위로 진행해줘", "@copilot 기존 승인 범위로 진행해 주세요")
 GROUPS = {
     "age": ("연령", r"연령|나이|\bage\b|age별"),
     "sex": ("성별", r"성별|남녀|\bsex\b|sex별"),
@@ -95,16 +98,16 @@ def conflicting_group(request: dict) -> bool:
     topics = request.get("interest_topics", [])
     groups = {name for name, (label, pattern) in GROUPS.items()
               if label in topics or re.search(pattern, request.get("suggestion", ""), re.I)}
-    return bool(groups) and approved not in groups
+    return bool(groups - {approved})
 
 
-def resume_comment(num: int, cid: str) -> dict:
+def resume_comment(num: int, cid: str, *, change=False) -> dict:
     if not re.fullmatch("[1-9][0-9]*", cid):
         raise ValueError("재개 댓글 번호를 확인하세요.")
     repo = os.environ["GITHUB_REPOSITORY"]
     comment = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/issues/comments/{cid}"]))
     if (comment["issue_url"] != f"{os.environ['GITHUB_API_URL']}/repos/{repo}/issues/{num}"
-            or comment["user"]["type"] != "User" or comment["body"].strip() not in RESUME
+            or comment["user"]["type"] != "User" or not (change_axis if change else resume_axis)(comment["body"])
             or comment["created_at"] != comment["updated_at"]):
         raise ValueError("원 Issue의 명시적인 범위 선택 댓글을 확인하세요.")
     actor = comment["user"]["login"]
@@ -114,7 +117,41 @@ def resume_comment(num: int, cid: str) -> dict:
     return comment
 
 
-def prepare(issue: dict, created: str | None = None, resume: str = "") -> tuple[dict, dict, dict]:
+def build_choice(issue: dict, cfg: dict, held: str, hold_id: int, pr_number: str) -> dict:
+    from tempfile import TemporaryDirectory
+    from harness.recommend.scaffold import check_build, scaffold_workflows
+
+    repo = os.environ["GITHUB_REPOSITORY"]
+    sha = subprocess.check_output(["git", "log", "--first-parent", "-1", "--format=%H", "--", CONFIG.as_posix()],
+                                  text=True).strip()
+    if not pr_number:
+        matches = [str(p["number"]) for p in api(f"repos/{repo}/commits/{sha}/pulls")
+                   if p["merge_commit_sha"] == sha and BUILD.fullmatch(p["title"])]
+        if len(matches) != 1:
+            raise ValueError("변경된 승인 설정과 연결된 구축 PR을 확인하세요.")
+        pr_number = matches[0]
+    if not re.fullmatch("[1-9][0-9]*", pr_number):
+        raise ValueError("변경 PR 번호 오류")
+    pr = api(f"repos/{repo}/pulls/{pr_number}")
+    marker = BUILD.fullmatch(pr["title"])
+    if not marker or not hold_id or int(marker[2]) <= hold_id or int(marker[1]) != issue["number"]:
+        raise ValueError("보류한 원 Issue와 변경 요청을 확인하세요.")
+    comment = resume_comment(issue["number"], marker[2], change=True)
+    before = subprocess.check_output(["git", "show", f"{sha}^1:research/config.json"]).decode()
+    files = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", sha + "^1", sha], text=True).splitlines()
+    if fingerprint(before) != held or comment["created_at"] > pr["created_at"]:
+        raise ValueError("보류 당시 설정 또는 변경 요청 시점이 다릅니다.")
+    check_delta(pr, repo, sha, issue["number"], marker[2], change_axis(comment["body"]), json.loads(before), cfg, files)
+    check_build(Path("."))
+    form = Path(".github/ISSUE_TEMPLATE/paper-analysis.yml")
+    with TemporaryDirectory() as folder:
+        scaffold_workflows(CONFIG, root=folder)
+        if form.read_bytes() != (Path(folder) / form).read_bytes():
+            raise ValueError("변경된 연구 질문과 표준 요청 양식이 다릅니다.")
+    return {"build_pr": pr_number, "build_sha": sha, "change_comment": marker[2]}
+
+
+def prepare(issue: dict, created: str | None = None, resume: str = "", build: str = "") -> tuple[dict, dict, dict]:
     cid, target, question, focus, extra = fields(issue)
     path, paper = select(cid, target)
     cfg, profile = read(CONFIG), read(PROFILE)
@@ -137,15 +174,27 @@ def prepare(issue: dict, created: str | None = None, resume: str = "") -> tuple[
         raise ValueError("승인 파일이 없습니다.")
     load_query(query, "research/queries")
     request = context(cfg, profile, [paper])
+    choice = {}
+    if build or os.environ.get("STUDY_GATE") == "1" or (resume and created):
+        held, hold_id = held_scope(issue, os.environ["GITHUB_REPOSITORY"])
+        if build or (held and held != hashlib.sha256(CONFIG.read_bytes()).hexdigest()):
+            choice = build_choice(issue, cfg, held, hold_id, build)
+        if resume and (not hold_id or int(resume) <= hold_id or choice):
+            raise ValueError("최신 보류 뒤에 기존 조건을 명시적으로 선택하세요.")
     if resume:
-        resume_comment(issue["number"], resume)
+        comment = resume_comment(issue["number"], resume)
+        if resume_axis(comment["body"]) not in {"approved", comp["column"]}:
+            raise ValueError("재개 댓글의 비교 기준이 기존 승인과 다릅니다.")
         question = "기존 승인 범위 선택 (재개 댓글 " + resume + ")"
+    elif choice:
+        question = f"변경 승인 PR #{choice['build_pr']} (댓글 {choice['change_comment']})"
     elif (question and question != cfg["research_question"] and paper.get("review_status") in (AUTOMATIC, REVIEWED)
             and question == paper.get("review", {}).get("question")):
         request["suggestion"] = validate([paper], [dict(paper["review"], id=cid, url=paper["url"])])[cid]["question"]
     elif question and question != cfg["research_question"]:
         # 자유 입력은 보관하거나 전달하지 않고 공개된 비교 관점만 분류한다.
-        request["interest_topics"] = [label for label, pattern in GROUPS.values() if re.search(pattern, question, re.I)]
+        relevant = re.sub(r"(성별|연령대?|촬영\s*방향)(?:이|가)?\s*(?:아닌|말고|대신)", "", question)
+        request["interest_topics"] = [label for label, pattern in GROUPS.values() if re.search(pattern, relevant, re.I)]
         request["interest_topics"].extend(topic for topic in ("소견", "오류", "정확도") if topic in question)
         question = "별도 관심사 (원문 비공개)"
     elif not question:
@@ -190,7 +239,8 @@ def prepare(issue: dict, created: str | None = None, resume: str = "") -> tuple[
                             "논문 성능과 집계 빈도 또는 대체 모델 점수를 직접 비교할 수 없습니다."],
     }
     check(plan, "plan")
-    meta = {"history": path.as_posix(), "question": question, "query": query, "focus": focus, "extra": extra,
+    meta = {**choice, "issue_hash": fingerprint(issue["body"]), "history": path.as_posix(),
+            "question": question, "query": query, "focus": focus, "extra": extra,
             "inputs": {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},
             "request_hash": hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()}
     if scan_for_identifiers(json.dumps([request, plan, question], ensure_ascii=False)):
@@ -198,6 +248,12 @@ def prepare(issue: dict, created: str | None = None, resume: str = "") -> tuple[
     if resume:
         meta["resume_comment"] = resume
     return request, plan, meta
+
+
+def validated_dive(issue, output):
+    from harness.recommend.paper_only import selection, validate
+
+    return validate(selection(issue), output, issue["number"])
 
 
 def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
@@ -309,6 +365,17 @@ def verify_merge(base: Path, num: int) -> None:
         (base / name).as_posix() for name in ("plan.json", "probing.json")
     }:
         raise ValueError("계획 파일 두 개만 새로 반영해야 합니다.")
+    first, = api(f"pulls/{prs[0]['number']}/commits?per_page=1")
+    if (first.get("author") or {}).get("login") != "github-actions[bot]":
+        raise ValueError("자동 생성한 계획 원본을 확인할 수 없습니다.")
+    path = base / "probing.json"
+    original = json.loads(base64.b64decode(api(f"contents/{path.as_posix()}?ref={first['sha']}")["content"]))
+    current = read(path)
+    for key in TEXT:
+        original["answer"].pop(key, None)
+        current["answer"].pop(key, None)
+    if original != current:
+        raise ValueError("계획 피드백은 사전 조사 설명만 수정할 수 있습니다.")
 
 
 def main() -> None:
@@ -326,20 +393,32 @@ def main() -> None:
         check_run(read(CONFIG))
         saved = read(base / "plan.json")
         probe = read(base / "probing.json")
-        request, plan, meta = prepare(issue, saved["created_at"], probe["basis"].get("resume_comment", ""))
+        request, plan, meta = prepare(issue, saved["created_at"], probe["basis"].get("resume_comment", ""),
+                                      probe["basis"].get("build_pr", ""))
         if plan != saved or probe["basis"] != meta:
             raise ValueError("승인 후 선택 논문, 요청 또는 실행 범위가 달라졌습니다.")
         answer = probe["answer"]
+        validated_dive(issue, probe["public_paper"])
         report(request, plan, meta, answer)
         if conflicting_group(request) or answer["feasibility"] not in ("수행 가능", "부분 가능"):
             raise ValueError("승인 분석을 수행할 수 없습니다.")
         return
-    request, plan, meta = prepare(issue, resume=os.environ.get("RESUME_COMMENT", ""))
+    resume = os.environ.get("RESUME_COMMENT", "")
+    if os.environ.get("ACTION") == "retry":
+        if mode == "request":
+            resume = retry_selection(issue, os.environ["GITHUB_REPOSITORY"], hashlib.sha256(CONFIG.read_bytes()).hexdigest())
+        else:
+            resume = read(temp / "basis.json").get("resume_comment", "")
+    request, plan, meta = prepare(issue, resume=resume, build=os.environ.get("BUILD_PR", ""))
     if mode == "request":
         save(temp / "request.json", request)
         save(temp / "basis.json", meta)
+        if resume:
+            marker = f"<!-- study-resume:{resume}:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->"
+            (temp / "resume.md").write_text(f"{marker}\n기존 승인 조건 선택을 확인했습니다(댓글 {resume}). "
+                                            "선택한 논문을 다시 조사합니다. 본 분석 승인이 아닙니다.", encoding="utf-8")
         return
-    if mode != "publish" or read(temp / "basis.json") != meta:
+    if mode not in ("assess", "publish") or read(temp / "basis.json") != meta:
         raise ValueError("사전 조사 중 요청이 변경되었습니다.")
     answer = read(temp / "response" / "probing.json")
     body = report(request, plan, meta, answer)
@@ -349,16 +428,24 @@ def main() -> None:
         if conflict and answer["feasibility"] in ("수행 가능", "부분 가능"):
             reason = "요청한 비교 기준과 승인된 기준이 다릅니다. 기존 기준으로 진행할지 선택해 주세요."
         (temp / "hold.md").write_text(
-            f"**{'비교 기준 선택 필요' if conflict else answer['feasibility']}** · 계획을 열지 않았습니다.\n\n"
+            f"<!-- study-hold:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->\n"
+            f"**{'비교 기준 선택 필요' if conflict else answer['feasibility']}** · 딥리서치와 계획을 보류했습니다.\n\n"
             f"{reason}\n\n다음 준비: {_plain(answer['requirements'])}\n\n"
             f"기존 승인 질문: {_plain(plan['research_question'])}\n\n"
             "기존 범위로만 다시 조사하려면 쓰기 권한자가 `/resume-approved`를 새 댓글로 남기세요. "
-            "새 비교가 필요하면 Builder에서 변경 승인을 받으세요. 자료를 보완했다면 `/retry`로 다시 요청하세요.",
+            "새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 변경 PR을 검토하세요. 자료를 보완했다면 `/retry`로 다시 요청하세요.",
             encoding="utf-8")
         return
+    if mode == "assess":
+        return
+    output = read(temp / "answer/paper.json")
+    dive = validated_dive(issue, output)
+    body += (f"\n### 공개 논문 딥리서치 · {dive['scope']}\n\n{_plain(dive['eli5']['goal'])}\n\n"
+             f"초록 근거: {_plain(dive['evidence'])}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"
+             "전체 해설은 `probing.json`의 `public_paper`에서 확인하세요. 실행 조건은 바뀌지 않습니다.\n")
     base.mkdir(parents=True, exist_ok=True)
     save(base / "plan.json", plan)
-    save(base / "probing.json", {"basis": meta, "answer": answer})
+    save(base / "probing.json", {"basis": meta, "answer": answer, "public_paper": output})
     (temp / "pr.md").write_text(body, encoding="utf-8")
 
 
