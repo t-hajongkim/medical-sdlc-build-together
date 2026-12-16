@@ -8,6 +8,7 @@ from harness.core.query import QueryError, load_query
 from harness.core.scaffold import _collect_schedule, _research_run_workflow, scaffold_workflows as base_scaffold
 from harness.core.spec import SpecError, load
 from harness.demo_model.baseline import MODEL_NAME
+from harness.demo_model import densenet
 from harness.model_runner import ModelRunError, load_model_config
 from harness.recommend.papers import resolve_search_plan
 
@@ -87,7 +88,43 @@ def _guard_run(text: str) -> str:
 
 
 def standard_run(config: dict) -> str:
-    return _guard_run(_research_run_workflow(config))
+    text = _guard_run(_research_run_workflow(config))
+    if config.get("fixed_model", {}).get("name") == densenet.NAME:
+        if config["fixed_model"]["target"] != "github-actions-cpu" or not config.get("query_name", "").startswith("demo_cohort_by_"):
+            raise ValueError("DenseNet121은 제공 DB와 Actions CPU 전용입니다.")
+        runner = next(line for line in text.splitlines() if "runs-on:" in line and "MEDICAL_DATA_RUNNER" in line)
+        text = _replace_once(text, runner, "    runs-on: ubuntu-latest")
+        marker = "      - name: 안전 바닥 데이터 연결 (fetch-data)"
+        text = _replace_once(text, marker, """      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: DenseNet121 CPU 환경과 공개 가중치 확인
+        id: dense_setup
+        run: |
+          python -m pip install -q -r requirements.txt -r requirements-densenet.txt
+          python -m harness.demo_model.densenet download
+""" + marker)
+        marker = "          if [ \"$KIND\" = "
+        start = text.index("        id: dense_setup")
+        text = text[:start] + _replace_once(text[start:], marker, """          if [ "${{ steps.dense_setup.outcome }}" = failure ]; then
+            STAGE="DenseNet121 CPU 환경 또는 가중치 준비"
+            HINT="공식 가중치 접근과 무결성, CPU 의존성을 확인하세요."
+            NEXT="준비가 어렵다면 Builder에서 다시 선택하고 새 계획을 승인하세요. 자동 대체하지 않습니다."
+          elif [ "${{ steps.model.outcome }}" = failure ]; then
+            STAGE="DenseNet121 영상 추론"
+            HINT="실행 기록에서 영상 누락, 형식과 가중치 오류를 확인하세요."
+            NEXT="준비가 어렵다면 Builder에서 다시 선택하고 새 계획을 승인하세요. 자동 대체하지 않습니다."
+          elif [ "$KIND" = """)
+        marker = "          verif = {"
+        text = _replace_once(text, marker, """          from harness.demo_model.densenet import verify_dense
+          from harness.recommend.probing import check
+          execution = json.loads((base / "execution-result.json").read_text(encoding="utf-8"))
+          check(execution, "execution-result")
+          verify_dense(plan, analysis, execution)
+          checks.append({"id": "v-dense", "category": "numeric_match", "passed": True,
+                         "detail": "승인 가중치 정보, 그룹별 영상 수와 18개 소견 평균 점수 형식 확인"})
+""" + marker)
+    return text
 
 
 def check_run(config: dict, root: Path = Path(".")) -> None:
@@ -124,15 +161,17 @@ def check_build(root: Path) -> None:
         from harness.demo_model.prepare_build import PRESETS, _model_script, _query
 
         preset = query.removeprefix("demo_cohort_by_")
+        if model == densenet.NAME:
+            densenet.check_inputs(root)
         if preset not in PRESETS or cfg.get("comparison_preset", preset) != preset:
             raise ValueError("research/config.json: 데모 비교 기준과 조회 이름이 다릅니다.")
         _, column, values = PRESETS[preset]
         comp = cfg.get("comparison") or {}
         if (comp.get("column") != column or comp.get("values") != list(values)
-                or (target != "none" and (target != "github-actions-cpu" or model != MODEL_NAME))):
+                or (target != "none" and (target != "github-actions-cpu" or model not in (MODEL_NAME, densenet.NAME)))):
             raise ValueError("research/config.json: 데모 비교 열·그룹 또는 모델을 확인하세요.")
         for file, content in [(root / f"research/queries/{query}.sql", _query(preset)),
-                              (script, _model_script(preset) if target != "none" else None)]:
+                              (script, _model_script(preset, model) if target != "none" else None)]:
             if content is not None and file.read_text(encoding="utf-8") != content:
                 raise ValueError(f"{file.relative_to(root).as_posix()}: 승인한 데모 프리셋과 다릅니다. 표준본을 확인하세요.")
     elif target != "none" and (root / "research/model/model.json").is_file():

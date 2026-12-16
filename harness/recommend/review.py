@@ -5,6 +5,8 @@ import re
 import sys
 from pathlib import Path
 
+from harness.demo_model.densenet import NAME as DENSE
+
 FIELDS = {
     "introduction": "Introduction (배경과 목표)", "reason": "추천 이유",
     "clinical": "임상 관련성", "variables": "보유 변수와 적합성",
@@ -42,7 +44,7 @@ def context(config: dict, profile: dict, items: list[dict]) -> dict:
     fixed = config.get("fixed_model") or {}
     columns = _columns(profile)
     name = fixed.get("name")
-    model = {"demo-cpu-majority-baseline": "ZeroR", "ZeroR": "ZeroR", "none": "none"}.get(name)
+    model = {"demo-cpu-majority-baseline": "ZeroR", "ZeroR": "ZeroR", "none": "none", DENSE: "DenseNet121"}.get(name)
     public = []
     for item in items:
         paper = {k: item.get(k) for k in ("id", "url", "title", "year", "abstract")}

@@ -93,6 +93,11 @@ nav{display:none;order:3;width:100%}nav.open{display:grid}
 .paperView .result{border-left:4px solid #168578}
 .paperView .result strong{font-size:20px;color:#07685c}
 .paperView .result p{margin-top:8px}
+.paperView .evidence{font-size:13px;color:#536375;margin-top:9px}
+.paperView summary{cursor:pointer;color:#07685c}
+.paperView .evidence p{padding:10px;background:#f2f5fa}
+.paperView .result td:first-child{white-space:normal;min-width:15em}
+.paperView .result .line{break-inside:avoid}
 @media(max-width:700px){.diagram{flex-direction:column;gap:4px}.diagram span{transform:rotate(90deg)}.paperView .compare{grid-template-columns:1fr;gap:0}}
 @media print{.paperView .seg{display:none}}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}

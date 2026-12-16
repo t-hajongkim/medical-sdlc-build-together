@@ -9,6 +9,7 @@ from pathlib import Path
 
 from harness.core.bundle import scan_for_identifiers
 from harness.demo_model.baseline import MODEL_NAME
+from harness.demo_model import densenet
 from harness.recommend.probing import CONFIG, check, read, save, select
 from harness.recommend.review import ALLOWED_COLUMNS
 
@@ -64,6 +65,9 @@ def label(path: Path) -> None:
         number = os.environ.get("ISSUE_NUM", "")
         if re.fullmatch("[1-9][0-9]*", number):
             base = Path("research/analysis") / number
+            if (base / "execution-result.json").is_file() and read(base / "execution-result.json")["model"]["name"] == densenet.NAME:
+                text = text.replace("원 논문 재현이 아닌 기준선 비교", "사전 학습 영상 모델, 원 논문 재현 아님")
+                text += "\n\n### DenseNet121 점수 해석\n\n" + " ".join(densenet.LIMITS)
             if (base / "probing.json").is_file():
                 text += "\n\n" + count_display(base)
     path.write_text(text, encoding="utf-8")
@@ -90,7 +94,9 @@ def evidence(plan: dict, paper: dict, analysis: dict, execution: dict) -> dict:
         raise ValueError("집계가 없거나 중복된 그룹 또는 조회 인자가 있습니다.")
 
     fixed = plan["planned_model"]
-    model = {"none": "none", MODEL_NAME: "ZeroR"}.get(fixed["name"], "custom")
+    model = {"none": "none", MODEL_NAME: "ZeroR", densenet.NAME: "DenseNet121"}.get(fixed["name"], "custom")
+    if model == "DenseNet121":
+        densenet.verify_dense(plan, analysis, execution)
     state = ("not_applicable", "not_run") if model == "none" else ("completed", "publishable")
     if (execution["model"]["name"] != fixed["name"] or execution["runtime"] != fixed["runtime"]
             or (execution["status"], execution["disclosure_status"]) != state
@@ -102,7 +108,7 @@ def evidence(plan: dict, paper: dict, analysis: dict, execution: dict) -> dict:
     for item in execution["conditions"]:
         metrics = item["metrics"]
         if (item["name"] not in names or type(item["n_records"]) is not int or item["n_records"] < 0
-                or set(metrics) not in (METRICS, METRICS | {"auc"})
+                or (model != "DenseNet121" and set(metrics) not in (METRICS, METRICS | {"auc"}))
                 or any(v is not None and (type(v) not in (float, int) or not 0 <= v <= 1) for v in metrics.values())):
             raise ValueError("허용한 그룹별 평가 지표만 검토할 수 있습니다.")
         conditions.append({"group": names[item["name"]], "n_records": item["n_records"], "metrics": metrics})

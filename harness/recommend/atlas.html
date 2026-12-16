@@ -40,6 +40,18 @@ const source=r=>`<p class="copy">${esc(r.authors.join(', ')||'저자 미확인')
   <div class="tools">${link(r.url,'원문 / 서지 ↗')} ${r.sources.map(s=>link(s.url,s.label)).join(' ')}</div>`;
 let portal=null, current=0, expert=0, counts=0;
 
+function criticalNotes(c,i){
+  if(!c)return '';
+  const refs=c.references.map((ref,n)=>ref.parts.includes(i)?
+    `<details class="evidence"><summary>근거 ${n+1}　${esc(ref.unit)}</summary><p lang="en">${esc(ref.quote)}</p></details>`:'').join('');
+  if(i===1)return line('기존 접근의 문제',c.background)+line('연구진의 관찰',c.observation)+line('핵심 기여',c.contribution)+refs;
+  if(i===2)return line('작동 사례',c.example)+refs;
+  if(i!==5)return refs;
+  const results=c.comparisons.length?table(['실험과 비교 조건','지표','기준값','결과','근거'],
+    c.comparisons.map(x=>[x.condition,x.metric,x.baseline,x.result,x.ref])):lines([c.unavailable]);
+  return '<h3>논문에서 보고한 비교</h3>'+results+refs+line('AI 해석',c.interpretation)+
+    line('리뷰어 관점의 위험과 혼란변수 (AI 의견)',c.risk)+line('추가 검증 제안',c.experiment)+line('종합 평가',c.assessment);
+}
 function deep(r){
   const jump=['요약','핵심 목표','흐름도','단계별 설명','방법 비교','논문 결과','마무리'];
   const parts=r.sections.map(([title,items],i)=>{
@@ -58,10 +70,10 @@ function deep(r){
       body=`<strong>${esc(items[0])}</strong>${lines(items.slice(1))}`;
     }
     return `<section class="box ${style}" id="part${i}"><div class="row"><h2>${esc(title)}</h2>
-      ${i===3?toggle('expert',['12살 버전','전문가 버전'],expert):''}</div>${body}</section>`;
+      ${i===3?toggle('expert',['12살 버전','전문가 버전'],expert):''}</div>${body}${criticalNotes(r.critique,i)}</section>`;
   }).join('');
   return `<div class="paperView"><div class="eyebrow">선택 논문 딥리서치　 /　 ${link(r.url,'원문 / 서지 ↗')}</div>
-    <h1>${esc(r.title)}</h1><p class="copy">근거 범위: ${esc(r.scope)}</p>
+    <h1>${esc(r.title)}</h1><p class="copy">근거 범위: ${esc(r.scope)}${r.critique?'　/　근거를 펼치면 원문 발췌를 볼 수 있습니다.':''}</p>
     <div class="jump">${jump.map((t,i)=>`<a href="#part${i}">${i}　${t}</a>`).join('')}</div>${parts}
     <div class="rule">${source(r)}</div><div class="row rule">${button('우리 데이터 분석 결과 보기 →',3,'primary')}${button('논문과 결과 비교 →',4)}<a href="#body">맨 위로 ↑</a></div></div>`;
 }
@@ -72,7 +84,8 @@ function analysis(r,total,model){
   const label=g=>g==='all'?'전체':r.counts.find(x=>x.group===g)?.label??g;
   const names={accuracy:'정확도',positive_rate:'양성 비율',sensitivity:'민감도',specificity:'특이도',auc:'AUC'};
   const values=r.conditions.flatMap(c=>Object.entries(c.metrics).map(([k,v])=>
-    [label(c.group),c.n_records,names[k]??k,k==='auc'?v??'계산 불가':pct(v)]));
+    [label(c.group),c.n_records,names[k]??k.replace(/^mean_score_/,'평균 점수: ').replaceAll('_',' '),
+      r.model==='DenseNet121'?v??'2장 미만':k==='auc'?v??'계산 불가':pct(v)]));
   const summary=[['분석 기록',total,r.unit],['비교 그룹',r.counts.length,r.column]];
   if(all?.metrics.accuracy!=null){
     summary.push(['전체 정확도',pct(all.metrics.accuracy),`평가 ${all.n_records}건`],
@@ -96,7 +109,7 @@ function analysis(r,total,model){
     <small>analysis.json　/　${esc(r.query)}　/　${esc(r.unit)}</small></section>`;
   const record=box('연구 기록',line('선택한 논문',r.title)+button('딥리서치 읽기 →',1)+line('분석 방식',model));
   return metrics(summary)+`<div class="grid">${chart}${finding}${evidence}${record}</div>`+
-    (values.length?box('고정 모델 평가',table(['그룹','표본 수','지표','값'],values)+'<small>execution-result.json　/　기록 구성비와 예측 성능은 다른 지표입니다.</small>'):
+    (values.length?box(r.model==='DenseNet121'?'소견별 평균 점수 (0~1, 진단 확률 아님)':'고정 모델 평가',table(['그룹','표본 수','지표','값'],values)+'<small>execution-result.json　/　기록 구성비와 예측 성능은 다른 지표입니다.</small>'):
       r.model==='none'?'':box('모델 평가','확인된 평가 지표가 없습니다.'));
 }
 
@@ -115,7 +128,8 @@ function report(i){
     box('선택 논문 요약',lines(r.sections[0][1])+source(r)+button('딥리서치 읽기 →',1));
   if(i===2)return heading+box('승인된 분석 구조',flow([r.unit,`${r.column}별 집계 / ${model}`,r.model==='none'?'그룹별 건수':'그룹별 건수와 모델 평가']))+
     box('모델과 실행 환경',lines(r.model==='none'?['모델을 사용하지 않아 예측이나 성능 평가는 없습니다.']:
-      [r.model==='ZeroR'?'가장 흔한 결과만 예측합니다. 영상 판독이나 논문 모델 재현이 아닙니다.':'지참 모델의 내부 구조는 승인 집계에서 확인할 수 없습니다.',`실행 환경: ${r.runtime}`])+button('우리 데이터 분석 →',3));
+      [r.model==='DenseNet121'?'정면 흉부 X선을 224×224로 변환해 18개 소견별 점수를 평균합니다. 진단 확률이 아닙니다.':
+        r.model==='ZeroR'?'가장 흔한 결과만 예측합니다. 영상 판독이나 논문 모델 재현이 아닙니다.':'지참 모델의 내부 구조는 승인 집계에서 확인할 수 없습니다.',`실행 환경: ${r.runtime}`])+button('우리 데이터 분석 →',3));
   if(i===3)return heading+analysis(r,total,model);
   if(i===4)return heading+`<div class="reading">
     ${box('선택 논문',line('입력',r.sections[2][1][0])+line('분석 방법',r.sections[2][1].slice(1,-1).join(' → '))+line('결과',r.sections[5][1][0])+button('논문 해설 →',1))}

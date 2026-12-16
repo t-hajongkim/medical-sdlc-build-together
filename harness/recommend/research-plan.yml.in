@@ -215,6 +215,9 @@ jobs:
         if: steps.assess.outputs.ready == 'true'
         run: |
           cp "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/paper-issue.json"
+          if ! python -m pip install --require-hashes --only-binary=:all: --no-deps -q -r harness/recommend/requirements-paper.txt; then
+            echo "::warning::PDF 읽기 도구 설치 실패. arXiv는 초록 기반 제한 분석만 가능합니다."
+          fi
           python -m harness.recommend.paper_only prepare
       - uses: actions/upload-artifact@v4
         if: steps.assess.outputs.ready == 'true'

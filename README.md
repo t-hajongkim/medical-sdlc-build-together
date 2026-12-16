@@ -2,6 +2,8 @@
 
 의료진이 연구 질문과 비교 기준을 정하고, Copilot이 그 조건에 맞는 연구 절차를 준비합니다. 처음에는 **제공 데모와 ZeroR**을 추천합니다. 영상을 판독하지 않고 가장 흔한 답을 모든 영상에 적용해 보는 실습입니다.
 
+**DenseNet121**을 선택하면 [사용 조건과 영상 요건](harness/build-protocol.md#d-041)을 확인한 제공 DB에 한해, 사람이 연구 계획을 반영한 뒤 CPU로 정면 흉부 X선을 읽습니다. 그룹별 18개 소견 평균 점수는 질환 확률이나 진단 정확도가 아닙니다. 영상이나 가중치를 확인하지 못하면 실행을 멈추며 ZeroR로 바꾸지 않습니다.
+
 ## 전체 아키텍처
 
 [![데이터와 요약표 승인부터 연구 절차 구축, 논문 추천과 선택, 계획 승인 후 분석, 최신 보고서 검토까지의 전체 구조](site/architecture.svg)](site/architecture.svg)
@@ -62,4 +64,10 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 - **[harness/build-protocol.md](harness/build-protocol.md)**: Build-time과 Runtime 분리 절차
 - **[harness/safety-and-coding.md](harness/safety-and-coding.md)**: 보안 3층 방어선과 코딩 규칙
 - **[research/specs/decisions.md](research/specs/decisions.md)**: 프로젝트 합의 기록
+
+### 논문 딥리서치 읽기 (D-049)
+
+선택한 한 편의 공개 원문을 확보하면 기존 방법의 문제, 연구 설계와 사례, 대안, 실험별 비교표, 약한 결과와 추가 검증을 [0]~[6] 순서로 설명합니다. **논문에서 보고한 결과**와 **AI의 해석 및 리뷰어 관점**은 별개입니다. 근거를 펼치면 해당 절, 그림, 표 또는 페이지의 짧은 원문을 볼 수 있습니다.
+
+공개 원문을 확인하지 못하면 **초록 기반 제한 분석**으로 표시합니다. 근거가 부족한 수치나 실험은 만들지 않습니다. [상세 안내](instructions-run.md#6-비공개-오프라인-대시보드-확인하기)
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from harness.recommend.scaffold import scaffold_workflows
 from harness.core.spec import SpecError, load
 from harness.demo_model.baseline import AGE_BANDS, AGE_EDGES, MODEL_NAME
+from harness.demo_model import densenet
 
 CONFIG = Path("research") / "config.json"
 SCRIPT = Path("research") / "scripts" / "prepare_model_input.sh"
@@ -38,7 +39,10 @@ ORDER BY comparison_group
 """
 
 
-def _model_script(preset: str) -> str:
+def _model_script(preset: str, model: str = MODEL_NAME) -> str:
+    if model == densenet.NAME:
+        return ("#!/usr/bin/env bash\nset -euo pipefail\n"
+                f'exec python -m harness.demo_model.densenet run --preset {preset} --out "$2"\n')
     _, column, values = PRESETS[preset]
     groups = "GROUP_AGE_BANDS=1" if preset == "age" else f"GROUP_AGE_BANDS=0 GROUP_VALUES={','.join(values)}"
     return (
@@ -58,9 +62,12 @@ def prepare_build(root: Path) -> list[str]:
         raise ValueError("comparison_preset은 age, sex, view 중 하나여야 합니다.")
     fixed = cfg.get("fixed_model")
     if not isinstance(fixed, dict) or (fixed.get("target"), fixed.get("name")) not in (
-        ("github-actions-cpu", MODEL_NAME), ("none", "none")
+        ("github-actions-cpu", MODEL_NAME), ("github-actions-cpu", densenet.NAME), ("none", "none")
     ):
-        raise ValueError("데모 프리셋은 내장 기준선 또는 모델 미적용만 지원합니다.")
+        raise ValueError("데모는 고정 densenet121-res224-all, 내장 기준선 또는 모델 미적용만 지원합니다.")
+
+    if fixed["name"] == densenet.NAME:
+        densenet.check_inputs(root)
 
     spec = load(root / "data" / "data-source.json")
     demo = load(root / "data" / "demo" / "data-source.json")
@@ -81,10 +88,10 @@ def prepare_build(root: Path) -> list[str]:
     query_path = Path("research") / "queries" / f"{query_name}.sql"
     files = {query_path: _query(preset)}
     if fixed["target"] == "github-actions-cpu":
-        files[SCRIPT] = _model_script(preset)
+        files[SCRIPT] = _model_script(preset, fixed["name"])
     for path, content in files.items():
         target = root / path
-        known = {_model_script(key) for key in PRESETS} if path == SCRIPT else {content}
+        known = {_model_script(key, m) for key in PRESETS for m in (MODEL_NAME, densenet.NAME)} if path == SCRIPT else {content}
         if target.exists() and target.read_text(encoding="utf-8") not in known:
             raise ValueError(f"직접 수정한 {path.as_posix()} 파일이 있어 덮어쓰지 않습니다.")
 

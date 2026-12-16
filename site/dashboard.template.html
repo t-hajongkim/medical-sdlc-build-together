@@ -511,6 +511,7 @@
   }
 
   function renderBaselineGuide(model, heading) {
+    if (model && model.name === "densenet121-res224-all") return '<div class="panel"><h3>DenseNet121 소견별 평균 점수</h3><p>정면 흉부 X선을 224×224로 변환해 18개 소견의 점수를 평균합니다. 0~1 점수는 진단 확률이나 정확도가 아닙니다. 학습 자료와 겹칠 수 있습니다. 2장 미만은 표시하지 않습니다.</p></div>';
     if (!model || model.name !== "demo-cpu-majority-baseline") return "";
     return '<div class="panel"><h3>' + esc(heading) + ': 다수 클래스 분류기(ZeroR)</h3>' +
       '<p><code>' + esc(model.name) + '</code>는 전체에서 더 흔한 라벨을 모든 기록에 똑같이 예측합니다. 두 라벨이 반반이면 미리 정한 양성 라벨을 예측합니다.</p>' +
@@ -754,19 +755,19 @@
     if (ex.capability_guidance) sideItems.unshift(["보류", ex.capability_guidance]);
 
     var rows = safeConds.map(function (c) {
-      var mTxt = Object.keys(c.metrics || {}).map(function (k) { return k + "=" + c.metrics[k]; }).join(", ");
+      var mTxt = Object.keys(c.metrics || {}).map(function (k) { return k.replace(/^mean_score_/, "평균 점수: ") + "=" + (c.metrics[k] == null ? "—" : c.metrics[k]); }).join(", ");
       return [c.name, c.n_records, mTxt || "—"];
     });
 
     return discBanner + renderKpis([
       ["실행 상태", ex.status, ex.model ? (ex.model.name + " " + ex.model.version) : ""],
       ["공개 상태", discLabel, "집계 수치만 보고"],
-      ["실행 환경", ex.runtime, ex.status === "not_applicable" ? "모델 미적용" : (ex.model && ex.model.is_substitute ? "기본 기준선 비교" : "원 모델")],
+      ["실행 환경", ex.runtime, ex.status === "not_applicable" ? "모델 미적용" : (ex.model && ex.model.name === "densenet121-res224-all" ? "사전 학습 영상 모델" : ex.model && ex.model.is_substitute ? "기본 기준선 비교" : "원 모델")],
       ["전달 방식", ex.delivery || "artifact", "비공개 전용"]
     ], false) +
     (ex.status === "completed" ? renderBaselineGuide(ex.model, "실행한 모델") : "") +
     '<div class="split84">' +
-      '<div class="panel"><h3>핵심 성능 시각화</h3><div class="chart-grid">' +
+      '<div class="panel"><h3>고정 모델 지표</h3><div class="chart-grid">' +
         '<div class="chart-box"><h4>' + (vis.roc_curves ? "ROC 곡선 비교" : "조건별 핵심 지표") + '</h4>' + chartLeft + '</div>' +
         '<div class="chart-box"><h4>' + (vis.calibration_curves ? "Calibration 곡선" : (vis.confusion_matrix ? "혼동행렬" : "조건별 표본 수 (n)")) + '</h4>' + chartRight + '</div>' +
       '</div></div>' +

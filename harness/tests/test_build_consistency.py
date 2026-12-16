@@ -100,7 +100,7 @@ def test_first_model_question_matches_build_guide():
         text = _read_text(REPO_ROOT / path)
         positions = [text.index(choice) for choice in choices]
         assert positions == sorted(positions), path
-        assert "계획만" in text[positions[1]:positions[2]], path
+        assert "CPU" in text[positions[1]:positions[2]] and "영상" in text[positions[1]:positions[2]], path
 
 
 def test_build_plan_approval_precedes_assembly():
@@ -288,6 +288,38 @@ def test_planned_densenet_does_not_generate_zeror(demo_build):
         prepare_build(root)
     assert json.loads(_read_text(demo_build)) == config
     assert not (root / "research" / "scripts" / "prepare_model_input.sh").exists()
+
+
+def test_pinned_densenet_requires_pixels_and_a_distinct_run(demo_build):
+    from harness.demo_model import densenet as dense
+
+    root = demo_build.parent.parent
+    cfg = {"comparison_preset": "view", "research_question": "촬영 방향별 소견 점수 비교",
+           "fixed_model": {"target": "github-actions-cpu", "name": dense.NAME}}
+    demo_build.write_text(json.dumps(cfg), encoding="utf-8")
+    profile = root / dense.PROFILE
+    profile.parent.mkdir(parents=True)
+    image = {"name": "image_data", "role": "image", "withheld": "image", "missing_rate": 1}
+    doc = {"source": "demo-postgres:llm.hospital", "n_records": 272, "record_unit": "흉부 X선 영상 1장",
+           "columns": [image, {"name": "view_position", "role": "subgroup", "missing_rate": 0,
+                               "distribution": {"AP": 88, "PA": 184}}]}
+    profile.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="영상"):
+        prepare_build(root)
+    image["missing_rate"] = 0
+    profile.write_text(json.dumps(doc), encoding="utf-8")
+    prepare_build(root)
+    scaffold.check_build(root)
+    script = root / "research/scripts/prepare_model_input.sh"
+    assert "harness.demo_model.densenet" in _read_text(script) and "baseline" not in _read_text(script)
+    run = yaml.safe_load(_read_text(root / scaffold.RUN))["jobs"]
+    assert "probing verify" in str(run["resolve"])
+    assert run["run"]["runs-on"] == "ubuntu-latest"
+    steps = run["run"]["steps"]
+    assert "requirements-densenet.txt" in str(steps) and "verify_dense" in str(steps)
+    script.write_text("echo baseline", encoding="utf-8")
+    with pytest.raises(ValueError, match="프리셋"):
+        scaffold.check_build(root)
 
 
 def test_demo_build_does_not_use_demo_assets_for_other_sources_or_models(demo_build):

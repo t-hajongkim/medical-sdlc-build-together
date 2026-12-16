@@ -35,6 +35,60 @@ def _ai_dive():
     }
 
 
+def critique(quote):
+    return {"background": "기존 비교에는 표본 구성이 빠졌습니다.", "observation": "자료의 구성을 먼저 살펴봅니다.",
+            "contribution": "자료의 구성과 성능을 구분합니다.", "example": "설명용으로 같은 조건의 두 집단을 생각합니다.",
+            "interpretation": "집계만으로 효과를 확정할 수 없습니다.", "risk": "표본 선택 과정이 불명확합니다.",
+            "experiment": "선정 기준을 고정하고 외부 집단에서 확인합니다.", "assessment": "추가 근거가 필요한 탐색 연구입니다.",
+            "references": [{"unit": "Abstract", "quote": quote, "parts": [1, 2, 3, 4, 5]}],
+            "comparisons": [], "unavailable": "초록에서 비교 수치를 확인하지 못했습니다."}
+
+
+def test_critical_reading_binds_values_to_specific_units():
+    from harness.recommend.dive import validate_sections
+    text = "Model AUC was 0.81 versus baseline 0.72."
+    doc = _ai_dive()
+    source = {"url": doc["url"], "units": {"Abstract": text}}
+    extra = critique(text)
+    extra.update(comparisons=[dict(condition="동일 자료", metric="AUC", baseline="0.72", result="0.81", ref=1)],
+                 unavailable="")
+    doc.update(scope="초록 기반 제한 분석", critique=extra, sources=[dict(label="초록", url=doc["url"])])
+    validate_sections(doc, source)
+    with pytest.raises(ValueError, match="발췌"):
+        validate_sections(doc | {"paper_results": "모델은 0.90을 기록했습니다."}, source)
+    for change in ({"result": "0.82"}, {"result": "0.8"}, {"ref": 2}, {"baseline": "0.73"}):
+        with pytest.raises(ValueError):
+            validate_sections(doc | {"critique": extra | {"comparisons": [extra["comparisons"][0] | change]}}, source)
+    for change in ({"risk": ""}, {"references": []}, {"experiment": extra["risk"]}):
+        with pytest.raises(ValueError):
+            validate_sections(doc | {"critique": extra | change}, source)
+    for bad in ({"url": "https://other.org"}, {"units": {"Table 1": text}}, {"units": {"Abstract": "other"}}):
+        with pytest.raises(ValueError):
+            validate_sections(doc, source | bad)
+    with pytest.raises(ValueError):
+        validate_sections(doc | {"scope": "공개 초록과 원문"}, source)
+
+
+def test_public_units_preserve_locations_and_reject_another_paper(monkeypatch):
+    from harness.recommend import public_text
+
+    paper = {"url": "https://doi.org/10.1371/journal.pmed.1234567", "abstract": "An open abstract."}
+    xml = b"""<article><front><article-meta><article-id pub-id-type="doi">10.1371/journal.pmed.1234567</article-id>
+    </article-meta></front><body><sec><title>Results</title><p>AUC was <bold>0.85</bold>.</p>
+    <table-wrap><label>Table 1.</label><table><tr><td>Model</td><td>0.85</td></tr></table></table-wrap>
+    <fig><label>Fig 2</label><caption>The curve.</caption></fig></sec></body></article>"""
+    monkeypatch.setattr(public_text, "fetch", lambda url: xml)
+    source = public_text.acquire(paper)
+    assert source["units"] == {"Abstract": paper["abstract"], "Section 1: Results": "AUC was 0.85.",
+                               "Table 1": " Model | 0.85", "Fig 2": "The curve."}
+    other = paper | {"url": paper["url"][:-1]+"8"}
+    assert public_text.acquire(other) == public_text.abstract_only(other)
+    def unavailable(url):
+        raise TimeoutError
+    monkeypatch.setattr(public_text, "fetch", unavailable)
+    assert public_text.acquire(paper) == public_text.abstract_only(paper)
+
+
 def test_schema_is_valid():
     jsonschema.Draft202012Validator.check_schema(read_json("harness/contracts/paper-dive.schema.json"))
 
@@ -51,8 +105,10 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
     path = "research/analysis/3/paper-dive.json"
     doc = _ai_dive()
     original = {k: doc[k] for k in ("title", "url", "issue_number")}
-    original["generated_by"] = "placeholder"
-    fields = {k: doc[k] for k in ("scope", "eli5", "sources", "overview5", "paper_results")}
+    original.update(generated_by="placeholder", abstract="Study of chest radiographs.")
+    doc.update(scope="초록 기반 제한 분석", sources=[dict(label="초록", url=doc["url"])],
+               critique=critique(original["abstract"]))
+    fields = {k: doc[k] for k in ("scope", "eli5", "sources", "overview5", "paper_results", "critique")}
     fields.update(summary="요약", diffs=[], requirements=[])
     if fault == "wrong_issue":
         original["issue_number"] = 4

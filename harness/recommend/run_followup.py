@@ -38,7 +38,7 @@ def check_delta(pr, repo, sha, number, cid, axis, before, after, files):
     editable = {"comparison", "comparison_preset", "research_question", "query_name"}
     allowed_files = {"research/config.json", f"research/queries/{after['query_name']}.sql",
                      ".github/workflows/research-run.yml", ".github/ISSUE_TEMPLATE/paper-analysis.yml"}
-    if after["fixed_model"]["name"] == "demo-cpu-majority-baseline":
+    if after["fixed_model"]["name"] in ("demo-cpu-majority-baseline", "densenet121-res224-all"):
         allowed_files.add("research/scripts/prepare_model_input.sh")
     if (not pr["merged"] or pr["merged_by"]["type"] != "User" or pr["base"]["ref"] != "main"
             or pr["head"]["repo"]["full_name"] != repo or pr["merge_commit_sha"] != sha

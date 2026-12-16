@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from harness.recommend import paper_only, probing, run_followup
-from harness.tests.test_paper_dive import _ai_dive
+from harness.tests.test_paper_dive import _ai_dive, critique
 
 
 def test_explicit_scope_commands_only():
@@ -80,10 +80,10 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         paper_only.selection(issue | {"body": issue["body"].replace("Study", "other")})
     output = {"id": paper["id"], "url": paper["url"], "evidence": "Public study on chest radiographs",
-              "eli5": _ai_dive()["eli5"], "scope": "공개 초록",
+              "eli5": _ai_dive()["eli5"], "scope": "초록 기반 제한 분석", "critique": critique(paper["abstract"]),
               "overview5": _ai_dive()["overview5"], "paper_results": "초록에서 확인하지 못함"}
     assert "summary5" in paper_only.validate(public, output, 7)["eli5"]
-    legacy = {k: v for k, v in output.items() if k not in ("overview5", "paper_results")}
+    legacy = {k: v for k, v in output.items() if k not in ("overview5", "paper_results", "critique")} | {"scope": "공개 초록"}
     with pytest.raises(ValueError):
         paper_only.validate(public, legacy, 7)
     assert probing.validated_dive(issue, legacy, approved=True)["id"] == public["id"]
@@ -91,8 +91,9 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     monkeypatch.setenv("ISSUE_NUM", "7")
     probing.save(tmp_path / "paper-issue.json", issue)
     monkeypatch.setattr(sys, "argv", ["paper_only", "prepare"])
+    monkeypatch.setattr(paper_only, "acquire", lambda p: {"url": p["url"], "units": {"Abstract": p["abstract"]}})
     paper_only.main()
-    assert probing.read(tmp_path / "public.json") == public
+    assert probing.read(tmp_path / "public.json") == public | {"source": paper_only.acquire(public)}
     (tmp_path / "answer").mkdir()
     probing.save(tmp_path / "answer/paper.json", output)
     monkeypatch.setattr(sys, "argv", ["paper_only", "validate"])

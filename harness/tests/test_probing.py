@@ -14,7 +14,7 @@ from harness.recommend import review
 from harness.demo_model.prepare_build import prepare_build
 from harness.recommend.pr_report import render
 from harness.recommend.scaffold import scaffold_workflows
-from harness.tests.test_paper_dive import _ai_dive
+from harness.tests.test_paper_dive import _ai_dive, critique
 
 
 def save(path, doc):
@@ -166,7 +166,8 @@ def invoke(monkeypatch, mode):
 
 
 def dive(study):
-    save(study / "answer/paper.json", {"id": PAPER["id"], "url": PAPER["url"], "scope": "공개 초록",
+    save(study / "answer/paper.json", {"id": PAPER["id"], "url": PAPER["url"], "scope": "초록 기반 제한 분석",
+         "critique": critique(PAPER["abstract"]),
          "evidence": "radiographs grouped by patient age", "eli5": _ai_dive()["eli5"],
          "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"})
 

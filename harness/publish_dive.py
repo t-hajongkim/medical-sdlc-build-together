@@ -9,7 +9,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness.recommend.dive import validate_sections
+from harness.recommend.dive import FULL, validate_sections
+from harness.recommend.public_text import abstract_only, acquire
 
 
 def github(endpoint: str, payload: dict | None = None) -> dict:
@@ -31,7 +32,7 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
         raise ValueError("딥리서치 문서 하나만 제출해야 합니다.")
     fields = json.loads(items[0]["document"])
     if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
-                                                      "eli5", "diffs", "requirements", "sources"}:
+                                                      "eli5", "diffs", "requirements", "sources", "critique"}:
         raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
 
     pr = api(f"pulls/{number}")
@@ -48,7 +49,8 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
         raise ValueError("해당 이슈의 딥리서치 자리 표시본이 아닙니다.")
     doc = dict(original, **fields, generated_by="ai-deep-dive",
                generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    validate_sections(doc)
+    source = acquire(original) if doc["scope"] == FULL else abstract_only(original)
+    validate_sections(doc, source)
 
     # 작업 폴더나 패치를 전송하지 않고 기존 파일의 blob SHA로 교체만 허용한다.
     content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()

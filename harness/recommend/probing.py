@@ -14,6 +14,7 @@ import jsonschema
 from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
 from harness.demo_model.baseline import MODEL_NAME
+from harness.demo_model import densenet
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.recommend.scaffold import EXTRA, FOCUS, check_run
@@ -163,10 +164,16 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
     fixed, comp, query = cfg["fixed_model"], cfg["comparison"], cfg["query_name"]
     model, runtime = fixed["name"], fixed["target"]
     if (not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", query) or (model == "none") != (runtime == "none")
-            or "densenet" in re.sub("[^a-z]", "", model.lower())
+            or ("densenet" in re.sub("[^a-z]", "", model.lower()) and model != densenet.NAME)
             or cfg.get("record_unit", profile["record_unit"]) != profile["record_unit"]):
         raise ValueError("승인한 조회·모델·기록 단위를 확인하세요.")
     inputs = [CONFIG, PROFILE, Path(f"research/queries/{query}.sql")]
+    if model == densenet.NAME:
+        from harness.recommend.scaffold import check_build
+
+        check_build(Path.cwd())
+        inputs.extend(map(Path, ("data/data-source.json", "harness/demo_model/densenet.py",
+                                 "data/container-example/images.py", "requirements-densenet.txt")))
     if runtime != "none":
         inputs.append(Path("research/scripts/prepare_model_input.sh"))
         inputs.extend(sorted(p for p in Path("research/model").rglob("*") if p.is_file()))
@@ -214,6 +221,8 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
             if (not label or label["role"] != "label" or not label["distribution"] or label["missing_rate"] == 1):
                 raise ValueError("기준선 라벨을 확인할 수 없습니다.")
             metrics += ["소견 없음(No Finding) 라벨 비율", "ZeroR 정확도", "ZeroR 민감도", "ZeroR 특이도"]
+        elif model == densenet.NAME:
+            metrics.append("전체 및 그룹별 18개 소견 평균 점수(0~1, 2장 이상)")
         elif runtime != "none":
             raise ValueError("데모에 승인된 모델이 아닙니다.")
     unit = profile["record_unit"]
@@ -238,6 +247,8 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
                             "라벨 빈도와 기준선 성능은 직접 비교하지 않습니다.",
                             "논문 성능과 집계 빈도 또는 대체 모델 점수를 직접 비교할 수 없습니다."],
     }
+    if model == densenet.NAME:
+        plan["limitations"] = densenet.LIMITS
     check(plan, "plan")
     meta = {**choice, "issue_hash": fingerprint(issue["body"]), "history": path.as_posix(),
             "question": question, "query": query, "focus": focus, "extra": extra,
@@ -253,7 +264,9 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
 def validated_dive(issue, output, *, approved=False):
     from harness.recommend.paper_only import selection, validate
 
-    return validate(selection(issue), output, issue["number"], approved=approved)
+    prepared = Path(os.environ["RUNNER_TEMP"]) / "public.json" if not approved and "RUNNER_TEMP" in os.environ else None
+    source = read(prepared)["source"] if prepared and prepared.is_file() else None
+    return validate(selection(issue), output, issue["number"], approved=approved, source=source)
 
 
 def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
@@ -278,6 +291,10 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
     ai = {k: _plain(answer[k]) for k in TEXT}
     if request["fixed_model"] == "none":
         analysis = "모델 없이 승인된 집계만 사용합니다."
+    elif request["fixed_model"] == "DenseNet121":
+        analysis = (f"제공 DB 정면 흉부 X선을 224×224로 변환하고 Actions CPU에서 TorchXRayVision "
+                    f"{densenet.NAME} ({densenet.REVISION[:12]})으로 전체와 {group}별 소견 점수를 계산합니다. "
+                    + " ".join(densenet.LIMITS))
     elif request["fixed_model"] == "ZeroR" and "approved_metrics" in request:
         analysis = f"""1. **소견 분포**: {group}별 영상 건수와 ‘소견 없음’ 라벨 비율을 막대그래프로 제시합니다. 개별 질환별 분포는 승인 조회 범위 밖입니다.
 2. **ZeroR 평가**: {group}별 정확도·민감도·특이도는 별도 표로 제시합니다. 전체에서 가장 흔한 결과만 예측하며 영상 판독은 하지 않습니다."""
