@@ -15,7 +15,28 @@ def _replace_once(text: str, before: str, after: str) -> str:
     return text.replace(before, after)
 
 
+def _label_results(text: str) -> str:
+    for marker, path in (
+        ("          printf '\\nCloses", '"$RUNNER_TEMP/pr.md"'),
+        ('      - name: 비공개 결과 아티팩트 업로드', '"$RUNNER_TEMP/research-report-${ISSUE_NUM}/report.md"'),
+    ):
+        text = _replace_once(text, marker, f"          python -m harness.recommend.result_review label {path}\n" + marker)
+    return text
+
+
 def _guard_run(text: str) -> str:
+    text = _label_results(text)
+    text = _replace_once(text, "  run:\n    needs: resolve", """  run:
+    outputs:
+      pr_number: ${{ steps.report.outputs.pr_number }}
+      result_sha: ${{ steps.report.outputs.result_sha }}
+    needs: resolve""")
+    marker = '          gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"'
+    text = _replace_once(text, marker, """          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
+          echo "result_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          PR_NUM="$PR_NUM" python -m harness.recommend.result_review label "$RUNNER_TEMP/comment.md"
+""" + marker)
+    text += Path(__file__).with_name("result-review.yml.in").read_text(encoding="utf-8")
     marker = '          echo "issue_num=$NUM" >> "$GITHUB_OUTPUT"'
     text = _replace_once(text, marker, """          test "$GITHUB_REF" = refs/heads/main
           echo "PLAN_ISSUE=$NUM" >> "$GITHUB_ENV"
@@ -47,6 +68,8 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
         Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8"), encoding="utf-8")
     run = workflow.with_name("research-run.yml")
     run.write_text(_guard_run(run.read_text(encoding="utf-8")), encoding="utf-8")
+    report = workflow.with_name("research-report.yml")
+    report.write_text(_label_results(report.read_text(encoding="utf-8")), encoding="utf-8")
     form = Path(root) / ".github/ISSUE_TEMPLATE/paper-analysis.yml"
     text = form.read_text(encoding="utf-8").replace(
         "후보 논문 PR 표의 첫 번째 열(`openalex:...` 또는 `arxiv:...`)을 그대로 붙여 넣으세요.",

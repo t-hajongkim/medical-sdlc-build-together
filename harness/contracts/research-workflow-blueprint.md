@@ -66,6 +66,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
      - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
   8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 요청 Issue가 확인된 뒤 실패하면 해당 Issue에 단계, 다음 행동과 실행 링크를 안내한다. 번호를 확인하지 못한 경우 Actions 기록을 확인한다.
+  9. **본 분석 독립 AI 검토 (D-038):** 결과 공개 뒤 별도 작업에서 `result-review.lock.yml`을 호출한다. 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - **역할:** `workflow_dispatch` 입력 `issue_number`, 선택 `pr_number`, 선택 `branch`. `branch`(없으면 기본 브랜치)를 체크아웃해 `paper-dive check` -> `bundle` -> `upload-artifact`(덮어쓰기). `pr_number`가 있으면 `pr-body result`로 PR 본문을 다시 쓰고, AI 딥리서치 결과면 Issue에 댓글을 단다. `research-deep-dive`가 끝날 때 자동으로 부르고, 사람이 수동으로 돌려도 된다.

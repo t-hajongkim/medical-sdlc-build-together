@@ -305,7 +305,7 @@
     if (id === "plan") return DOCS["plan.json"] ? ["완료", "ok"] : ["산출물 없음", ""];
     if (id === "analysis") {
       if (DOCS["verification.json"]) {
-        return DOCS["verification.json"].passed ? ["통과", "ok"] : ["보류", "warn"];
+        return DOCS["verification.json"].passed ? ["코드 검사 통과", "ok"] : ["코드 검사 보류", "warn"];
       }
       return DOCS["analysis.json"] ? ["분석 완료", "ok"] : ["산출물 없음", ""];
     }
@@ -644,16 +644,16 @@
       return renderKpis([
         ["데이터 판정", "—", "STEP 04a 대기"],
         ["승인 쿼리", "—", "queries/*.sql"],
-        ["독립 검증", "—", "STEP 04b 대기"],
+        ["코드 검사", "—", "STEP 04b 대기"],
         ["미해결 지적", "—", "0건 통과"]
       ], true) +
-      '<div class="panel empty"><h3>사전 분석과 독립 검증 슬롯</h3><div class="empty-hint">STEP 04a/04b 산출물이 생성되면 승인 쿼리 근거표, 논문 딥리서치, 검증 체크리스트가 표시됩니다.</div></div>';
+      '<div class="panel empty"><h3>사전 분석과 코드 검사</h3><div class="empty-hint">STEP 04a/04b 산출물이 생성되면 승인 쿼리 근거표, 논문 딥리서치, 코드 검사 항목이 표시됩니다.</div></div>';
     }
     var qrs = (an && an.query_results) || [];
     var checks = (vf && vf.checks) || [];
     var side = checks.length
       ? checks.map(function (c) { return [c.passed ? "통과" : "보류", c.detail]; })
-      : [["대기", "독립 검증(verification.json) 대기"]];
+      : [["대기", "코드 검사(verification.json) 대기"]];
 
     var queryBlocks = qrs.map(function (q) {
       var rows = q.rows || [];
@@ -674,12 +674,12 @@
     return renderKpis([
       ["데이터 판정", an ? an.verdict : "—", an ? an.verdict_reason : ""],
       ["승인 쿼리", qrs.length + "건", an ? "읽기 전용 집계" : ""],
-      ["독립 검증", vf ? (vf.passed ? "통과" : "보류") : "대기", checks.length + "개 항목"],
+      ["코드 검사", vf ? (vf.passed ? "통과" : "보류") : "대기", checks.length + "개 항목"],
       ["미해결 지적", vf ? (vf.blocking_issues || []).length + "건" : "—", "0건이어야 실행"]
     ], false) +
     '<div class="split84">' +
       '<div>' + (queryBlocks || '<div class="panel"><h3>승인 쿼리 집계 결과</h3><div class="empty-hint">쿼리 결과 없음</div></div>') + figBlock + '</div>' +
-      '<div class="panel"><h3>독립 검증 체크리스트</h3>' + renderSideList(side) + '</div>' +
+      '<div class="panel"><h3>코드 검사</h3>' + renderSideList(side) + '<p>독립 AI 검토는 결과 PR에서 확인하세요. 최신 분석에 대한 의견이 없으면 미검토입니다.</p></div>' +
     '</div>' + diveBlock;
   }
 
@@ -854,7 +854,7 @@
     var checks = (vf && vf.checks) || [];
     var checkList = checks.length
       ? checks.map(function (c) { return [c.passed ? "통과" : "보류", c.detail]; })
-      : [["대기", "독립 검증 결과 대기"]];
+      : [["대기", "코드 검사 결과 대기"]];
 
     var lims = ((pl && pl.cannot_conclude) || []).concat((ex && ex.limitations) || []).slice(0, 5);
     var limList = lims.map(function (x) { return ["주의", x]; });
@@ -863,7 +863,7 @@
       ["우리 데이터", pr ? (pr.n_records + "건") : "—", pr ? ("대상자 " + pr.n_subjects + "명") : "요약표 대기"],
       ["수집 후보 논문", cands.length ? (cands.length + "편") : "—", rc ? (rc.specialty || "후보 수집") : "후보 PR 머지 후 반영"],
       ["데이터 판정", an ? an.verdict : "—", an ? (an.disclosure_status || "집계 완료") : "STEP 04a 대기"],
-      ["독립 검증", vf ? (vf.passed ? "PASS" : "보류") : "대기", checks.length + "개 항목 확인"]
+      ["코드 검사", vf ? (vf.passed ? "통과" : "보류") : "대기", checks.length + "개 항목 확인"]
     ], !Object.keys(DOCS).length) +
     '<div class="story-grid">' +
       '<div class="story-card"><div class="snum">01 · 무엇을 했나 (선택 논문)</div><h4>' + esc((pd && pd.title) || (pl && pl.reference_paper) || "선택 논문") + '</h4><p>' + esc(whatDid) + '</p>' + authorsTxt + abstractTxt + '</div>' +
@@ -876,7 +876,7 @@
         '<div class="chart-box"><h4>승인 쿼리 집계 상위 분포</h4>' + (qBars.length ? renderBars(qBars) : '<div class="empty-hint">표시할 숫자 집계 없음</div>') + '</div>' +
         '<div class="chart-box"><h4>고정 모델 조건별 비교</h4>' + (mBars.length ? renderBars(mBars) : '<div class="empty-hint">고정 모델 결과 없음</div>') + '</div>' +
       '</div></div>' +
-      '<div class="panel"><h3>독립 검증 체크리스트</h3>' + renderSideList(checkList) + '</div>' +
+      '<div class="panel"><h3>코드 검사</h3>' + renderSideList(checkList) + '<p>독립 AI 검토는 결과 PR에서 확인하세요. 최신 분석에 대한 의견이 없으면 미검토입니다.</p></div>' +
     '</div>' +
     (DATA.figure_svg ? '<div class="panel"><h3>분석 근거 시각화 (figure.svg)</h3><div style="overflow:auto;">' + DATA.figure_svg + '</div></div>' : '') +
     '<div class="panel"><h3>쉬운 용어 풀이 (사전)</h3>' +
