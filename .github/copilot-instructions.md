@@ -59,9 +59,11 @@
 
 ## 5. 빌드와 테스트 명령
 
+Builder는 명시적 최종 승인 후 `check-target`보다 먼저 아래 첫 줄로 의존성을 확인합니다. 누락 시 임시 가상환경을 자동으로 준비합니다. 실패하면 중단합니다. 출력된 Python 절대 경로를 보관하고 새 셸에서도 승인 경로 점검, 조립과 검사에 그대로 사용합니다. 참가자에게 수동 설치나 서명 키를 요청하지 않습니다.
+
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest -c harness/pytest.ini -q -m "not integration"
+BUILDER_PYTHON="$(python -m harness.builder_python)" || exit 1
+"$BUILDER_PYTHON" -m pytest -c harness/pytest.ini -q -m "not integration"
 ```
 
 PR을 올리기 전에 위 테스트가 전부 통과하는지 확인합니다.

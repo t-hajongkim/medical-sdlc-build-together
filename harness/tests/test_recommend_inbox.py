@@ -34,7 +34,7 @@ def test_merged_batches_only(tmp_path, monkeypatch):
                            "generated_at": f"2026-12-16T0{n}:00:00+00:00"})
         subprocess.run(["git", "add", "."], check=True)
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
-                        "commit", "-qm", "fixture"], check=True)
+                        "commit", "--no-gpg-sign", "-qm", "fixture"], check=True)
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         if n < 3:
             pulls.append((sha, n))

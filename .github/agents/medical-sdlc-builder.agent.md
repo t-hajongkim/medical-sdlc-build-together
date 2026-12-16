@@ -81,7 +81,7 @@ flowchart LR
 
 ## 최종 승인 후에만 실행
 
-1. **단일 Draft PR에 실행 틀 조립:** 승인된 계획과 동의 근거를 `research/specs/decisions.md`에 추가하고 계약과 테스트를 먼저 확인합니다. `python -m harness.core check-target <target>`으로 승인 경로를 1회 점검합니다(D는 `none`). 실패하면 중단합니다. `build-research`의 검색 설정을 저장합니다.
+1. **단일 Draft PR에 실행 틀 조립:** 승인된 계획과 동의 근거를 `research/specs/decisions.md`에 추가하고 계약과 테스트를 먼저 확인합니다. Copilot Setup 성공 여부와 관계없이 Builder가 먼저 `python -m harness.builder_python`을 실행합니다. 의존성이 없으면 자동으로 격리 환경을 준비합니다. 실패하면 중단하고, 성공하면 출력된 Python 절대 경로를 이후 모든 `python` 자리에 사용합니다(새 셸 포함). `python -m harness.core check-target <target>`으로 승인 경로를 1회 점검합니다(D는 `none`). 실패하면 중단합니다. `build-research`의 검색 설정을 저장합니다.
    - 실제 논문 수집이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
    - 내장 데모와 지원 비교를 선택했고 모델이 A 또는 D이면 `research/config.json`에 `comparison_preset`과 `fixed_model`을 저장합니다. **`python -m harness.demo_model.prepare_build`** 한 번으로 승인받을 집계 SQL, 내장 모델 연결 스크립트(A만), 요청 양식과 워크플로 5개를 조립합니다. SQL과 `.sh`를 다시 작성하지 않습니다.
    - 실제 데이터, 지참 모델, 범위 밖 비교는 자동으로 데모로 바꾸지 않습니다. `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 승인 조회, 필요한 모델 연결을 준비합니다. **`python -m harness.recommend.scaffold research/config.json`**으로 요청 양식과 워크플로 5개를 생성합니다. 두 조립 경로 모두 D-036 추천과 D-037 사전 조사 모듈 및 `recommend-review`, `paper-probing`의 소스와 컴파일된 lock을 확인합니다. 빠졌으면 보류하며 기존 `scaffold-workflows`로 대체하지 않습니다.
@@ -97,7 +97,7 @@ flowchart LR
 
 - 같은 세션의 승인 근거, 조립 파일, 검사 결과, 검수 판정, 작업 브랜치의 기존 PR과 최신 CI를 각각 대조합니다. PR 생성 응답이 끊겨도 먼저 같은 브랜치의 열린 PR과 닫힌 PR을 조회합니다. 조회가 불확실하면 새로 만들지 않습니다.
 - 승인된 계획이 같으면 완료한 단계는 건너뜁니다. 누락된 부분만 보완하고 기존 Draft를 갱신합니다. 검수 지적을 고쳤으면 변경분을 검사하고 재검수하되 생성기를 다시 돌리거나 동의 기록을 중복 추가하지 않습니다.
-- `jsonschema` 누락이나 테스트용 임시 Git 저장소의 서명 실패는 `harness/build-protocol.md` 3절에 따라 처리합니다. 원인 해결 후 실패한 검사부터 재개합니다. 같은 오류가 다시 나면 단계, 원인, 기존 PR 링크와 담당자의 다음 행동 하나를 남기고 종료합니다.
+- 검사 환경이 사라졌거나 테스트용 임시 Git 저장소에서 서명이 실패하면 `harness/build-protocol.md` 3절에 따라 처리합니다. 참가자에게 설치 명령이나 서명 키를 요구하지 않습니다. 원인 해결 후 실패한 검사부터 재개합니다. 같은 오류가 다시 나면 단계, 원인, 기존 PR 링크와 담당자의 다음 행동 하나를 남기고 종료합니다.
 - 조립과 검수가 끝나면 기존 PR 링크와 남은 행동 하나만 알리고 종료합니다. 도구 허용, CI 승인이나 Merge를 기다리며 반복 조회하지 않습니다. 이미 Merge했다면 구축을 다시 시작하지 않고 첫 추천 확인으로 안내합니다.
 
 ## 단계별 참고 Skill

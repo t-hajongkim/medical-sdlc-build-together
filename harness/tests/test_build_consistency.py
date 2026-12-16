@@ -4,6 +4,8 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -149,6 +151,38 @@ def test_first_model_question_matches_build_guide():
         assert "Azure Foundry GPU" in text[positions[2]:positions[3]] and "점검" in text[positions[2]:positions[3]], path
 
 
+def test_builder_reuses_ready_python():
+    result = subprocess.run([sys.executable, "-m", "harness.builder_python"], cwd=REPO_ROOT,
+                            check=True, text=True, capture_output=True)
+    assert Path(result.stdout.strip()) == Path(sys.executable)
+
+
+def test_builder_rechecks_isolated_python_after_install(tmp_path, monkeypatch):
+    from harness import builder_python
+
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(args, 1)
+        assert kwargs["check"]
+        if len(calls) == 4:
+            raise subprocess.CalledProcessError(1, args)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(builder_python.tempfile, "mkdtemp", lambda **kwargs: str(tmp_path))
+    monkeypatch.setattr(builder_python.subprocess, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        builder_python.prepare()
+    probe, create, install, verify = calls
+    assert create[1:3] == ["-m", "venv"]
+    assert Path(install[0]).is_relative_to(tmp_path)
+    assert install[1:5] == ["-m", "pip", "install", "-r"]
+    assert Path(install[-1]).name == "requirements-dev.txt"
+    assert verify == [install[0], *probe[1:]]
+
+
 def test_build_plan_approval_precedes_assembly():
     for path in (".github/copilot-instructions.md", ".github/agents/medical-sdlc-builder.agent.md",
                  "harness/build-protocol.md", "instructions-build.md"):
@@ -165,7 +199,8 @@ def test_build_plan_approval_precedes_assembly():
     assert "5. " not in questions and "자료 구성만" in questions and "직접 입력" in questions
     for phrase in ("학술지 수정", "주기 변경", "기타 수정", "변경 부분만", "재선택", "기존 Draft", "다시 묻지"):
         assert phrase in builder
-    assert builder.index("```mermaid") < builder.index("이 계획대로 조립해 주세요") < builder.index("check-target")
+    assert builder.index("```mermaid") < builder.index("이 계획대로 조립해 주세요") < builder.index(
+        "python -m harness.builder_python") < builder.index("check-target")
     assert "python -m harness.recommend.scaffold research/config.json" in builder
     for skill in ("define-requirements", "build-model", "build-research", "build-analysis", "build-report"):
         text = _read_text(REPO_ROOT / ".github" / "skills" / skill / "SKILL.md")

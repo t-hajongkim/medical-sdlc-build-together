@@ -220,21 +220,21 @@ def test_research_run_issue_number_from_changed_plan(tmp_path):
     git("config", "user.name", "t")
     (repo / "README.md").write_text("x", encoding="utf-8")
     git("add", "-A")
-    git("commit", "-qm", "base")
+    git("commit", "--no-gpg-sign", "-qm", "base")
     base = git("rev-parse", "HEAD")
     plan = repo / "research/analysis/7/plan.json"
     plan.parent.mkdir(parents=True)
     plan.write_text(json.dumps({"issue_number": 7}), encoding="utf-8")
     git("add", "-A")
-    git("commit", "-qm", "plan")
+    git("commit", "--no-gpg-sign", "-qm", "plan")
     with_plan = git("rev-parse", "HEAD")
     (repo / "other.txt").write_text("y", encoding="utf-8")
     git("add", "-A")
-    git("commit", "-qm", "other")
+    git("commit", "--no-gpg-sign", "-qm", "other")
     without_plan = git("rev-parse", "HEAD")
     plan.unlink()
     git("add", "-A")
-    git("commit", "-qm", "remove plan")
+    git("commit", "--no-gpg-sign", "-qm", "remove plan")
     removed = git("rev-parse", "HEAD")
 
     def run(event, before="", sha="", num="", at=None):
@@ -259,7 +259,7 @@ def test_research_run_issue_number_from_changed_plan(tmp_path):
     two.parent.mkdir(parents=True)
     two.write_text(json.dumps({"issue_number": 8}), encoding="utf-8")
     git("add", "-A")
-    git("commit", "-qm", "two plans")
+    git("commit", "--no-gpg-sign", "-qm", "two plans")
     assert run("push", with_plan, git("rev-parse", "HEAD"))[0] != 0
 
 

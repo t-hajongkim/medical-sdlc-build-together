@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 428" role="img" aria-labelledby="title desc">
+  <title id="title">논문 한 편을 선택한 뒤 버튼을 누를 차례와 기다릴 차례</title>
+  <desc id="desc">요청 제출, 계획 반영, 결과 반영을 사람이 결정합니다. 사전 조사, 분석과 보고서 생성은 자동으로 이어집니다.</desc>
+  <style>
+    text{font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
+    .head{font-size:26px;font-weight:700;fill:white}.auto{font-weight:700;fill:#075985}.act{font-weight:700;fill:#006451}
+  </style>
+  <rect width="1040" height="428" fill="white"/>
+  <path fill="#153451" d="M0 0H1040V66H0Z"/>
+  <text class="head" x="30" y="43">논문 한 편마다　|　언제 누르고 언제 기다릴까요?</text>
+  <path fill="#eef5fa" d="M0 66H1040V124H0Z"/>
+  <path fill="#edf8f4" d="M234 66H648V352H234Z"/>
+  <path stroke="#d1e0e9" d="M0 124H1040M0 200H1040M0 276H1040M0 352H1040"/>
+  <text class="auto" x="30" y="104">열어 볼 화면</text>
+  <text class="act" x="259" y="104">내가 확인하고 누를 것</text>
+  <text class="auto" x="676" y="104">자동으로 이어지는 일</text>
+  <text x="30" y="170">1　논문 추천함</text>
+  <text class="act" x="259" y="170">이 논문으로 분석 요청 → 제출</text>
+  <text x="676" y="170">사전 조사 후 계획 또는 보류 안내</text>
+  <text x="30" y="246">2　연구 계획</text>
+  <text class="act" x="259" y="246">범위와 한계 확인 → 계획 반영</text>
+  <text x="676" y="246">본 분석 후 논문 해설과 보고서 갱신</text>
+  <text x="30" y="322">3　연구 결과</text>
+  <text class="act" x="259" y="322">최신 보고서 검토 → 결과 반영</text>
+  <text x="676" y="322">원 요청에 최종 파일 링크 안내</text>
+  <path fill="#eef5fa" d="M0 352H1040V428H0Z"/>
+  <text class="auto" x="30" y="399">4　원 요청 댓글</text>
+  <text class="act" x="259" y="399">연구별 최종 결과 내려받기　→　압축 풀기　→　index.html 열기</text>
+</svg>

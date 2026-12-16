@@ -123,7 +123,7 @@ def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_p
 
     def commit():
         git("add", "research")
-        git("commit", "-qm", "fixture")
+        git("commit", "--no-gpg-sign", "-qm", "fixture")
         return git("rev-parse", "HEAD")
 
     git("init", "-q")

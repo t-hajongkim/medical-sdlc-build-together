@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 352" role="img" aria-labelledby="title desc">
+  <title id="title">처음 한 번 만들고 논문마다 반복하는 두 과정</title>
+  <desc id="desc">내 복사본에서 데모와 요약표를 확인하고 Agents에서 연구 조건을 고릅니다. 다음부터는 추천함에서 시작합니다.</desc>
+  <style>
+    text{font:21px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
+    .head{font-size:27px;font-weight:700;fill:white}.step{font-weight:700;fill:#075985}.go{font-weight:700;fill:#006451}
+  </style>
+  <rect width="1040" height="352" fill="white"/>
+  <path fill="#153451" d="M0 0H1040V68H0Z"/>
+  <text class="head" x="30" y="44">처음 한 번은 함께 만들고, 다음부터는 논문을 고르세요</text>
+  <path fill="#eef5fa" d="M0 68H1040V210H0Z"/>
+  <path fill="#def4ef" d="M0 210H205V352H0Z"/>
+  <path fill="#dcebf5" d="M0 68H205V210H0Z"/>
+  <path stroke="#95adbf" stroke-width="2.5" fill="none" d="M452 139h36l-10-10m10 10-10 10m233-10h36l-10-10m10 10-10 10M452 281h36l-10-10m10 10-10 10m233-10h36l-10-10m10 10-10 10"/>
+  <g text-anchor="middle">
+    <text class="step" x="102" y="130">처음 한 번</text><text x="102" y="164">연구 환경 준비</text>
+    <text class="step" x="327" y="130">Use this template</text><text x="327" y="164">내 복사본 만들기</text>
+    <text class="step" x="600" y="130">Pull requests</text><text x="600" y="164">데모와 요약표 확인</text>
+    <text class="step" x="892" y="130">Agents</text><text x="892" y="164">우리 과에 맞춰 만들기</text>
+    <text class="go" x="102" y="272">논문마다</text><text x="102" y="306">연구 실습</text>
+    <text class="go" x="327" y="272">논문 추천함</text><text x="327" y="306">한 편 골라 요청</text>
+    <text class="go" x="600" y="272">계획 승인</text><text x="600" y="306">그다음 자동 분석</text>
+    <text class="go" x="892" y="272">최신 결과 검토</text><text x="892" y="306">반영 후 보고서 받기</text>
+  </g>
+</svg>

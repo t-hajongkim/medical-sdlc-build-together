@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 508" role="img" aria-labelledby="title desc">
+  <title id="title">Builder 대화 예시와 마지막 선택 카드</title>
+  <desc id="desc">영상의학과, 촬영 방향별 영상 수와 오류 비교, ZeroR을 차례로 고르는 예입니다. 종합 계획을 확인한 후에만 조립합니다.</desc>
+  <style>
+    text{font:21px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
+    .head{font-size:26px;font-weight:700;fill:white}.ask{font-weight:700;fill:#075985}.answer{font-weight:700;fill:#006451}
+  </style>
+  <rect width="1040" height="508" fill="white"/>
+  <path fill="#153451" d="M0 0H1040V68H0Z"/>
+  <text class="head" x="30" y="44">Agents　→　medical-sdlc-builder</text>
+  <text x="1008" y="43" text-anchor="end" style="fill:white">대화 예시</text>
+  <path fill="#eef5fa" d="M0 68H1040V133H0ZM0 339H1040V508H0Z"/>
+  <text class="ask" x="32" y="109">첫 메시지</text><text x="222" y="109">우리 과에 맞는 연구 환경을 만들어줘</text>
+  <path stroke="#dae6ee" d="M30 201H1010M30 269H1010"/>
+  <path stroke="#9ab2c2" stroke-width="2" fill="none" d="M484 167h45l-9-9m9 9-9 9M484 235h45l-9-9m9 9-9 9M484 303h45l-9-9m9 9-9 9"/>
+  <text class="ask" x="32" y="175">1　어느 과인가요?</text>
+  <text class="answer" x="565" y="175">영상의학과</text>
+  <text class="ask" x="32" y="243">2　무엇을 비교할까요?</text>
+  <text class="answer" x="565" y="243">촬영 방향별 영상 수와 예측 오류</text>
+  <text class="ask" x="32" y="311">3　어떻게 분석할까요?</text>
+  <text class="answer" x="565" y="311">A. ZeroR</text>
+  <text class="ask" x="32" y="380">마지막 선택</text><text x="222" y="380">연구 조건과 논문 검색 목록, 일정을 읽고 결정하세요.</text>
+  <rect x="32" y="406" width="354" height="64" rx="8" fill="#006451"/>
+  <g fill="white" stroke="#9bb6c8">
+    <rect x="406" y="406" width="188" height="64" rx="8"/>
+    <rect x="614" y="406" width="188" height="64" rx="8"/>
+    <rect x="822" y="406" width="188" height="64" rx="8"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="209" y="446" style="fill:white;font-weight:700">이 계획대로 조립해 주세요</text>
+    <text x="500" y="446">학술지 수정</text><text x="708" y="446">주기 변경</text><text x="916" y="446">기타 수정</text>
+  </g>
+</svg>

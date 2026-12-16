@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 510" role="img" aria-labelledby="title desc">
+  <title id="title">내 Public 복사본에서 Pages 상태 읽기</title>
+  <desc id="desc">상단 Settings와 왼쪽 Pages를 누릅니다. 비활성 문구를 확인하고 설정을 바꾸지 않습니다. 게시 중이거나 상태를 알 수 없으면 운영자에게 알립니다.</desc>
+  <style>
+    text{font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
+    .head{font-size:26px;font-weight:700;fill:white}.tab{font-weight:700;fill:#075985}
+    .ok{font-weight:700;fill:#006451}.stop{font-weight:700;fill:#963c19}.small{font-size:17px}
+  </style>
+  <rect width="1040" height="510" fill="white"/>
+  <path fill="#153451" d="M0 0H1040V66H0Z"/>
+  <text class="head" x="28" y="43">내 복사본에서 웹사이트 상태 확인하기</text>
+  <text x="1008" y="42" text-anchor="end" style="fill:white">화면 예시</text>
+  <path fill="#eef5fa" d="M0 66H1040V130H0ZM0 130H255V450H0Z"/>
+  <text x="28" y="107">Code　　 Issues　　 Pull requests　　 Actions</text>
+  <text class="tab" x="829" y="107">1　Settings</text>
+  <path stroke="#075985" stroke-width="4" d="M809 127h165M6 265v50"/>
+  <text x="26" y="174">General</text>
+  <text class="small" x="26" y="215">Code and automation</text>
+  <text x="26" y="250">Actions</text>
+  <path fill="#d9eaf7" d="M8 265H242V315H8Z"/>
+  <text class="tab" x="26" y="298">2　Pages</text>
+  <path fill="none" stroke="#075985" stroke-width="3" d="M168 290h48l-9-9m9 9-9 9"/>
+  <text class="tab" x="282" y="172">3　GitHub Pages　|　오른쪽에서 내 화면과 비교하세요</text>
+  <path fill="#e6f6f0" d="M282 193H1010V306H282Z"/>
+  <text class="ok" x="302" y="228">꺼짐 예시</text>
+  <text x="472" y="228">GitHub Pages is currently disabled.</text>
+  <text x="302" y="271">Branch</text>
+  <rect x="395" y="242" width="110" height="41" rx="6" fill="white" stroke="#9cbab6"/>
+  <text x="410" y="270">None</text><path fill="#21344b" d="M479 259h13l-6.5 7Z"/>
+  <text class="ok" x="537" y="271">변경하지 말고 Setup check로 이동</text>
+  <path fill="#fff2e8" d="M282 321H1010V431H282Z"/>
+  <text class="stop" x="302" y="359">켜짐 예시</text>
+  <text x="472" y="359">Your site is live at …</text>
+  <text class="stop" x="302" y="401">게시 주소가 보이면 실습을 멈추고 운영자에게 알리세요.</text>
+  <path fill="#eef5fa" d="M0 450H1040V510H0Z"/>
+  <text x="28" y="488">상태를 모르겠다면　|　메뉴가 없거나 Source만 보일 때도 운영자 확인이 필요합니다.</text>
+</svg>

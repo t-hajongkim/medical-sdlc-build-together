@@ -211,7 +211,7 @@ def demo_snapshot(tmp_path, monkeypatch, restricted=False):
         return subprocess.check_output(["git", *args], text=True).strip()
     run("init", "-q")
     run("add", "research", "data")
-    run("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "synthetic")
+    run("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "synthetic")
     sha = run("rev-parse", "HEAD")
     bot = {"login": "github-actions[bot]"}
     pr = {"number": 9, "title": "[연구 결과와 검증] 실습 (#8)", "user": bot, "state": "closed", "base": {"ref": "main"},
@@ -254,7 +254,7 @@ def test_pages_rejects_mixed_history(tmp_path, monkeypatch):
     for contents in (b'{"type":"csv"}', original):
         source.write_bytes(contents)
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
-                        "commit", "-qam", "switch"], check=True)
+                        "commit", "--no-gpg-sign", "-qam", "switch"], check=True)
     with pytest.raises(ValueError, match="합성 전용"):
         atlas.snapshot("example/demo")
 
