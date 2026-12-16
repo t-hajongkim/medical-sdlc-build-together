@@ -54,6 +54,8 @@ def render(doc: dict, repo: str) -> str:
             lines.append("- 우리 데이터 비교: 승인 범위 미확인. 기본 질문 없이 공개 논문 딥리서치를 요청할 수 있습니다.")
         elif review.get("question") == UNRELATED:
             lines.append("- 우리 데이터 비교: 승인한 비교 기준과의 관련성 확인 불가로 기본 질문 제외. 공개 논문 딥리서치는 요청할 수 있습니다.")
+        elif review.get("question") != question:
+            lines.append(f"- 현재 승인 질문: {_plain(question)} (이 논문과의 관련성 미확인으로 자동 입력하지 않습니다.)")
         else:
             lines.append(f"- 우리 데이터 비교의 기본 질문(구축 시 승인): {_plain(question)}")
             params["focus_question"] = question

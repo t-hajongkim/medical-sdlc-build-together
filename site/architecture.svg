@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1720 920" role="img" aria-labelledby="title desc" font-family="'Segoe UI','Noto Sans KR','Malgun Gothic',sans-serif" font-size="21" fill="#201f1e">
   <title id="title">Medical SDLC Build Together 전체 아키텍처</title>
-  <desc id="desc">비공개 저장소에서 데이터 선택과 요약표를 각각 반영합니다. 의료진이 Builder와 연구 절차를 정하고 구축 PR을 반영하면 논문 추천이 시작됩니다. 반영된 후보 한 편을 Issue로 요청하면 AI가 사전 조사합니다. 의료진이 계획 PR을 반영해야 분석이 시작됩니다. 결과 PR의 딥리서치가 끝나면 최신 HTML과 검사 결과를 사람이 검토합니다.</desc>
+  <desc id="desc">데이터 선택과 요약표를 각각 반영하고 Builder와 정한 연구 절차를 반영하면 추천을 시작합니다. 논문 추천함에서 한 편을 요청하면 공개 논문 해설과 연구 계획 검토를 따로 진행합니다. 임상 질문은 선택 사항입니다. 선택이 필요한 경우 원 Issue에 사유와 대안을 남기고 상담 후 재개합니다. 의료진이 계획을 반영한 뒤에만 분석합니다. 코드 검사와 별도 AI 의견을 구분하고 최신 보고서를 사람이 검토합니다.</desc>
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#3b3a39"/>
@@ -90,7 +90,7 @@
     <text x="952" y="369">의료진과 Builder가 설계</text>
     <text x="535" y="369">조립 승인 후 검수</text>
     <text x="133" y="662">의료진</text>
-    <text x="420" y="648">논문 추천</text>
+    <text x="420" y="648">논문 추천함</text>
     <text x="640" y="648">분석 요청</text>
     <text x="860" y="648">AI 사전 조사</text>
     <text x="1080" y="648">본 분석</text>
@@ -106,9 +106,9 @@
     <text x="952" y="400">연구 질문, 비교 기준과 모델</text>
     <text x="535" y="400">의료진이 구축 PR 반영</text>
     <text x="133" y="693">논문 선택과 승인</text>
-    <text x="420" y="677">AI 검토와 자동</text>
-    <text x="420" y="704">반영 시도</text>
-    <text x="640" y="677">반영된 논문 1편</text>
+    <text x="420" y="677">검사 통과 후</text>
+    <text x="420" y="704">자동 반영 시도</text>
+    <text x="640" y="677">임상 질문 선택</text>
     <text x="640" y="704">Issue (GATE 1)</text>
     <text x="860" y="677">계획 PR 검토</text>
     <text x="860" y="704">Merge (GATE 2)</text>
@@ -118,8 +118,8 @@
     <text x="1345" y="704">보고서 갱신</text>
     <text x="1565" y="677">의료진 검토 후</text>
     <text x="1565" y="704">결과 PR 반영</text>
-    <text x="922" y="752">의료진의 계획 PR 반영 전에는 분석하지 않습니다</text>
-    <text x="1455" y="752">코드 검사와 사람의 검토</text>
+    <text x="921" y="752">의료진이 계획을 반영한 뒤에만 본 분석 시작</text>
+    <text x="1455" y="752">코드 검사와 별도 AI 의견을 구분</text>
   </g>
   <g fill="none" stroke="#3b3a39" stroke-width="2.2" marker-end="url(#ah)">
     <path d="M272 160H294" stroke-dasharray="4 3"/>
@@ -140,7 +140,10 @@
   <g fill="#605e5c">
     <text x="534" y="475">구축 직후와 이후 기본 매일 오전 9시(한국 시간)에 OpenAlex, arXiv, PubMed 검색</text>
     <text x="160" y="790">의료진이 Issue 제출</text>
-    <text x="860" y="817">진행 상황과 보류 사유, 최신 보고서 링크는 원래 Issue에서 확인</text>
+    <path d="M640 800H690" fill="none" stroke="#3b3a39" stroke-width="2.2" marker-end="url(#ah)"/>
+    <text x="710" y="807" fill="#0067b8" font-weight="bold">공개 논문 딥리서치</text>
+    <text x="915" y="807">계획이 보류돼도 원 Issue에서 별도로 해설 확인</text>
+    <text x="710" y="840">비교 기준 선택이 필요하면 같은 Issue에서 사유와 대안 확인 → 상담 후 재개</text>
   </g>
   <text x="40" y="875" font-size="26" font-weight="bold" fill="#24292f">GitHub</text>
   <text x="860" y="875" text-anchor="middle" fill="#0067b8">Medical SDLC Build Together 연구 파이프라인</text>

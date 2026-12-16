@@ -180,7 +180,10 @@ PR 본문의 표에서 아래 4가지를 확인합니다. 잘못된 값이나 �
 flowchart LR
   A[요약표와 연구 질문] --> B[계획 승인] --> C[조립과 검수] --> D[최종 반영]
   D --> E[논문 추천] --> F[연구 요청 Issue] --> G[AI 사전 조사]
-  G -->|근거 부족| P[Issue 안내 후 보류]
+  F --> J[공개 논문 해설 별도 전달]
+  G -->|범위 선택 필요| P[Issue에 사유와 대안 안내]
+  P -->|상담 후 기존 조건 선택| G
+  G -->|근거 부족| Q[자료 보완 전까지 보류]
   G -->|가능한 범위 확인| H[계획 PR] -->|사람이 Merge| I[본 분석과 결과 검토]
 ```
 
@@ -219,7 +222,7 @@ flowchart LR
 
 [![CI 실행 요약 화면의 연구 파이프라인 진행 현황 표](site/img/08-02-ci-pipeline-progress.png)](site/img/08-02-ci-pipeline-progress.png)
 
-> **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영된 뒤 **이 논문으로 분석 요청**을 눌러야 사전 조사가 시작됩니다. 본 분석은 아직 시작되지 않습니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
+> **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 공개 논문 해설과 연구 계획 검토가 따로 시작됩니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
 
 ---
 

@@ -186,6 +186,9 @@ def test_only_approved_comparison_reaches_recommendations():
     old = item | {"review": answer}
     text = render({"candidates": [old], "warnings": [], "approved_question": question}, "https://github.com/o/r")
     assert "촬영 방향" not in text and question in text
+    for candidate in (old, item):
+        text = render({"candidates": [candidate], "warnings": [], "approved_question": question}, "https://github.com/o/r")
+        assert "focus_question=" not in text and "candidate_id=pubmed%3A123" in text
     held = render({"candidates": [old], "warnings": []}, "https://github.com/o/r")
     assert "paper-analysis.yml" in held and "승인 범위" in held and "딥리서치" in held
     assert "focus_question=" not in held and "촬영 방향" not in held
@@ -385,7 +388,10 @@ def test_build_handoff(tmp_path, demo):
     workflow = (tmp_path / ".github/workflows/research-collect.yml").read_text(encoding="utf-8")
     assert "15 0 * * *" in workflow and "harness.recommend" in workflow
     form = yaml.safe_load((tmp_path / ".github/ISSUE_TEMPLATE/paper-analysis.yml").read_text(encoding="utf-8"))
-    assert form["body"][-1]["attributes"]["value"] == config["research_question"]
+    question = form["body"][-1]
+    assert question["id"] == "focus_question" and not question["validations"]["required"]
+    assert "value" not in question["attributes"]
+    assert question["attributes"]["placeholder"] == config["research_question"]
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")

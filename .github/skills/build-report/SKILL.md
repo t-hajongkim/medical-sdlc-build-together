@@ -25,7 +25,7 @@ description: STEP 06 승인된 집계와 평가 지표, 해석 한계를 비공�
 4. **결과 전달 방식 (D-009):**
    - Private 레포에서는 **GitHub Actions 아티팩트 묶음** 다운로드를 기본값으로 한다.
    - 실습에서도 GitHub Pages는 끈다. 공개 배포를 안내하지 않는다.
-   - `Research run`의 첫 보고서는 임시 논문 소개다. 결과 PR에서 딥리서치 반영 후 `Research report rebuild`가 성공하면 원 Issue의 새 링크에서 `research-report-<번호>`를 내려받고 압축을 풀어 `index.html`을 연다. `placeholder`와 `ai-deep-dive`를 구분한다. GATE 3의 코드 검사를 독립 AI 검증으로 표시하지 않는다.
+   - `Research run`의 첫 보고서는 임시 논문 소개다. 결과 PR에서 딥리서치 반영 후 `Research report rebuild`가 성공하면 원 Issue의 새 링크에서 `research-report-<번호>`를 내려받고 압축을 풀어 `index.html`을 연다. `placeholder`와 `ai-deep-dive`를 구분한다. GATE 3의 코드 검사와 별도 AI 검토를 구분한다. 이번 분석에 대한 AI 의견은 결과 PR에서 확인하고, 없으면 미검토로 안내한다.
 
 ## 산출물과 검증 (Build Together)
 - `.github/workflows/research-run.yml` 마지막 단계에서 `python -m harness.core bundle`을 호출해 오프라인 대시보드(`index.html`)를 생성하고, `actions/upload-artifact`로 **비공개 결과 묶음을 자동 업로드**하도록 연결한다.

@@ -75,9 +75,9 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
         "후보 논문 PR 표의 첫 번째 열(`openalex:...` 또는 `arxiv:...`)을 그대로 붙여 넣으세요.",
         "후보 PR에 표시된 ID(예시 openalex:W123, pubmed:123, arxiv:2501.12345)를 확인하세요.",
     ).replace("후보 논문 PR 표에서", "후보 PR에서")
-    question = config.get("research_question")
-    if question:
-        text = text.replace(f'value: "{question}"', f"value: {json.dumps(question, ensure_ascii=False)}")
+    question = config.get("research_question") or "우리 데이터와 선택한 논문의 비교 관점을 적어 주세요."
+    text = _replace_once(text, f'      value: "{question}"\n    validations:\n      required: true',
+                         f'      placeholder: {json.dumps(question, ensure_ascii=False)}\n    validations:\n      required: false')
     options = ""
     for key, label, values in (("perspective", "확인 관점", FOCUS), ("extra_request", "추가 요청", EXTRA)):
         options += f"""  - type: dropdown
@@ -88,11 +88,11 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
       default: 0
 """
     text = _replace_once(text, "  - type: textarea", options + "  - type: textarea")
-    text = text.replace("자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.",
-                        "사전 조사 후 근거가 충분할 때만 계획 검토 요청(GATE 2)을 엽니다. 환자·기관 정보는 넣지 마세요.")
+    text = text.replace("이슈를 등록하면 `Research plan`이 자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.",
+                        "공개 논문 딥리서치와 승인 범위의 연구 계획 검토는 따로 진행됩니다. 환자나 기관 정보는 넣지 마세요.")
     text = text.replace("      label: 집중해서 비교할 임상 질문과 범위",
                         "      label: 집중해서 비교할 임상 질문과 범위\n"
-                        "      description: 후보의 제안 질문 또는 구축 시 승인한 질문을 그대로 사용하세요. 새 분석은 별도 승인이 필요합니다.")
+                        "      description: 선택 사항입니다. 비워도 됩니다. 관심사는 참고만 하며 실제 분석은 구축 때 승인한 조건으로만 제안합니다.")
     form.write_text(text, encoding="utf-8")
     return created
 

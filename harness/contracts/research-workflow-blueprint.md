@@ -9,7 +9,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **필수 입력 필드:**
   - `candidate_id`: 버전 포함 원본 후보 ID
   - `target_paper`: 추천받은 후보 논문 제목 또는 링크
-- **선택 항목:** `focus_question`은 비워 두거나 자유롭게 적는 참고사항이다. 추천 링크는 승인 범위와 논문 관련성을 확인할 수 있을 때만 구축 질문을 기본값으로 넣는다. 질문이 다르거나 없어도 공개 논문 딥리서치 진입을 막지 않는다. `perspective`, `extra_request`는 설명 관점을 정하는 고정 선택지다. 과거 3항목 요청도 지원한다.
+- **선택 관심사:** `focus_question`은 직접 연 양식에서는 예시만 표시한다. 추천 링크는 승인 비교와 논문의 관련성이 확인될 때만 승인 질문을 채운다. 빈칸과 `_No response_`, 자유 입력을 허용한다. 공개 논문 해설은 질문과 무관하며 실제 계획은 `research/config.json`의 승인 질문만 사용한다.
+- **선택 항목:** `perspective`, `extra_request`는 설명 관점을 정하는 고정 선택지다. 과거 3항목 요청도 지원한다.
 - **라벨:** `["paper-analysis"]`
 
 ## 2. `.github/workflows/research-collect.yml` (STEP 02 자유 논문 조사와 추천)
@@ -28,14 +29,16 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   8. **실패 처리 (D-028):** 논문 조회는 일시적 오류에 대비해 30초 뒤 1회 자동 재시도한다. 정기 수집이나 수동 실행이 실패하면 `collect-failure` 라벨 이슈를 만들고, 이미 열려 있으면 그 이슈에 댓글을 단다. 권한에 `issues: write`가 필요하다.
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
-- **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry` 댓글) 또는 `workflow_dispatch`
+- **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry`, `/resume-approved` 또는 `@copilot `으로 시작하는 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
 - **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.
+- **독립 경로:** Issue 개설 시 `public_paper`가 계획 작업과 동시에 `paper-only.lock.yml`에 공개 ID, 제목, URL, 초록만 전달한다. `paper-dive` 형식과 출처를 검사해 원 Issue에 별도 파일 링크를 남긴다. `/retry`와 PR 생성은 이 작업을 부르지 않는다. 본 분석 후의 결과 결합과 별개다.
+- **후속 대화:** `@copilot `으로 시작하는 연구 Issue 댓글 중 명시적인 기존 범위 재개 문구는 `plan`에서, 나머지는 `conversation`에서 처리한다. 정책 허용과 사용자 인증이 있을 때만 Agent tasks API로 검토를 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
   1. 비공개·Pages 꺼짐과 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
   2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
-  3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 실패·판단 불가·추가 준비는 실행 계획 없이 원 Issue에 안내한다.
-  4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시하고 진행 댓글을 갱신한다. 자동 Merge하지 않는다.
+  3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
+  4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시한다. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
   5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 승인 집계와 고정 모델 평가, 코드 검사 및 사람 검토 → GATE 3)
