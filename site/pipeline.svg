@@ -40,7 +40,7 @@
   <text class="action" x="204" y="539">갱신된 결과 PR에서 수치와 근거, 해석 한계를 검토한 뒤 반영하세요.</text>
   <text class="note" x="204" y="568">코드 검사와 AI 의견은 별개입니다. 최신 의견이 없으면 AI 미검토입니다.</text>
   <path fill="#eef5fa" d="M0 586H1040V670H0Z"/>
-  <text class="label" x="32" y="637">오프라인 결과</text>
-  <text x="204" y="625">결과 반영 → 원 Issue → 연구별 최종 결과 내려받기 → 압축 풀기 → index.html</text>
-  <text class="note" x="204" y="654">Pages는 꺼 둡니다. Artifact에는 사람이 반영한 연구 한 건의 최종 결과만 담깁니다.</text>
+  <text class="label" x="32" y="637">연구 결과</text>
+  <text x="204" y="625">결과 반영 → Pages 배포 성공 → 원 Issue에서 연구별 웹 대시보드 열기</text>
+  <text class="note" x="204" y="654">웹에는 공개 집계만 표시합니다. 상세 보고서는 Artifact를 내려받아 index.html을 여세요.</text>
 </svg>

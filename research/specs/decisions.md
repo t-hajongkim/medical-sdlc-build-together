@@ -311,6 +311,6 @@
 
 ## D-050 - 개인 Public 복사본을 기본 실습 환경으로 사용
 - 개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다. 원본 템플릿에서는 Actions를 실행하지 않습니다.
-- 저장소 API(`GET /repos/{owner}/{repo}`)에서 공개 범위와 `has_pages=false`를 확인합니다. 이때 `/pages`의 404만으로 중단하지 않습니다. 404 자체는 꺼짐의 증거가 아닙니다. 상태 미확인 또는 Pages 활성화 시 보류하고 설정은 바꾸지 않습니다. Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 일치하고 데이터 선택 PR과 해당 요약표 PR이 모두 반영됐으면 Private 전환 없이 구축을 이어갑니다. 이름이나 `type`만으로 승인하지 않습니다.
+- 저장소 API(`GET /repos/{owner}/{repo}`)에서 공개 범위와 `has_pages`를 확인합니다. Public 제공 데모에서 `has_pages=false`면 오프라인 경로를 유지하고 Build 마무리에 Settings → Pages → Source: GitHub Actions를 안내합니다. 켜져 있으면 `/pages`에서 `public=true`, `build_type=workflow`를 확인하고 계속합니다. 404만으로 꺼짐을 판단하지 않습니다. 상태 미확인이나 다른 게시 방식이면 설정을 바꾸지 않고 확인을 요청합니다. Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 일치하고 데이터 선택 PR과 해당 요약표 PR이 모두 반영됐으면 Private 전환 없이 구축을 이어갑니다. 이름이나 `type`만으로 승인하지 않습니다.
 - Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
-- Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+- Public 실행은 `main`의 데이터 설명서가 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영되어야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.

@@ -50,11 +50,14 @@ steps:
       repo="repos/$GITHUB_REPOSITORY"
       policy="$(gh api "$repo")"
       if ! jq -e '.private == true and .visibility != "public"' <<<"$policy" >/dev/null; then
-        jq -e '.private == false and .visibility == "public" and .has_pages == false' <<<"$policy" >/dev/null
+        jq -e '.private == false and .visibility == "public" and (.has_pages | type == "boolean")' <<<"$policy" >/dev/null
+        if jq -e '.has_pages' <<<"$policy" >/dev/null; then
+          test "$(gh api "$repo/pages" --jq '.public == true and .build_type == "workflow"')" = true
+        fi
         test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
       fi
       jq -e '(.has_pages | type == "boolean")' <<<"$policy" >/dev/null
-      if jq -e '.has_pages' <<<"$policy" >/dev/null; then
+      if jq -e '.private and .has_pages' <<<"$policy" >/dev/null; then
         test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
         test "$(gh api "$repo/pages" --jq '.public == false and .build_type == "workflow"')" = true
       fi

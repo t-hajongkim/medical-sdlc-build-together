@@ -8,22 +8,23 @@
 
 **[처음 시작하기 → Part 1](instructions-build.md)**　|　[이미 구축했다면 → Part 2](instructions-run.md)
 
-> 원본에서는 Actions를 켜거나 실행하지 마세요. **Use this template → Create a new repository → Public**으로 시작합니다. 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하고 Pages는 꺼 두세요.
+> 원본에서는 Actions를 켜거나 실행하지 마세요. **Use this template → Create a new repository → Public**으로 시작합니다. 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하세요. Build 마무리에서 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
 >
 > Issue, PR, Actions 로그와 Artifact는 공개될 수 있습니다. 공개 논문과 허용된 집계만 남기세요. 개별 영상, 행, 점수와 민감정보는 올리거나 AI에 보내지 마세요. 기관 자료는 사용 승인을 받은 별도 Private 저장소에서만 다루며 이번 실습에는 넣지 않습니다.
 
-**[연구 현황 보기](instructions-run.md#research-atlas)** — 논문 추천함과 원 Issue에서 진행 상황을 확인하세요. 사람이 결과를 반영하면 연구 한 건의 **Artifact**를 내려받아 오프라인 대시보드를 엽니다.
+**[연구 현황 보기](instructions-run.md#research-atlas)** — 논문 추천함과 원 Issue에서 진행 상황을 확인하세요. 결과 PR을 검토하고 반영하면 배포 성공 후 원 Issue에 **연구별 웹 대시보드** 링크가 남습니다. 상세 보고서는 연구 한 건의 **Artifact**를 내려받아 오프라인 대시보드를 엽니다.
 
 GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용을 검토하는 곳입니다. **Merge**를 누르면 검토한 내용이 최종 반영됩니다.
 
 ## 1단계: 어떻게 함께 만드나요 (Build Together)
 
-1. 내 복사본에서 [Actions 권한과 Pages 꺼짐](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다. **Issues → New issue → 데이터 연결 (GATE 0)**에서 데모를 선택해 제출합니다.
+1. 내 복사본에서 [Actions 권한](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다. **Issues → New issue → 데이터 연결**(GATE 0)에서 데모를 선택해 제출합니다.
 2. **Pull requests**에서 [데이터 선택 PR](instructions-build.md#data)을 반영하면 [요약표 PR](instructions-build.md#profile)이 자동으로 열립니다. 각 PR에서 변경을 확인하고 승인 요청이 보이면 **Approve workflows to run**을 누르세요. **All checks have passed → Merge pull request → Confirm merge → Merged**를 두 번 각각 확인합니다.
-3. **Agents → `medical-sdlc-builder`**에 `우리 과에 맞는 연구 환경을 만들어줘`라고 입력합니다. 기본 세 질문은 **분야 → 목적과 비교 기준 한 조합 → 모델과 실행 환경**입니다. 기존 답은 다시 묻지 않습니다. 마지막에 학술지, 학회, 검색어의 출처와 수집 주기(기본 매일 09:00 KST)를 확인하거나 변경하세요.
-4. 종합 계획에 동의하면 **“이 계획대로 조립해 주세요”**라고 답합니다. 조립 직후와 검토 요청을 올린 뒤에 실제 실행 파일이 표준본과 같은지 검사합니다. 검수와 최신 검사를 확인한 뒤 **구축 PR 하나**를 반영합니다. 검사 실행 허용은 최종 반영이 아닙니다.
+3. **Agents**에서 `medical-sdlc-builder`를 선택하고 채팅에 `우리 과에 맞는 연구 환경을 만들어줘`라고 입력합니다. 기본 세 질문은 **분야 → 목적과 비교 기준 한 조합 → 모델과 실행 환경**입니다. 기존 답은 다시 묻지 않습니다. 마지막에 학술지, 학회, 검색어의 출처와 수집 주기(기본 매일 09:00 KST)를 확인하거나 변경하세요.
+4. 종합 계획에 동의하면 “**이 계획대로 조립해 주세요**”라고 답합니다. 조립 직후와 검토 요청을 올린 뒤에 실제 실행 파일이 표준본과 같은지 검사합니다. 검수와 최신 검사를 확인한 뒤 **구축 PR 하나**를 반영합니다. 검사 실행 허용은 최종 반영이 아닙니다.
+5. [웹 게시 설정](instructions-build.md#pages)에서 **Settings → Pages → Source: GitHub Actions**를 확인하세요.
 
-목록에 없는 분야도 직접 입력하세요. 기본 목록과 이미 승인한 목록은 링크를 다시 열거나 승인할 필요가 없습니다. Builder는 최종 계획 승인 후 새로 요청한 출처만 확인합니다. 근거가 부족하면 다른 분야로 대체하지 않습니다.
+목록에 없는 분야도 직접 입력하세요. 기본 목록과 이미 승인한 목록은 다시 검색하지 않습니다. 최종 계획 승인 후 추가 요청한 항목만 공식 링크를 찾아 넣습니다. 알려주신 공개 공식 주소는 그대로 쓰며, 페이지를 열거나 링크마다 승인을 요청하지 않습니다. 출처가 불분명하면 추측하거나 다른 분야로 대체하지 않습니다.
 
 **모델 선택:** 기본은 GitHub Actions CPU입니다. [DenseNet121](harness/build-protocol.md#d-041)은 제공 DB의 정면 흉부 X선에서 18개 소견별 평균 점수를 냅니다. 질환 확률이나 정확도가 아닙니다. 영상이나 가중치가 맞지 않으면 중단합니다. 집계만 보려면 **모델 없음**을 고르세요. 다른 환경을 검토하려면 [Self-hosted 또는 Azure Foundry GPU 준비 점검](instructions-build.md#6-agents-채팅으로-우리-과-파이프라인-틀-조립하기)을 선택합니다. Foundry에서 실제 분석은 지원하지 않습니다.
 
@@ -39,7 +40,7 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 |---|---|
 | GATE 1 | 공개 초록이 있는 논문 한 편의 **이 논문으로 분석 요청**을 눌러 별도 Issue를 제출합니다. **임상 질문은 비워 두셔도 됩니다.** 사전 조사 통과 후 공개 논문 해설과 계획 PR을 같은 Issue에서 확인합니다. |
 | GATE 2 | 계획 PR의 질문과 실제 실행 범위를 대조합니다. **사람이 계획을 Merge하기 전에는 본 분석이 시작되지 않습니다.** |
-| GATE 3 | 결과 PR에서 **코드 검사**와 **별도 AI 검토 의견**을 구분하세요. 이번 분석에 대한 의견이 없으면 AI 미검토입니다. 논문 설명 갱신 후 PR의 수치와 근거를 직접 확인하고 반영을 결정합니다. 반영 후 원 Issue에서 최종 결과를 내려받아 `index.html`을 엽니다. |
+| GATE 3 | 결과 PR에서 **코드 검사**와 **별도 AI 검토 의견**을 구분하세요. 이번 분석에 대한 의견이 없으면 AI 미검토입니다. 논문 설명 갱신 후 PR의 수치와 근거를 직접 확인하고 반영을 결정합니다. 반영 후 원 Issue에서 웹 집계를 확인하거나 최종 결과를 내려받아 `index.html`을 엽니다. |
 
 **보류되면** 원 Issue의 사유와 대안을 읽고 `@copilot 그럼 어떤 분석이 가능해?`라고 물어보세요. 상담은 승인이 아닙니다. 사전 조사를 통과하기 전에는 공개 논문 딥리서치도 시작하지 않습니다.
 
@@ -54,7 +55,7 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 ## 주요 문서
 
 - **[instructions-build.md](instructions-build.md)**: Part 1. Build Together (저장소 준비, 데이터 요약, 채팅으로 실행 틀 조립과 1회 Merge)
-- **[instructions-run.md](instructions-run.md)**: Part 2. Run Pipeline (자유 논문 추천, 1편 선택, 딥리서치와 고정 모델 비교, 오프라인 대시보드)
+- **[instructions-run.md](instructions-run.md)**: Part 2. Run Pipeline (자유 논문 추천, 1편 선택, 딥리서치와 고정 모델 비교, 웹 집계와 오프라인 대시보드)
 - **[harness/contracts/research-workflow-blueprint.md](harness/contracts/research-workflow-blueprint.md)**: Run Pipeline 워크플로 표준 청사진
 - **[data/README.md](data/README.md)**: 가명화 기준과 `data-source.json` 작성 방법
 - **[harness/build-protocol.md](harness/build-protocol.md)**: Build-time과 Runtime 분리 절차

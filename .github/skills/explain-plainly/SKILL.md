@@ -41,7 +41,7 @@ description: 의료진(비개발자)에게 계획, PR 요약, 설정 변경을 �
 | GitHub Actions / Workflow | 자동 실행 작업 |
 | CI / pytest 통과 | 자동 안전 검사 통과 |
 | Artifact | 결과 파일 묶음 (Public에서는 공개될 수 있음) |
-| GitHub Pages | 저장소의 웹사이트 (기본 실습에서는 꺼 둠) |
+| GitHub Pages | 검토하고 반영한 데모 연구의 집계를 보는 웹사이트 |
 | OIDC / Secrets | 기관 계정 로그인 / 비밀 설정 |
 | JSON Schema / Contract | 파일 양식 (정해진 양식) |
 | Mock / Fixture / Synthetic | 테스트 데이터 |

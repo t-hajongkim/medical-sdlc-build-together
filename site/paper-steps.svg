@@ -22,8 +22,8 @@
   <text x="676" y="246">본 분석 후 논문 해설과 보고서 갱신</text>
   <text x="30" y="322">3　연구 결과</text>
   <text class="act" x="259" y="322">최신 보고서 검토 → 결과 반영</text>
-  <text x="676" y="322">원 요청에 최종 파일 링크 안내</text>
+  <text x="676" y="322">원 요청에 웹과 파일 링크 안내</text>
   <path fill="#eef5fa" d="M0 352H1040V428H0Z"/>
   <text class="auto" x="30" y="399">4　원 요청 댓글</text>
-  <text class="act" x="259" y="399">연구별 최종 결과 내려받기　→　압축 풀기　→　index.html 열기</text>
+  <text class="act" x="259" y="399">웹 대시보드 열기 또는 최종 결과 내려받기 → 압축 풀기 → index.html 열기</text>
 </svg>

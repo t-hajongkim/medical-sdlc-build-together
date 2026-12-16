@@ -168,15 +168,26 @@ def is_public_demo(root, project, read):
     if project.get("private") is True and project.get("visibility") != "public":
         return False
     if (project.get("private") is not False or project.get("visibility") != "public"
-            or project.get("has_pages") is not False
+            or type(project.get("has_pages")) is not bool
             or read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB):
-        raise ValueError("Public 실습은 Pages가 꺼져 있고 main에 제공 데모가 확인된 경우만 지원합니다.")
+        raise ValueError("Public 실습은 공개 범위와 Pages 상태, main의 제공 데모를 확인해야 합니다.")
+    return True
+
+
+def public_pages(root, project, read):
+    if not is_public_demo(root, project, read) or not project["has_pages"]:
+        return False
+    site = read(root + "/pages")
+    if site.get("public") is not True or site.get("build_type") != "workflow":
+        raise ValueError("Public 데모의 Settings → Pages → Source에서 GitHub Actions를 선택하세요.")
     return True
 
 
 def check_repository(root, read):
+    """실행 정책을 검사하고 Private 전용 포털 배포 가능 여부만 반환한다."""
     project = read(root)
-    if is_public_demo(root, project, read):
+    if project.get("private") is not True or project.get("visibility") == "public":
+        public_pages(root, project, read)
         return False
     if project.get("has_pages") is False:
         return False

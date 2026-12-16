@@ -11,7 +11,7 @@
   <path fill="#153451" d="M0 0H1040V70H0Z"/>
   <text class="title" x="32" y="46">첫 실습은 원본이 아닌 내 Public 복사본에서 진행하세요</text>
   <path fill="#eef5fa" d="M0 70H1040V122H0ZM0 266H1040V318H0ZM0 414H1040V466H0Z"/>
-  <text class="section" x="32" y="104">준비　　제공 데모만 사용합니다. Settings → Pages에서 disabled와 Branch: None을 확인하세요.</text>
+  <text class="section" x="32" y="104">준비　　내 Public 복사본에서 제공 데모만 사용합니다.</text>
   <text class="where" x="32" y="156">01　Actions</text>
   <text x="306" y="156">검토 요청 생성 권한을 확인한 뒤 Setup check를 실행합니다.</text>
   <text class="where" x="32" y="200">02　Issues</text>
@@ -22,10 +22,10 @@
   <text class="where" x="32" y="352">04　Agents</text>
   <text x="306" y="352">medical-sdlc-builder에 “우리 과에 맞는 연구 환경을 만들어줘”를 보냅니다.</text>
   <text class="where" x="32" y="396">05　Pull requests</text>
-  <text x="306" y="396">채팅에서 조립을 허락한 뒤 검수와 검사 결과를 보고 구축 PR을 반영합니다.</text>
+  <text x="306" y="396">검수와 검사 통과 → 구축 PR 반영 → Settings → Pages → Source: GitHub Actions</text>
   <text class="section" x="32" y="448">연구　　구축 PR 댓글에 첫 추천 결과가 표시됩니다. 논문 한 편마다 아래 순서를 반복합니다.</text>
   <text class="where" x="32" y="500">06　추천함 → Issue</text>
   <text x="306" y="500">연구 요청을 제출하고 같은 Issue에서 사전 조사 결과를 기다립니다.</text>
   <text class="where" x="32" y="544">07　계획 PR → 결과 PR</text>
-  <text x="306" y="544">계획 반영 → 분석 → 최신 보고서 검토와 반영 → Artifact에서 index.html 열기</text>
+  <text x="306" y="544">계획 반영 → 분석 → 최신 보고서 검토와 반영 → 원 Issue의 웹 링크 확인</text>
 </svg>

@@ -3,7 +3,7 @@
 GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. 구축 PR을 반영하면 [Part 2. 연구 실행](instructions-run.md)으로 넘어가세요.
 화면을 누르면 크게 볼 수 있습니다. 저장소 이름과 번호는 본인 화면을 기준으로 보세요.
 
-> **원본 템플릿에서는 Actions를 켜지 마세요.** 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하고 Pages는 꺼 두세요.
+> **원본 템플릿에서는 Actions를 켜지 마세요.** 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하세요. Build 마무리에서 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
 >
 > Issue, PR, Actions 로그와 Artifact는 공개될 수 있습니다. 공개 논문과 허용된 집계만 남기세요. 개별 영상, 행, 점수와 민감정보는 올리거나 AI에 보내지 마세요. 기관 자료는 사용 승인을 받은 별도 Private 저장소에서만 다루며 이번 실습에는 넣지 않습니다.
 
@@ -76,14 +76,13 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 [![Actions의 PR 자동 생성 허용 체크박스와 Save 버튼](site/img/02-01-workflow-permissions.png)](site/img/02-01-workflow-permissions.png)
 
 <a id="pages"></a>
-### 2-2. 외부 공개 웹(Pages)이 꺼져 있는지 확인하기
+### 2-2. Pages 설정 위치 확인하기
 
 **현재 화면: 내 저장소 → Settings → Pages**
 
-1. **Build and deployment → Branch**에서 **GitHub Pages is currently disabled** 문구와 **None**이 모두 보이는지 확인하세요.
-2. 두 표시가 보이면 **설정을 바꾸거나 Save를 누르지 말고** 바로 [3단계](#setup)로 넘어가세요. 게시 주소가 보이거나 상태가 불분명하면 진행을 멈추고 담당자에게 확인하세요.
+아래는 아직 설정하지 않은 화면 예시입니다. 이미 **GitHub Actions**를 선택했다면 그대로 두세요. [환경 점검](#setup)부터 진행하고 [Build 마무리](#pages)에서 게시 방식을 확인합니다.
 
-[![GitHub Pages가 꺼져 있는 상태 확인](site/img/02-02-pages-disabled.png)](site/img/02-02-pages-disabled.png)
+[![GitHub Pages 설정 전 화면 예시](site/img/02-02-pages-disabled.png)](site/img/02-02-pages-disabled.png)
 
 ---
 
@@ -108,7 +107,7 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 **현재 화면: 탭 1 (내 저장소 → Issues)**
 
 1. **New issue → 데이터 연결 (GATE 0)**
-2. **실제 데이터가 있나요?**에서 **아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)**을 고르세요. 내 데이터용 체크란은 비워 둡니다.
+2. “**실제 데이터가 있나요?**”에서 “**아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)**”를 고르세요. 내 데이터용 체크란은 비워 둡니다.
 3. 제목 앞부분을 유지해 `Connect data: 데모 실습`으로 적고 **Create** 또는 **Submit new issue**를 누르세요.
 
 [![제공 데모 데이터 선택 화면](site/img/demo-choice.png)](site/img/demo-choice.png)
@@ -189,7 +188,7 @@ PR 본문의 표에서 아래 4가지를 확인합니다. 잘못된 값이나 �
 
 4. 짧은 답변은 **임시 합의**입니다. 종합 계획과 흐름도(Mermaid)에서 학술지, 학회, 검색어의 출처와 수집 주기(기본 매일 09:00 KST)를 확인하세요. `학술지 수정`, `주기 변경`, `기타 수정`을 고르면 변경 부분만 다시 확인합니다.
 
-질문 중에는 외부 사이트를 열지 않습니다. 기본 목록과 이미 승인한 목록은 마지막에도 링크를 다시 누르거나 승인할 필요가 없습니다. 새 출처를 추가해 달라고 요청한 경우에만 최종 계획 승인 후 Builder가 해당 출처를 확인합니다.
+질문 중에는 외부 사이트를 열지 않습니다. 기본 목록과 이미 승인한 목록은 다시 검색하지 않습니다. 최종 계획 승인 후 추가 요청한 항목만 공식 링크를 찾아 넣습니다. 알려주신 공개 공식 주소는 그대로 쓰며, 본문을 열거나 링크마다 승인을 요청하지 않습니다. 불분명한 주소는 추측하지 않습니다. 연구 범위가 달라지면 변경분만 다시 승인받습니다. 실제 논문 조사는 Run에서 진행합니다.
 
 ```mermaid
 flowchart LR
@@ -246,7 +245,17 @@ flowchart LR
 
 [![CI 실행 요약 화면의 연구 파이프라인 진행 현황 표](site/img/08-02-ci-pipeline-progress.png)](site/img/08-02-ci-pipeline-progress.png)
 
-> Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+<a id="pages"></a>
+
+### Build 마무리: 웹 대시보드 게시 설정
+
+1. 내 Public 복사본의 **Settings → Pages**를 엽니다.
+2. **Build and deployment → Source**에서 **GitHub Actions**를 선택합니다. 브랜치나 별도 사이트 템플릿은 선택하지 마세요.
+3. 이미 선택되어 있으면 그대로 두세요. 메뉴를 변경할 권한이 없다면 저장소 관리자에게 요청하세요. 첫 웹 링크는 [결과 PR 검토와 반영 후](instructions-run.md#web-results) 배포가 성공하면 원 Issue에 표시됩니다.
+
+[![Settings에서 Pages의 Source를 GitHub Actions로 선택](site/pages-check.svg)](site/pages-check.svg)
+
+> Public 실행은 `main`의 데이터 설명서가 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영되어야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
 >
 > 실행 권한이 있는 경우 **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
 

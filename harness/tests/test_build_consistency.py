@@ -149,6 +149,8 @@ def test_build_reuses_sources_without_browsing():
     for path in (".github/skills/build-research/SKILL.md", ".github/agents/medical-sdlc-reviewer.agent.md"):
         text = _read_text(REPO_ROOT / path)
         assert "최종 승인 후" in text and "URL 재승인" in text and "재접속" in text
+        for rule in ("공식 링크", "Web Fetch", "본문 검증"):
+            assert rule in text, (path, rule)
 
 
 def test_first_model_question_matches_build_guide():

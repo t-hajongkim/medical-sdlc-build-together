@@ -43,7 +43,7 @@
   <rect x="30" y="92" width="242" height="136" fill="#faf9f8" stroke="#a19f9d" stroke-width="2" stroke-dasharray="5 4"/>
   <g text-anchor="middle">
     <text x="151" y="126" font-weight="bold">내 Public 복사본</text>
-    <text x="151" y="154">Pages 끔</text>
+    <text x="151" y="154">제공 데모만 사용</text>
     <text x="151" y="182">개별 자료 게시 금지</text>
     <text x="151" y="210">Setup check</text>
   </g>
@@ -115,8 +115,8 @@
     <text x="1080" y="704">선택한 고정 모델</text>
     <text x="1345" y="677">딥리서치 후</text>
     <text x="1345" y="704">보고서 갱신</text>
-    <text x="1565" y="677">반영 후 Artifact</text>
-    <text x="1565" y="704">index.html 열기</text>
+    <text x="1565" y="677">반영 후 원 Issue</text>
+    <text x="1565" y="704">Pages와 Artifact</text>
     <text x="921" y="752">의료진이 계획을 반영한 뒤에만 본 분석 시작</text>
     <text x="1455" y="752">코드 검사와 별도 AI 의견을 구분</text>
   </g>

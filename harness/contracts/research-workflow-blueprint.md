@@ -36,7 +36,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **변경 재개:** 보류 기록과 원문 지문, 쓰기 권한자의 수정되지 않은 명시적 댓글, `[Build #이슈번호:댓글번호:열]` 형식의 변경 PR과 사람의 `main` 병합(`pull_request.closed`)을 대조한다. 변경 전후 설정·허용 파일·표준 생성본을 검사하고 같은 Issue에서 다시 조사한다. 변경 PR은 연구 계획 승인이 아니다.
 - **후속 대화:** `@copilot `으로 시작하는 연구 Issue 댓글 중 명시적인 기존 범위 재개 문구는 `plan`에서, 나머지는 `conversation`에서 처리한다. 정책 허용과 사용자 인증이 있을 때만 Agent tasks API로 검토를 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
-  1. 저장소 공개 범위와 Pages 정책(개인 Public 실습은 승인된 제공 `demo-postgres`와 Pages 꺼짐만 허용, 실행 권한 검사 유지), 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
+  1. 저장소 공개 범위와 Pages 정책(개인 Public 실습은 승인된 제공 `demo-postgres`와 GitHub Actions 방식 Pages 또는 미설정만 허용, 실행 권한 검사 유지), 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
   2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
   3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
   4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시한다. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
@@ -75,6 +75,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - `workflow_dispatch`는 `issue_number`, 선택 `pr_number`, 선택 `branch`를 받아 `paper-dive check`와 `bundle` 검사 후 결과 PR을 갱신한다. 이때는 다운로드를 제공하지 않는다.
 - `main`에 사람이 결과 PR을 반영하면 별도 `final` 작업이 해당 연구의 근거와 반영 기록을 확인한다. `actions/upload-artifact@v4`로 `research-report-<이슈 번호>`에 `index.html` 하나만 7일간 저장하고 원 Issue에 안내한다. Pages 작업이나 추천함 조회에 의존하지 않는다.
+- `research-report.yml`의 Public 데모 경로는 데이터 선택, 요약표, 계획과 결과의 반영을 확인하고 공개 집계만 연구별로 다시 만든다. GitHub Actions Pages 배포 성공 후 원 Issue에 연구별 링크를 알린다.
 - `research-atlas.yml`은 접근 제한이 확인된 Private 제공 데모 실습에만 추천과 진행 상태, 승인 결과를 웹으로 표시한다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)

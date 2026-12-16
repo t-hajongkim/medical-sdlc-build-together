@@ -41,19 +41,25 @@ def test_only_confirmed_demo(tmp_path):
         assert not atlas.synthetic(path)
 
 
-def test_public_demo_requires_exact_source_and_never_deploys(monkeypatch):
+def test_public_demo_requires_exact_source_and_separate_public_deploy(monkeypatch):
     root = "repos/example/demo"
     source = root + "/contents/data/data-source.json?ref=main"
     project = {"private": False, "visibility": "public", "has_pages": False}
     info = {root: project, source: {"sha": DEMO_BLOB}}
     assert check_repository(root, info.__getitem__) is False
+    enabled = info | {root: project | {"has_pages": True},
+                      root + "/pages": {"public": True, "build_type": "workflow"}}
+    assert check_repository(root, enabled.__getitem__) is False
+    for site in ({"public": False, "build_type": "workflow"}, {"public": True, "build_type": "legacy"}, {}):
+        with pytest.raises(ValueError):
+            check_repository(root, (enabled | {root + "/pages": site}).__getitem__)
     monkeypatch.setenv("GITHUB_REPOSITORY", "example/demo")
-    monkeypatch.setattr(run_followup, "api", info.__getitem__)
+    monkeypatch.setattr(run_followup, "api", enabled.__getitem__)
     monkeypatch.setattr(run_followup.sys, "argv", ["run_followup", "deploy"])
     with pytest.raises(ValueError, match="Pages"):
         run_followup.main()
     for patch in ({"private": None}, {"private": 0}, {"visibility": "internal"},
-                  {"visibility": None}, {"has_pages": None}, {"has_pages": True}, {"has_pages": 0}):
+                  {"visibility": None}, {"has_pages": None}, {"has_pages": 0}):
         with pytest.raises(ValueError):
             check_repository(root, (info | {root: project | patch}).__getitem__)
     for key in project:
@@ -76,7 +82,9 @@ def test_checkout_free_reviews_check_public_source_before_download(name):
                     and "run-id" in step["with"])
     guard, = [step["run"] for step in steps[:download] if DEMO_BLOB in step.get("run", "")]
     assert guard == yaml.safe_load(source)["steps"][0]["run"]
-    assert '.private == false and .visibility == "public" and .has_pages == false' in guard
+    assert '.private == false and .visibility == "public"' in guard
+    assert '.has_pages | type == "boolean"' in guard and ".has_pages == false" not in guard
+    assert '.build_type == "workflow"' in guard and 'pages' in compiled["jobs"]["agent"]["permissions"]
     assert "contents/data/data-source.json?ref=main" in guard
     assert '.head_branch' in guard and '.status' in guard and '.path' in guard
 
@@ -153,6 +161,11 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "${{ runner.temp }}/final/index.html"
+    public = report["jobs"]["public_site"]
+    assert "!github.event.repository.private" in public["if"] and "merged" in public["if"]
+    assert "upload-pages-artifact" in str(public) and "pages: write" not in str(public)
+    assert report["jobs"]["publish"]["needs"] == "public_site"
+    assert report["jobs"]["notify"]["needs"] == ["public_site", "publish"]
     run = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_bytes())
     assert "upload-artifact" not in str(run["jobs"]["run"])
     assert "result-input-" in str(run["jobs"]["result_review"])
@@ -257,6 +270,66 @@ def test_pages_rejects_mixed_history(tmp_path, monkeypatch):
                         "commit", "--no-gpg-sign", "-qam", "switch"], check=True)
     with pytest.raises(ValueError, match="합성 전용"):
         atlas.snapshot("example/demo")
+
+
+def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
+    from harness.recommend import public_site
+
+    demo_snapshot(tmp_path, monkeypatch)
+    source = atlas.git("rev-parse", "HEAD")
+    atlas.probing.PROFILE.parent.mkdir()
+    atlas.probing.save(atlas.probing.PROFILE, {})
+    atlas.git("add", atlas.probing.PROFILE.as_posix())
+    atlas.git("-c", "user.name=Test", "-c", "user.email=test@example.org",
+              "commit", "--no-gpg-sign", "-qm", "profile")
+    profile = atlas.git("rev-parse", "HEAD")
+    repo = "example/demo"
+    root = "repos/" + repo
+    info = {root: {"private": False, "visibility": "public", "has_pages": True},
+            root + "/pages": {"public": True, "build_type": "workflow"},
+            root + "/contents/data/data-source.json?ref=main": {"sha": DEMO_BLOB}}
+    for i, (sha, branch) in enumerate(((source, "gate0/demo-1"), (profile, "profile/data-profile")), 1):
+        pr = {"number": i, "merged": True, "merge_commit_sha": sha, "base": {"ref": "main"},
+              "head": {"ref": branch, "repo": {"full_name": repo}},
+              "user": {"login": atlas.BOT}, "merged_by": {"type": "User"}}
+        info[f"{root}/commits/{sha}/pulls"] = [pr]
+        info[f"{root}/pulls/{i}"] = pr
+    monkeypatch.setattr(public_site, "api", info.__getitem__)
+    public_site.verify_demo(repo)
+    for i in (1, 2):
+        key = f"{root}/pulls/{i}"
+        monkeypatch.setattr(public_site, "api", (info | {key: info[key] | {"merged": False}}).__getitem__)
+        with pytest.raises(ValueError):
+            public_site.verify_demo(repo)
+
+
+def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
+    from harness.recommend import public_site
+
+    demo_snapshot(tmp_path, monkeypatch)
+    repo = "example/demo"
+    pr = atlas.api("repos/example/demo/pulls/9")
+    previous = pr | {"number": 6, "head": pr["head"] | {"ref": "research/result-5-12"}}
+    monkeypatch.setattr(public_site, "pages", lambda path: [[pr], [previous]])
+    monkeypatch.setattr(public_site, "api", lambda path: pr if path.endswith("/9") else previous)
+    monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
+    monkeypatch.setattr(atlas.probing, "verify_merge", lambda base, number: None)
+    data = atlas.result(8, pr, []) | {"query": "demo_cohort_by_age", "title": "<script>HIDDEN</script>"}
+    monkeypatch.setattr(atlas, "result", lambda number, pr, history: data)
+    folder = tmp_path / "web"
+    assert public_site.build(repo, 9, folder) == 8
+    assert {p.relative_to(folder).as_posix() for p in folder.rglob("*.html")} == {
+        "studies/5/index.html", "studies/8/index.html"}
+    html = (folder / "studies/8/index.html").read_text(encoding="utf-8")
+    assert "27.0%" in html and "52.0%" in html and "21.0%" in html
+    assert all(s not in html for s in ("HIDDEN", "<script", "AI 미검토", "pubmed", "conditions"))
+    for patch in ({"merged_at": None}, {"merged_by": {"type": "Bot"}}, {"user": {"login": "other"}}):
+        monkeypatch.setattr(public_site, "api", lambda path: pr | patch)
+        with pytest.raises(ValueError):
+            public_site.build(repo, 9, tmp_path / "invalid")
+    for patch in ({"label": "<img>"}, {"n_records": True}, {"n_records": -1}):
+        with pytest.raises(ValueError):
+            public_site.render(8, data | {"counts": [data["counts"][0] | patch]})
 
 
 @pytest.mark.parametrize("private", [True, False])
