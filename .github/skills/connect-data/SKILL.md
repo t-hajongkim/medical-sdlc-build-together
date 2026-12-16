@@ -20,9 +20,9 @@ description: GATE 0 체크리스트, 데이터 가명화 원칙, data-source.jso
    - 등록번호 같은 연결용 키는 기관 내부 키로 가명화 (`role: subject_key`)
    - 생년월일과 날짜는 나이, 구간, 경과 일수로 일반화
 4. 데모는 `Data: 데모 데이터로 시작` PR을 검토하고 반영한다. 실제 데이터는 원 Issue의 안내를 따라 담당자가 설명서(`data/data-source.json`) PR을 별도로 준비한다. 위치는 `Settings → Secrets and variables → Actions → Variables`에 넣고 설명서에 비밀번호나 키를 적지 않는다. 반영 후 `Actions → Runtime profile`을 기다린다.
-5. `Profile: 우리 데이터 요약` PR이 열리면 아래 4가지를 의료진과 함께 확인한 뒤 머지한다.
+5. `Profile: 우리 데이터 요약` PR이 열리면 아래 네 가지를 검토하고 사람이 직접 반영하도록 안내한다. 승인했다는 답을 받으면 데이터 선택과 요약표 PR의 실제 반영 여부를 각각 조회한다. 이미 반영한 사항은 다시 묻지 않는다. 미반영이면 해당 링크와 필요한 행동 하나만 안내한다.
    - `record_unit` (기록 1건의 단위)
    - `label`과 `outcome` 열의 임상적 의미
-   - `subgroup` (비교에 쓸 열) 누락 여부
+   - 선택한 기준으로 영상을 나눌 수 있는지와 누락 건수(예: 촬영 방향별 영상 수)
    - 숨겨야 할 식별 정보가 분포에 나오지 않았는지
-6. GATE 0과 해당 원천의 최신 요약표가 기본 브랜치에 반영됐는지 확인한다. 누락·불일치 시 해당 PR부터 안내하고 중단한다. 승인된 표의 `record_unit`, `n_records`, `n_subjects`를 구별하고 `distribution`의 건수와 `missing_rate`를 표로 보여 준다. `withheld`는 복원하지 않는다. 가능한 비교와 판단할 수 없는 내용을 나눠 설명하고 `define-requirements`로 넘긴다. 이 단계에서 Build 파일을 쓰지 않는다.
+6. 현재 `main`에서 해당 원천과 최신 요약표를 대조한다. 저장소 이름을 앞에 붙이지 않고 루트 상대 경로로 읽는다. 최초 구축 전 설정 부재와 요약표 누락이나 읽기 실패를 구별한다. 후자는 원인을 알리고 중단한다. 승인된 표의 `record_unit`, `n_records`, `n_subjects`를 구별한다. 예를 들어 153명, 272장이라면 영상 한 장이 기록 한 건이며 한 사람을 여러 번 촬영할 수 있다고 설명한다. `distribution` 건수와 `missing_rate`는 표로 보여 주고 `withheld`는 복원하지 않는다. 가능한 비교와 한계를 설명하고 `define-requirements`로 넘긴다. 이 단계에서 Build 파일을 쓰지 않는다.

@@ -1,6 +1,6 @@
 # Part 2. Run Pipeline 실습 안내 (완성된 파이프라인으로 실제 연구 실행)
 
-이 문서는 **[Part 1. Build Together (instructions-build.md)](instructions-build.md)**에서 조립한 파이프라인을 **실제 연구에 반복 실행하는 과정(Run Pipeline)** 안내입니다.
+[Part 1에서 구축한 연구 절차](instructions-build.md)를 논문 한 편씩 실행합니다.
 
 > **내 비공개 저장소에서만 진행하세요.** 구축 후 자동으로 시작되는 것은 논문 추천입니다. 연구 요청을 제출해도 먼저 사전 조사만 합니다. **사람이 계획 PR을 반영해야 본 분석이 시작됩니다.**
 > 계획을 반영하거나 실행이 끝나더라도 **실제 진료에 바로 쓸 수 있는 임상 검증이 완료된 것은 아닙니다.**
@@ -29,8 +29,7 @@
 | 계획 PR | 가능한 범위와 한계를 읽고 동의할 때만 Merge합니다. |
 | 결과 PR | 바로 반영하지 마세요. 딥리서치 반영 여부와 최신 보고서를 확인한 뒤 직접 검토합니다. |
 
-- 실행 중에는 모델이나 실행 환경을 동적으로 바꾸지 않고, Build 단계에서 고정한 데이터와 모델(`.sh`) 그대로 실행합니다.
-- **데이터 스키마나 모델을 바꾸고 싶다면?** 런타임에서 분기하지 말고, 다시 **Agents 탭(`medical-sdlc-builder`)**에서 새 파이프라인을 만드세요.
+데이터 구조나 모델을 바꾸려면 **Agents** 탭에서 `medical-sdlc-builder`와 새 계획을 세우세요. 진행 중인 연구에는 적용되지 않습니다.
 
 ---
 
@@ -41,7 +40,6 @@
 1. Build 설정이 `main`에 반영되면 **`Research collect`가 바로 시작**합니다. 이후 채팅을 닫거나 다른 연구가 진행 중이어도 기본 매일 **한국 시간 오전 9시**에 예약 실행됩니다. GitHub 상황에 따라 시작이 늦어질 수 있습니다.
 2. 첫 결과는 Build PR 댓글에서 확인합니다. OpenAlex와 PubMed에서는 설정한 학술지와 키워드로, arXiv에서는 키워드와 학회 언급 또는 관련 분야로 찾습니다. 학회 이름이 적힌 프리프린트도 채택이 확인된 논문은 아닙니다.
 3. 새 논문이 있으면 **후보 PR**을 열고 자동 반영을 시도합니다. **Pull requests → Closed**에서 `Merged` 표시를 확인하세요. 출처와 추천 이유, 우리 자료로 가능한 범위와 한계를 읽습니다. **Open**에 남아 있다면 상태 댓글과 검사를 확인하고 문제가 없을 때 직접 반영합니다. 단순히 닫힌 PR은 반영된 것이 아닙니다.
-4. **이 논문으로 분석 요청**을 누르면 후보 ID, 링크와 제안 질문이 채워집니다. 질문을 검토해 제출해야 연구 계획이 시작됩니다. 매일 하는 사전 검토는 선택한 논문 1편을 나중에 깊게 읽는 딥리서치와 다릅니다.
 
 추천 이력은 `research/recommended/한국날짜/candidates.json`에 쌓입니다. 같은 날 다시 실행해도 기존 목록은 남고, `main`에 이미 반영한 DOI, ID 또는 제목은 다시 추천하지 않습니다. **신규 후보 없음**은 검색에 성공했지만 새 후보가 없어 PR을 열지 않았다는 뜻입니다. 일부 검색이 실패하면 PR에 표시하고, 검색 실패로 신규 여부를 판단할 수 없으면 실패로 알립니다.
 
@@ -51,11 +49,16 @@
 
 **후보를 추천할 때** Copilot에는 공개 논문 정보와 허용한 변수 이름, 비교 열, 고정 모델 구분만 전달합니다. 건수, 결측률, 분포, 기관 정보, 개별 자료, 연구 질문과 지참 모델명은 보내지 않습니다. 출처 대조는 수집 ID와 링크가 일치하는지 확인하는 절차이며 논문 주장 자체를 검증하지 않습니다.
 
-> 운영자: 내장 데모는 `python -m harness.demo_model.prepare_build`, 일반 조립은 `python -m harness.recommend.scaffold research/config.json`으로 실행 틀 5개를 생성합니다. 이전 조립본은 다시 생성해 검토 후 반영하세요. `collect_schedule`은 UTC 기준입니다. 자동 검토는 `recommend-review.md`를 `gh aw compile recommend-review`로 컴파일한 고정 이름의 `recommend-review.lock.yml`을 호출합니다. 수집과 분리된 AI 작업은 저장소를 체크아웃하지 않습니다.
->
+<details>
+<summary>운영자용: 자동 검토와 별도 위임의 차이</summary>
+
+`collect_schedule`은 UTC 기준입니다. 자동 검토는 `recommend-review.md`를 `gh aw compile recommend-review`로 컴파일한 `recommend-review.lock.yml`을 호출합니다. 수집과 분리된 AI 작업은 저장소를 체크아웃하지 않습니다.
+
 > **직접 위임과의 차이:** [Cloud agent API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)는 사용자 인증이 필요합니다. 기본 `GITHUB_TOKEN`은 사용자 토큰이 아닙니다. 기관이 별도로 승인한 사용자 인증과 [Agent tasks 쓰기 권한](https://docs.github.com/en/rest/agent-tasks/agent-tasks)을 갖춘 경우에만 별도 연동을 설계할 수 있습니다. 이 템플릿은 해당 자격증명을 추가하거나 사용하지 않습니다. 별도 [Cloud agent 예약 자동화](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/create-automations)가 허용된 환경이라면 [미검토 건 처리 절차](harness/recommend/cloud-review.md)를 사용할 수 있습니다. 직접 위임 시 Cloud agent는 저장소에 접근할 수 있으므로 기관 정책상 허용된 저장소에서만 사용하세요.
 
-> 바로 다시 수집하고 싶을 때만 **Actions -> Research collect -> Run workflow**를 누릅니다.
+</details>
+
+예약을 기다리지 않고 새로 검색할 때만 **Actions → Research collect → Run workflow**를 누릅니다.
 
 [![Research collect 워크플로 실행 화면](site/img/run-01-collect-dispatch.png)](site/img/run-01-collect-dispatch.png)
 
@@ -65,7 +68,7 @@
 
 **현재 화면: 내 비공개 저장소 -> Issues**
 
-1. 반영된 후보 PR에서 **이 논문으로 분석 요청**을 누릅니다. 직접 열려면 **Issues → New issue → 논문 분석 요청 (GATE 1)**을 선택합니다. 제목 앞의 `[논문 분석 요청]`은 유지하세요.
+1. 반영된 후보 PR에서 **이 논문으로 분석 요청**을 누르면 후보 ID, 링크와 질문이 채워집니다. 직접 열려면 Issues → New issue → `논문 분석 요청 (GATE 1)`을 선택합니다. 제목 앞의 `[논문 분석 요청]`은 유지하세요.
 2. **후보 ID**와 **논문 제목 또는 링크**가 같은 논문인지 확인하세요. 버전까지 일치해야 합니다. 임상 질문은 **검토된 후보의 제안 질문 또는 구축 때 승인한 질문 그대로** 사용하세요. 미검토 후보는 구축 때의 질문을 사용합니다.
 3. 필요하면 **확인 관점**에서 표본과 변수, 라벨과 지표, 해석 한계 중 하나를 고르세요. **추가 요청**은 누락 자료나 준비 사항 설명을 고르는 항목입니다. 비워 두면 전체 비교만 요청합니다. 환자 정보나 기관명, 새 분석 지시를 적지 마세요.
 4. **Submit new issue**를 누르고 이 Issue를 열어 두세요. 사전 조사 진행 댓글이 갱신되고 이후 결과 링크도 여기에 달립니다. 요청을 중복 제출하지 마세요.
@@ -102,9 +105,9 @@
 
 사람이 계획 PR을 `main`에 Merge하면 **Research run**이 승인 기록과 실행 조건을 다시 확인합니다. 직접 올린 파일, 봇의 Merge, 승인 후 바뀐 조회나 설정은 실행하지 않습니다. 수동 재시도도 같은 확인을 거칩니다. 이전 방식으로 작성해 사전 조사 기록이 없는 계획은 새 요청이 필요합니다.
 
-1. **승인 실행 검증과 안전 데이터 연결:** Merge된 계획 파일(`research/analysis/<이슈 번호>/plan.json`)로 어느 연구인지 확인하고, `verify-execution`과 `fetch-data`가 머지 커밋과 비공개 정책을 확인합니다. 계획 파일을 찾지 못하면 실행하지 않고 멈춥니다.
-2. **승인 쿼리와 집계 결과 기록:** 승인된 SQL만 실행하고 `check-publish`가 집계 결과가 있는지 판정합니다. 작은 숫자도 가리지 않고 그대로 보고합니다.
-3. **고정 모델 실행 (분기 0):** Build 단계에서 연결한 `prepare_model_input.sh`로 고정 모델을 실행합니다. (모델 미적용 연구는 `not_applicable`로 기록)
+1. **데이터 연결:** 반영한 계획과 비공개 설정을 확인합니다. 계획이 없으면 중단합니다.
+2. **집계:** 승인된 조건으로만 자료를 셉니다. 작은 숫자도 가리지 않습니다.
+3. **모델 평가:** 모델을 선택했다면 집계와 별도로 예측 결과를 평가합니다. 모델이 없으면 집계만 하고 `not_applicable`로 기록합니다.
 4. **결과 PR과 첫 보고서:** 선택한 논문의 초록을 담은 임시 소개(`paper-dive.json`, `placeholder`)가 먼저 생성됩니다. 코드가 계획의 Issue 번호와 승인 조회 이름을 대조하고 주민번호, 전화번호, 이메일 형식이 있는지 검사합니다. 결과는 `verification.json`에 기록됩니다. **독립 AI 검증이 아니며 수치나 해석의 타당성을 보장하지 않습니다.**
 5. **논문 설명 갱신:** 결과 PR이 열리면 별도 작업 **선택 논문 AI 딥리서치**를 시도합니다. 공개 원문이나 초록을 근거로 목표, 방법, 다른 방법과의 차이, 실패 사례 등을 여섯 단계로 정리합니다. 검사를 통과한 설명이 반영되면 **Research report rebuild**가 PR 본문과 보고서를 갱신하고 원 Issue에 새 링크를 남깁니다.
 
@@ -114,7 +117,7 @@
 
 ## 6. 비공개 오프라인 대시보드 확인하기
 
-연구 실행이 끝나면 외부 웹(Pages)에 올리지 않고 **비공개 결과 파일(Artifacts)**로 내려받습니다. (결과 파일은 GitHub 보존 기간이 지나면 만료되므로 필요하면 PC에 보관하세요.)
+보고서는 공개 웹사이트가 아닌 **Artifacts**에서 내려받습니다. GitHub 보존 기간이 지나면 링크가 만료됩니다.
 
 **현재 화면: 원 Issue → ‘새 대시보드’ 댓글의 실행 기록 → Artifacts** (`Packages`가 아닙니다.)
 
@@ -127,7 +130,7 @@
 
 [![Actions 실행 화면 하단의 비공개 대시보드 아티팩트 다운로드 예시](site/img/run-07-private-artifact.png)](site/img/run-07-private-artifact.png)
 
-2. 압축을 풀고 **`index.html`**을 브라우저로 엽니다. (인터넷 없이 오프라인으로 열립니다.)
+2. 압축을 풀고 `index.html`을 브라우저로 엽니다. 인터넷 연결은 필요 없습니다.
 3. 논문 설명과 출처가 갱신됐는지 확인합니다. `paper-dive.json`의 `generated_by`가 `ai-deep-dive`이면 AI 설명이 반영된 것입니다. `placeholder`라면 완료본으로 쓰지 마세요.
 4. 집계 상태와 모델 사용 여부를 구별해 읽습니다.
    - **집계 미실행 (`not_run`):** 해당 결과에 실행된 집계가 없다는 뜻입니다. 모델을 쓰지 않은 경우에도 모델 파일에 표시될 수 있습니다.
@@ -153,8 +156,8 @@
 | Actions 목록에 `Research collect / plan / run`이 안 보입니다 | Part 1 구축 PR에 실행 워크플로가 포함되지 않았거나 아직 Merge 전입니다. Agents 탭에서 워크플로 추가를 요청하세요 |
 | Actions에 `action required`가 뜹니다 | 권한자가 변경 내용을 확인하고 **Approve workflows to run** 또는 **Approve and run**을 누릅니다. 연구 승인이나 Merge가 아닙니다 |
 | 결과 PR에 임시 소개만 있습니다 | **Actions → 선택 논문 AI 딥리서치 → Research report rebuild** 순서로 성공 여부를 확인합니다. 진행 중이면 기다립니다. 실패했다면 원문 접근, Copilot 권한, 갱신 기록을 담당자와 확인합니다 |
-| 대시보드에 "표 공개 보류 안내"가 뜹니다 | 예전 버전에서 만든 결과입니다. 연구를 다시 실행하면 집계 수치가 모두 표시됩니다 |
-| 분석 요청 이슈에 "실행 실패" 댓글이 달렸습니다 | 댓글에 적힌 실패 단계와 다음 할 일을 확인합니다. 일시적 오류면 바로, 수정이 필요하면 고친 뒤 이슈에 `/retry` 댓글을 남기면 멈춘 단계(계획 또는 연구 실행)를 다시 실행합니다 |
+| 대시보드에 `표 공개 보류 안내`가 뜹니다 | 예전 버전의 결과입니다. 가려진 값을 추정하지 마세요 |
+| 분석 요청에 `실행 실패` 댓글이 달렸습니다 | 댓글에서 멈춘 단계와 조치 방법을 확인하세요. 원인을 해결한 뒤 원 Issue에 `/retry`를 남깁니다 |
 | `/retry`를 남겼는데 반응이 없습니다 | 소유자, 멤버 또는 협업자가 **열린 원 Issue**에 새 댓글로 첫 줄에 `/retry`만 적습니다. 해당 단계의 PR이 열려 있으면 링크만 안내합니다. 계획 반영 전에는 사전 조사부터, 반영 후에는 승인 확인부터 다시 시도합니다. 딥리서치만 다시 실행하는 명령은 아닙니다 |
 | `collect-failure` 이슈가 생겼습니다 | 정기 논문 수집이 실패했다는 알림입니다. 일시적 오류면 다음 날 자동으로 다시 수집합니다 |
 | 후보 PR 생성 권한이 없습니다 | 실습 저장소 **Settings → Actions → General → Workflow permissions**에서 관리자가 **Allow GitHub Actions to create and approve pull requests**를 확인합니다. 이미 열린 PR의 자동 반영 실패는 별개로 브랜치 보호와 필수 검사를 확인합니다 |
@@ -181,4 +184,4 @@
 - [ ] 비공개 오프라인 대시보드(`index.html`)에서 우리 결과와 논문 딥리서치(추가 필요 요건), 결론 낼 수 없는 한계를 확인했습니다.
 - [ ] 자동 추출 라벨의 한계와 실제 진료 승인이 아님을 확인했습니다.
 
-처음 안내로 돌아가려면 **[README.md](README.md)** 또는 **[Part 1. Build Together (instructions-build.md)](instructions-build.md)**를 여세요.
+[전체 소개](README.md) | [Part 1. 연구 절차 만들기](instructions-build.md)

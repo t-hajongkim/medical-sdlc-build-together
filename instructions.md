@@ -1,6 +1,6 @@
 # Medical SDLC Build Together 실습 안내 (목차)
 
-실습 안내는 **1단계 파이프라인 함께 만들기(Build)**와 **2단계 실제 연구 실행(Run)** 두 문서로 나뉘어 있습니다.
+1단계에서는 연구 절차를 만들고 2단계에서는 논문 한 편을 골라 연구를 실행합니다.
 처음이라면 [내 비공개 저장소 만들기](instructions-build.md#1-내-비공개-저장소-만들기)부터 시작하세요. 원본 템플릿의 Actions는 끈 상태로 두고, 실습은 **Private** 복사본에서만 진행합니다.
 
 | 순서 | 문서 | 하는 일 |
@@ -14,4 +14,4 @@
 
 ![Medical SDLC Build Together 실습 전체 순서](site/walkthrough-flow.svg)
 
-전체 소개로 돌아가려면 **[README.md](README.md)**를 여세요.
+[전체 소개로 돌아가기](README.md)
