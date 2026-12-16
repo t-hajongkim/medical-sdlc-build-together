@@ -18,7 +18,7 @@ def prepare(limit: int, folder: Path) -> None:
         summary = json.loads(profile.read_text(encoding="utf-8")) if profile.exists() else {}
         if not summary:
             doc["warnings"].append("요약표가 없어 변수 적합성 확인이 제한됩니다.")
-        data = review.context(config, summary, items)
+        data = review.recommendation_context(config, summary, items)
         doc["fixed_model"] = data["fixed_model"]
         doc["profile_source"] = profile.as_posix() if summary else None
         (folder / "request.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -32,13 +32,16 @@ def prepare(limit: int, folder: Path) -> None:
 def finish(folder: Path, pr_body: Path) -> None:
     doc = json.loads((folder / "batch.json").read_text(encoding="utf-8"))
     items = doc["candidates"]
+    data, question = review.current_scope(items)
+    if data != json.loads((folder / "request.json").read_text(encoding="utf-8")):
+        raise ValueError("검토 중 승인 범위가 변경되었습니다.")
     day = datetime.fromisoformat(doc["generated_at"]).astimezone(timezone(timedelta(hours=9))).date()
     root = Path("research/recommended") / day.isoformat()
     failure = os.environ.get("AI_FAILURE", "upload")
     if failure == "downloaded":
         try:
             answers = json.loads((folder / "review-output/reviews.json").read_text(encoding="utf-8"))
-            verified = review.validate(items, answers)
+            verified = review.validate_recommendations(items, answers, data, question)
         except OSError:
             failure = "missing"
         except (ValueError, TypeError, RecursionError):
@@ -63,8 +66,7 @@ def finish(folder: Path, pr_body: Path) -> None:
     if doc["warnings"]:
         status += " · " + "; ".join(doc["warnings"])
     repo = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
-    config = json.loads(Path("research/config.json").read_text(encoding="utf-8"))
-    pr_body.write_text(render(doc | {"approved_question": config.get("research_question")}, repo), encoding="utf-8")
+    pr_body.write_text(render(doc | {"approved_question": question}, repo), encoding="utf-8")
     papers.save(root / "candidates.json", doc)
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env:
         print(f"DAY={day}\nSTATUS={status}\nREVIEW_REQUEST={doc.get('review_request', '')}", file=env)

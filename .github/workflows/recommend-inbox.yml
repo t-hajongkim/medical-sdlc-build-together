@@ -1,0 +1,39 @@
+name: 논문 추천함
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['research/recommended/*/candidates.json']
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+concurrency:
+  group: recommendation-inbox
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 비공개 저장소 및 Pages 꺼짐 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: main에 반영된 논문만 추천함에 동기화
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.inbox

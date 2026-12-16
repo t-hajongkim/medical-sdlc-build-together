@@ -19,6 +19,27 @@ def _norm(value: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFKC", value).casefold() if ch.isalnum())
 
 
+_CORRECTION_TYPES = {"erratum", "published erratum", "corrigendum", "correction",
+                     "author correction", "publisher correction", "errata", "corrigenda"}
+_CORRECTION_TITLE = re.compile(
+    r"^[\[(]?\s*(?:(?:author|publisher)(?:['’]s)?\s+)?"
+    r"(?:(?:erratum|errata|corrigendum|corrigenda)\b|correction\b"
+    r"(?:\s*(?:$|[:.\])–—])|\s+-\s+|\s+to\b|\s+for\s*[:\"“]))",
+    re.IGNORECASE,
+)
+
+
+def is_correction(item: dict) -> bool:
+    types = item.get("publication_types") or []
+    if isinstance(types, str):
+        types = [types]
+    kinds = [item.get("type"), item.get("type_crossref"), item.get("publication_type"), *types]
+    if any(str(kind).strip().casefold() in _CORRECTION_TYPES for kind in kinds):
+        return True
+    title = unicodedata.normalize("NFKC", item.get("display_name") or item.get("title") or "").strip()
+    return bool(_CORRECTION_TITLE.match(title))
+
+
 def _keys(item: dict) -> set:
     identifier = (item.get("id") or "").casefold()
     if identifier.startswith("arxiv:"):
@@ -83,7 +104,7 @@ def _openalex(plan, limit, get):
     items = []
     for raw in data["results"]:
         oid = (raw.get("id") or "").split("/")[-1]
-        if not re.fullmatch(r"W\d+", oid):
+        if not re.fullmatch(r"W\d+", oid) or is_correction(raw):
             continue
         parsed = parse_openalex_response({"results": [raw]})
         if parsed and _norm(parsed[0]["venue"]) in journals:
@@ -112,7 +133,8 @@ def _arxiv(plan, limit, get):
         feed = ET.Element("feed")
         feed.append(entry)
         parsed = parse_arxiv_response(ET.tostring(feed), conferences=[])
-        if not parsed:
+        # arXiv Atom의 category는 분야라서 정정문 여부는 제목으로 판별한다.
+        if not parsed or is_correction(parsed[0]):
             continue
         item = parsed[0]
         comment = entry.findtext("arxiv:comment", "", ATOM_NS)
@@ -152,7 +174,10 @@ def _pubmed(plan, limit, get):
             raise ValueError("PubMed record")
         title_node = article.find("ArticleTitle")
         title = "".join(title_node.itertext()).strip() if title_node is not None else ""
-        if not title:
+        types = [node.text for node in article.findall("PublicationTypeList/PublicationType")]
+        # ErratumIn은 정정문을 가리키는 원 논문이다. ErratumFor만 정정문으로 제외한다.
+        erratum = record.find("MedlineCitation/CommentsCorrectionsList/CommentsCorrections[@RefType='ErratumFor']")
+        if not title or erratum is not None or is_correction({"title": title, "publication_types": types}):
             continue
         year = article.findtext("Journal/JournalIssue/PubDate/Year", "")
         abstract = " ".join("".join(p.itertext()) for p in article.findall("Abstract/AbstractText"))

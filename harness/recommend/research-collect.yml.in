@@ -27,6 +27,8 @@ jobs:
   collect:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      sync_inbox: ${{ steps.publish.outputs.merged == 'true' || steps.collect.outputs.empty == 'true' }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -50,6 +52,7 @@ jobs:
           echo "STAGE=공개 논문 수집 및 추천 작성" >> "$GITHUB_ENV"
           for attempt in 1 2; do
             if python -m harness.recommend --limit "$LIMIT"; then
+              if grep -qx 'COUNT=0' "$GITHUB_ENV"; then echo "empty=true" >> "$GITHUB_OUTPUT"; fi
               exit 0
             fi
             if [ "$attempt" = 2 ]; then exit 1; fi
@@ -96,7 +99,7 @@ jobs:
       - name: 후보 ID와 출처 대조 및 이력 저장
         if: env.COUNT != '0'
         run: python -m harness.recommend --pr-body "$RUNNER_TEMP/pr.md"
-      - name: 후보 PR 열기 및 자동 반영
+      - name: 후보 PR 열기 및 최신 커밋 CI 통과 후 자동 반영
         id: publish
         if: env.COUNT != '0'
         run: |
@@ -119,16 +122,21 @@ jobs:
             exit 1
           fi
           echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
-          REF=main
-          if gh pr merge "$PR_URL" --squash --delete-branch; then
-            STATE="main 자동 반영 완료"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          echo "STAGE=후보 PR 최신 커밋 CI 확인 (자동 반영 보류)" >> "$GITHUB_ENV"
+          if ! timeout 15m python -m harness.recommend.candidate_ci "${PR_URL##*/}" "$BRANCH" "$HEAD_SHA"; then
+            gh pr comment "$PR_URL" --body "$STATUS · 자동 반영 보류: 최신 커밋의 CI 통과를 확인하지 못했습니다. 승인 대기, 실패 또는 변경 내역을 확인하세요. · $RUN_URL"
+            exit 1
+          fi
+          if gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+            STATE="후보 CI 통과 · main 자동 반영 완료"
+            echo "STAGE=반영 후 main CI 실행 요청" >> "$GITHUB_ENV"
+            gh workflow run ci.yml --ref main
           else
-            STATE="자동 반영 실패: 브랜치 보호와 필수 검사를 확인하고 직접 Merge한 뒤 분석 요청"
-            REF="$BRANCH"
+            STATE="자동 반영 보류: 최신 커밋 변경 여부와 필수 검사, 브랜치 보호를 확인하세요."
           fi
           echo "STATE=$STATE" >> "$GITHUB_ENV"
-          echo "STAGE=CI 실행 요청" >> "$GITHUB_ENV"
-          gh workflow run ci.yml --ref "$REF"
           echo "STAGE=후보 PR 상태 댓글" >> "$GITHUB_ENV"
           gh pr comment "$PR_URL" --body "$STATUS · $STATE · $RUN_URL"
       - name: Build PR 댓글 또는 정기 수집 실패 안내
@@ -138,6 +146,8 @@ jobs:
         run: |
           if [ "$RESULT" = success ]; then
             NOTE="$STATUS · ${STATE:-새 PR 없음}"
+          elif [ -n "${PR_URL:-}" ]; then
+            NOTE="$STATUS · ${STAGE} 단계에서 중단됐습니다. 후보 PR의 반영 여부와 최신 검사를 확인하세요."
           else
             NOTE="추천 실행 실패: ${STAGE:-실행 환경 준비}. 실행 기록을 확인한 뒤 다시 실행해 주세요."
           fi
@@ -157,3 +167,8 @@ jobs:
               gh issue create --repo "$GITHUB_REPOSITORY" --label collect-failure --title "[자동 수집 실패] 후보 논문 수집" --body-file "$RUNNER_TEMP/status.md"
             fi
           fi
+
+  inbox:
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.outputs.sync_inbox == 'true' }}
+    uses: ./.github/workflows/recommend-inbox.yml

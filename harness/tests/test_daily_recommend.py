@@ -53,6 +53,54 @@ def test_sources_and_filters():
     assert not any(i["id"] == "openalex:W0" for i in items)
 
 
+def test_corrections_removed_before_limit_and_ai(monkeypatch):
+    monkeypatch.setattr(papers.time, "sleep", lambda _: None)
+
+    def get(url):
+        if "openalex.org" in url:
+            return json.dumps({"results": [
+                {"id": f"W{i}", "type": kind, "title": title,
+                 "primary_location": {"source": {"display_name": "Radiology"}}}
+                for i, (kind, title) in enumerate([("erratum", "Updated imaging data"),
+                                                   ("article", "Publisher Correction: Results"),
+                                                   ("article", "Error correction in MRI")])]})
+        if "arxiv.org" in url:
+            return """<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><id>https://arxiv.org/abs/2501.12345</id><title>Corrigendum to: Methods</title>
+            <summary>Public abstract</summary></entry>
+            <entry><id>https://arxiv.org/abs/2501.12346</id><title>Correction of motion artifacts</title></entry>
+            </feed>"""
+        if "esearch" in url:
+            return '{"esearchresult":{"idlist":["42971889","2","3","4"]}}'
+        records = [("42971889", "Corrigendum to a study", "Published Erratum", "ErratumFor"),
+                   ("2", "Updated report", "Published Erratum", ""),
+                   ("3", "New data", "Journal Article", "ErratumFor"),
+                   ("4", "Original report", "Journal Article", "ErratumIn")]
+        return "<PubmedArticleSet>" + "".join(
+            f"""<PubmedArticle><MedlineCitation><PMID>{pmid}</PMID><Article>
+            <ArticleTitle>{title}</ArticleTitle><Abstract><AbstractText>Available</AbstractText></Abstract>
+            <PublicationTypeList><PublicationType>{kind}</PublicationType></PublicationTypeList></Article>
+            <CommentsCorrectionsList><CommentsCorrections RefType="{ref}"/></CommentsCorrectionsList>
+            </MedlineCitation></PubmedArticle>""" for pmid, title, kind, ref in records) + "</PubmedArticleSet>"
+
+    doc = papers.collect(CFG, [], 3, get)
+    assert not doc["warnings"]
+    request = review.context(CFG, {}, doc["candidates"])
+    assert [p["id"] for p in request["papers"]] == ["openalex:W2", "arxiv:2501.12346", "pubmed:4"]
+
+
+@pytest.mark.parametrize("title", ["CORRIGENDUM TO “Study”", "[Erratum]", "Correction: A study",
+                                   "Author Correction – Findings", "Erratum for a study", "Correction to: Paper"])
+def test_correction_title(title):
+    assert papers.is_correction({"title": title, "abstract": "Available"})
+
+
+def test_correction_is_not_a_topic_filter():
+    assert not papers.is_correction({"title": "Correction-based reconstruction of chest radiographs"})
+    assert not papers.is_correction({"title": "Correction for respiratory motion in CT"})
+    assert papers.is_correction({"title": "Imaging results", "type_crossref": "correction"})
+
+
 def test_history_and_failures(tmp_path):
     old = [{"id": "arxiv:1234.12345v1", "title": "Paper A", "url": "https://doi.org/10.1234/X"}]
     path = tmp_path / "2026-01-01" / "candidates.json"
@@ -98,13 +146,51 @@ def test_review_boundary_and_link():
         with pytest.raises(ValueError):
             review.validate([item], bad)
     item["review"] = review.validate([item], [answer])[item["id"]]
-    text = render({"candidates": [item], "warnings": []}, "https://github.com/o/r")
+    text = render({"candidates": [item], "warnings": [], "approved_question": answer["question"]}, "https://github.com/o/r")
     params = parse_qs(urlsplit(text.split("](")[-1].split(")")[0]).query)
     assert params["candidate_id"] == [item["id"]]
     assert params["focus_question"] == [answer["question"]]
     assert params["target_paper"] == [item["url"]]
     assert "Introduction" in text
     assert item["abstract"] == "Public"
+
+
+def test_only_approved_comparison_reaches_recommendations():
+    question = "성별(F와 M)에 따라 흉부 X선 자료 구성이 어떻게 다른가요?"
+    cfg = CFG | {"research_question": question, "comparison_preset": "sex", "query_name": "demo_cohort_by_sex",
+                 "comparison": {"column": "sex", "values": ["F", "M"]}}
+    profile = {"columns": [{"name": c, "role": "label" if c == "findings_label" else "subgroup",
+                            "distribution": {"PRIVATE": 8}} for c in ("sex", "age", "view_position", "findings_label")]}
+    item = {"id": "pubmed:123", "title": "Example", "venue": "Journal", "abstract": "Public",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/123/"}
+    data = review.recommendation_context(cfg, profile, [item])
+    assert data["columns"] == ["sex", "findings_label"] and data["comparison_column"] == "sex"
+    assert not any(s in str(data) for s in ("PRIVATE", question, "view_position", "values"))
+    answer = dict.fromkeys(review.FIELDS, "공개 논문 기준 검토")
+    answer.update(id=item["id"], url=item["url"], question="촬영 방향별 소견 차이가 있나요?")
+    with pytest.raises(ValueError):
+        review.validate_recommendations([item], [answer], data, question)
+    for marker, linked in [(data["question_key"], True), (review.UNRELATED, False)]:
+        result = review.validate_recommendations([item], [answer | {"question": marker}], data, question)
+        assert result[item["id"]]["question"] == (question if linked else review.UNRELATED)
+        doc = {"candidates": [item | {"review": result[item["id"]]}], "warnings": [], "approved_question": question}
+        text = render(doc, "https://github.com/o/r")
+        params = parse_qs(urlsplit(text.split("](")[-1].split(")")[0]).query)
+        assert params["candidate_id"] == [item["id"]] and params["target_paper"] == [item["url"]]
+        assert params.get("focus_question") == ([question] if linked else None)
+        assert (question in text) == linked
+        if not linked:
+            assert "딥리서치" in text and "관련성 확인 불가" in text
+    for change in ({"comparison": {}}, {"comparison_preset": "view"}, {"query_name": "demo_cohort_by_view"},
+                   {"research_question": ""}, {"research_question": "촬영 방향별 소견을 비교하나요?"}):
+        assert review.approved_question(cfg | change, profile) is None
+    assert review.approved_question(cfg, {}) is None
+    old = item | {"review": answer}
+    text = render({"candidates": [old], "warnings": [], "approved_question": question}, "https://github.com/o/r")
+    assert "촬영 방향" not in text and question in text
+    held = render({"candidates": [old], "warnings": []}, "https://github.com/o/r")
+    assert "paper-analysis.yml" in held and "승인 범위" in held and "딥리서치" in held
+    assert "focus_question=" not in held and "촬영 방향" not in held
 
 
 @pytest.mark.parametrize("owner", ["individual", "organization"])
@@ -114,7 +200,8 @@ def test_run_partial_search_cloud_delegation_and_replay(tmp_path, monkeypatch, o
     root = tmp_path / "research"
     profile_dir = root / "analysis" / "_profile"
     profile_dir.mkdir(parents=True)
-    (root / "config.json").write_text(json.dumps(CFG))
+    (root / "config.json").write_text(json.dumps(CFG | {"research_question": "검토 질문입니다",
+                                                       "comparison": {"column": "age", "values": ["A", "B"]}}))
     (profile_dir / "data-profile.json").write_text(json.dumps({
         "source": "PRIVATE", "columns": [{"name": "age", "role": "subgroup",
                                          "distribution": {"PRIVATE": 1}}]}))
@@ -134,7 +221,7 @@ def test_run_partial_search_cloud_delegation_and_replay(tmp_path, monkeypatch, o
     monkeypatch.setattr(papers, "_arxiv", unavailable)
     monkeypatch.setattr(papers, "_pubmed", lambda *args: [])
     body = tmp_path / "pr.md"
-    hits.append({"id": "openalex:W1", "title": "First", "venue": "Journal", "url": "https://openalex.org/W1"})
+    hits.append({"id": "openalex:W1", "title": "First", "venue": "Journal", "url": "https://openalex.org/W1", "abstract": "Public"})
     prepare(5, tmp_path)
     output = tmp_path / "review-output/reviews.json"
     output.parent.mkdir()
@@ -153,10 +240,10 @@ def test_run_partial_search_cloud_delegation_and_replay(tmp_path, monkeypatch, o
     assert not issue["title"][0].startswith("[논문 분석 요청]")
     assert not {"labels", "template", "assignees"} & issue.keys()
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
-    hits.append({"id": "openalex:W2", "title": "Second", "venue": "Journal", "url": "https://openalex.org/W2"})
+    hits.append({"id": "openalex:W2", "title": "Second", "venue": "Journal", "url": "https://openalex.org/W2", "abstract": "Public"})
     prepare(5, tmp_path)
     answer = dict.fromkeys(review.FIELDS, "검토 질문입니다")
-    answer.update(id=hits[1]["id"], url=hits[1]["url"])
+    answer.update(id=hits[1]["id"], url=hits[1]["url"], question=payload["question_key"])
     output.write_text(json.dumps([answer]))
     monkeypatch.setenv("AI_FAILURE", "downloaded")
     finish(tmp_path, body)
@@ -279,15 +366,16 @@ def test_build_handoff(tmp_path, demo):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
-@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected"])
+@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected", "ci-held"])
 def test_workflow_local_branches(tmp_path, scenario):
     template = Path("harness/recommend/research-collect.yml.in").read_text(encoding="utf-8")
     steps = yaml.safe_load(template)["jobs"]["collect"]["steps"]
     script = next(s["run"] for s in steps if s.get("id") == "publish")
     stub = r"""
-    export RUNNER_TEMP=. GITHUB_ENV=env GITHUB_STEP_SUMMARY=summary GITHUB_REPOSITORY=o/r
+    export RUNNER_TEMP=. GITHUB_ENV=env GITHUB_OUTPUT=output GITHUB_STEP_SUMMARY=summary GITHUB_REPOSITORY=o/r
     export GITHUB_RUN_ID=11 GITHUB_RUN_ATTEMPT=1 DAY=2026-01-01 COUNT=1
-    git() { return 0; }
+    git() { if [ "$1" = rev-parse ]; then echo abc123; fi; }
+    timeout() { echo "$*" >> calls; [ "$SCENARIO" != ci-held ]; }
     gh() {
       echo "$*" >> calls
       case "$1 $2" in
@@ -305,10 +393,82 @@ def test_workflow_local_branches(tmp_path, scenario):
     proc = subprocess.run([shutil.which("bash"), "-e", "-c", f"SCENARIO={scenario}\n" + stub + script],
                           cwd=tmp_path, capture_output=True)
     calls = (tmp_path / "calls").read_text(encoding="utf-8")
-    assert (proc.returncode != 0) == (scenario == "pr-denied"), proc.stderr
+    assert (proc.returncode != 0) == (scenario in {"pr-denied", "ci-held"}), proc.stderr
     env = (tmp_path / "env").read_text(encoding="utf-8")
     if scenario == "pr-denied":
         assert "PR 생성 권한 없음" in env and "pr merge" not in calls
+        return
+    gate = "harness.recommend.candidate_ci 1 research/candidates-11-1 abc123"
+    assert calls.index("pr create") < calls.index(gate)
+    assert "pr comment" in calls
+    if scenario == "ci-held":
+        assert "pr merge" not in calls and "자동 반영 보류" in calls
     else:
-        ref = "main" if scenario == "published" else "research/candidates-11-1"
-        assert f"workflow run ci.yml --ref {ref}" in calls and "pr comment" in calls
+        assert calls.index(gate) < calls.index("pr merge") and "--match-head-commit abc123" in calls
+    assert ("workflow run ci.yml --ref main" in calls) == (scenario == "published")
+    assert (tmp_path / "output").exists() == (scenario == "published")
+
+
+@pytest.mark.parametrize("case", [
+    "dispatch-only", "both", "no-id", "wrong-sha", "wrong-workflow", "failure", "cancelled",
+    "no-jobs", "skipped", "timeout", "changed", "pr-failure", "pr-waiting", "pr-missing-jobs",
+    "late-pending", "lookup-error", "disappeared", "last-change",
+])
+def test_candidate_ci(monkeypatch, case):
+    from harness.recommend import candidate_ci
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(candidate_ci.time, "sleep", lambda _: None)
+    run = dict(id=71, head_sha="abc", head_branch="candidate", event="workflow_dispatch",
+               path=".github/workflows/ci.yml", status="completed", conclusion="success")
+    pr_run = dict(run, id=72, event="pull_request")
+    calls = []
+
+    def api(endpoint, *args):
+        calls.append(endpoint)
+        if endpoint == "pulls/5":
+            changed = (case == "changed" and len(calls) > 1
+                       or case == "last-change" and calls.count("actions/runs/72/jobs") == 2)
+            sha = "def" if changed else "abc"
+            return dict(state="open", base={"ref": "main"}, head={"ref": "candidate", "sha": sha})
+        if endpoint.endswith("/dispatches"):
+            assert "ref=candidate" in args
+            return {} if case == "no-id" else {"workflow_run_id": 71}
+        if endpoint == "actions/runs/71":
+            if case == "timeout" or calls.count(endpoint) == 1:
+                return dict(run, status="in_progress", conclusion=None)
+            if case == "wrong-sha":
+                return dict(run, head_sha="old")
+            if case == "wrong-workflow":
+                return dict(run, path=".github/workflows/other.yml")
+            return dict(run, conclusion=case) if case in {"failure", "cancelled"} else run
+        if endpoint.startswith("actions/workflows/ci.yml/runs?"):
+            assert "head_sha=abc" in endpoint and "event=pull_request" in endpoint
+            runs = [] if case == "dispatch-only" else [pr_run]
+            if case in {"late-pending", "lookup-error"}:
+                if calls.count(endpoint) == 1:
+                    runs = []
+                elif case == "lookup-error":
+                    raise RuntimeError("API error")
+                else:
+                    runs = [dict(pr_run, status="queued", conclusion=None)]
+            if case == "disappeared" and calls.count(endpoint) > 1:
+                runs = []
+            if case in {"pr-failure", "pr-waiting"}:
+                runs = [dict(pr_run, conclusion="failure" if case == "pr-failure" else "action_required")]
+            return {"workflow_runs": runs, "total_count": len(runs)}
+        assert endpoint in {"actions/runs/71/jobs", "actions/runs/72/jobs"}
+        if case == "no-jobs" or (case == "pr-missing-jobs" and "72" in endpoint):
+            return {"jobs": []}
+        return {"jobs": [{"name": "test", "status": "completed",
+                          "conclusion": "skipped" if case == "skipped" else "success"}]}
+
+    monkeypatch.setattr(candidate_ci, "api", api)
+    if case in {"dispatch-only", "both"}:
+        candidate_ci.check("5", "candidate", "abc")
+        assert calls[-1] == "pulls/5" and calls.count("actions/runs/71") >= 2
+        assert sum("/runs?" in c for c in calls) >= 2
+        assert ("actions/runs/72/jobs" in calls) == (case == "both")
+    else:
+        with pytest.raises(RuntimeError):
+            candidate_ci.check("5", "candidate", "abc")

@@ -9,8 +9,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **필수 입력 필드:**
   - `candidate_id`: 버전 포함 원본 후보 ID
   - `target_paper`: 추천받은 후보 논문 제목 또는 링크
-  - `focus_question`: 검토된 후보의 제안 질문 또는 `research/config.json`의 승인 질문
-- **선택 항목:** `perspective`, `extra_request`는 설명 관점을 정하는 고정 선택지다. 과거 3항목 요청도 지원한다.
+- **선택 항목:** `focus_question`은 비워 두거나 자유롭게 적는 참고사항이다. 추천 링크는 승인 범위와 논문 관련성을 확인할 수 있을 때만 구축 질문을 기본값으로 넣는다. 질문이 다르거나 없어도 공개 논문 딥리서치 진입을 막지 않는다. `perspective`, `extra_request`는 설명 관점을 정하는 고정 선택지다. 과거 3항목 요청도 지원한다.
 - **라벨:** `["paper-analysis"]`
 
 ## 2. `.github/workflows/research-collect.yml` (STEP 02 자유 논문 조사와 추천)
@@ -20,11 +19,12 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **동작 순서:**
   1. `actions/checkout@v4`
   2. `research/analysis/_profile/data-profile.json`과 `research/config.json`(진료과, 학술지) 읽기
-  3. `python -m harness.recommend --limit "$LIMIT"`로 OpenAlex, arXiv, PubMed에서 실제 조회한다. 기존 DOI, ID, 제목을 제외한다. 정상 조회 후 신규 없음은 PR 없이 종료하고, 일부 실패에 신규도 없으면 수집 실패로 알린다.
+  3. `python -m harness.recommend --limit "$LIMIT"`로 OpenAlex, arXiv, PubMed에서 실제 조회한다. 문헌 유형·제목과 PubMed `ErratumFor`로 확인한 정정문은 편수 제한과 AI 검토 전에 제외한다. `ErratumIn`만 있는 원 논문은 유지한다. 기존 DOI, ID, 제목을 제외한다. 정상 조회 후 신규 없음은 PR 없이 종료하고, 일부 실패에 신규도 없으면 수집 실패로 알린다.
   4. 신규가 있으면 개인·조직 모두 `recommend-review.lock.yml`(gh-aw Copilot)에 허용된 입력만 아티팩트로 전달한다. `python -m harness.recommend --pr-body "$RUNNER_TEMP/pr.md"`로 응답과 출처를 대조하고 한국 날짜별 `research/recommended/<날짜>/candidates.json`에 추가한다. 미검토 시 별도 Cloud agent 검토 Issue 링크와 이유를 제공한다. 후보마다 GATE 1 양식을 사전 입력한다.
-  5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 열고 **`gh pr merge --squash --delete-branch`로 main에 자동 반영** (D-026). 계획과 결과 단계가 main의 `research/recommended/**/candidates.json`에서 논문 정보를 찾기 때문이다. 같은 날 같은 내용이면 PR을 열지 않는다.
-  6. 기본 토큰으로 연 PR과 머지에는 CI가 자동으로 돌지 않으므로 `gh workflow run ci.yml`을 직접 호출 (반영 성공 시 `main`, 브랜치 보호로 반영 실패 시 후보 브랜치에서 실행하고 PR을 열어 둠)
+  5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 연다. 같은 날 같은 내용이면 PR을 열지 않는다.
+  6. 기본 토큰의 PR 이벤트가 없을 수 있어 `harness.recommend.candidate_ci`로 후보 브랜치의 `ci.yml`을 직접 호출한다. 반환된 실행 ID와 최신 head SHA에 해당하는 `test` 성공을 확인한다. 별도 `pull_request` CI가 등록됐다면 그 검사도 통과해야 한다. 직접 호출은 PR 전용 보호 경로 검사를 실행하지 않는다. 조회 오류, 검사 누락·실패·취소, 15분 시간 초과, head 변경 시 PR을 열어 둔다. 통과 시에만 `gh pr merge --squash --delete-branch --match-head-commit`으로 검사한 커밋을 반영하고 `main` CI를 추가 호출한다.
   7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실패한 단계, 다음 할 일, 실행 기록 링크)
+     자동 병합 후 또는 신규 후보가 없을 때 기존 `recommend-inbox.yml`을 호출한다. 수동 병합은 `main`의 날짜별 후보 파일 변경으로 같은 작업을 실행한다. 추천함은 실행 경로와 관계없이 직렬로 동기화한다. 실제 병합된 후보 PR만 대상으로 본문과 PR별 이력 댓글을 복원하며, AI 호출과 연구 요청 제출은 하지 않는다.
   8. **실패 처리 (D-028):** 논문 조회는 일시적 오류에 대비해 30초 뒤 1회 자동 재시도한다. 정기 수집이나 수동 실행이 실패하면 `collect-failure` 라벨 이슈를 만들고, 이미 열려 있으면 그 이슈에 댓글을 단다. 권한에 `issues: write`가 필요하다.
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
