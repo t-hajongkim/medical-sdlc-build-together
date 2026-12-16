@@ -2,7 +2,11 @@
 
 의료진이 연구 질문과 비교 기준을 정하고, Copilot이 그 조건에 맞는 연구 절차를 준비합니다. 처음에는 **제공 데모와 ZeroR**을 추천합니다. 영상을 판독하지 않고 가장 흔한 답을 모든 영상에 적용해 보는 실습입니다.
 
-**[처음 시작하기 → Part 1](instructions-build.md)**　|　[단계별 목차](instructions.md)　|　[이미 구축했다면 → Part 2](instructions-run.md)
+## 전체 아키텍처
+
+[![데이터와 요약표 승인부터 연구 절차 구축, 논문 추천과 선택, 계획 승인 후 분석, 최신 보고서 검토까지의 전체 구조](site/architecture.svg)](site/architecture.svg)
+
+**[처음 시작하기 → Part 1](instructions-build.md)**　|　[이미 구축했다면 → Part 2](instructions-run.md)
 
 > 원본은 배포용이라 **Actions가 꺼져 있습니다.** 원본에서 켜지 마세요. **Use this template → Create a new repository → Private**로 복사하고, 내 저장소에서만 진행하세요. Pages는 끈 채로 둡니다. 환자 원본과 접속 정보는 채팅이나 GitHub에 올리지 마세요.
 
