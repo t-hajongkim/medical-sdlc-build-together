@@ -3,8 +3,8 @@ name: 선택 논문 AI 딥리서치
 run-name: "선택 논문 AI 딥리서치 (이슈 #${{ github.event.inputs.issue_number }})"
 description: |
   선택 논문 AI 딥리서치 (STEP 04b). 연구 결과 PR이 만들어진 뒤 Run이 이 워크플로를 부른다.
-  Copilot이 선택 논문을 공개 원문과 초록으로 읽고 ELI5 6단계(핵심 목표, 입력→과정→출력,
-  12살과 전문가 설명, 다른 방법과 비교, 실패 사례, 5줄 요약)로 정리해
+  Copilot이 선택 논문을 공개 원문과 초록으로 읽고 [0]~[6]의 두 요약, 목표, 구조,
+  12살과 전문가 설명, 대안 비교, 논문 결과와 한계를 정리해
   research/analysis/<이슈>/paper-dive.json 을 결과 PR 브랜치에 올린다.
   원본 데이터는 읽지 않는다. 승인된 집계(analysis.json)와 후보 목록만 읽는다.
 
@@ -111,7 +111,7 @@ safe-outputs:
         document:
           type: string
           required: true
-          description: "JSON string with scope, summary, eli5, diffs, requirements and sources only. Cite only URLs actually read."
+          description: "JSON string with scope, summary, overview5, eli5, paper_results, diffs, requirements and sources only. Cite only URLs actually read."
       steps:
         - uses: actions/checkout@v7
           with:
@@ -154,21 +154,22 @@ jobs:
 3. 실제로 읽은 범위를 `scope` 에 적습니다. 예: "오픈 액세스 원문 전체 (PMC)", "공개 초록만".
 4. 직접 읽은 자료만 `sources` 에 `{"label", "url"}` 로 남깁니다. PDF를 읽었으면 `https://arxiv.org/pdf/논문번호`, 초록을 읽었으면 `https://arxiv.org/abs/논문번호`를 씁니다. 논문에 인용된 외부 링크, 프로젝트·대회 주소 등 직접 열지 않은 URL은 어디에도 넣지 않습니다. 원문에서 확인하지 못한 내용은 추측하지 말고 "원문에서 확인하지 못함"이라고 씁니다.
 
-## 쓸 내용: ELI5 6단계
+## 쓸 내용: [0]~[6] 논문 해설
 
-`paper-dive.json` 의 `eli5` 를 다음 6가지로 채웁니다.
+`overview5`, `paper_results`는 최상위에, 나머지는 기존 `eli5`에 씁니다. 확인하지 못한 정보는 추측하지 않고 ‘확인하지 못함’이라고 표시합니다.
 
-1. `goal`: 이 논문이 풀려는 문제와 핵심 목표. 2~4문장.
-2. `flow`: 입력 → 과정 → 출력.
+[0] `overview5`: 전체 요약 5줄. 줄바꿈 없는 문장 다섯 개의 배열.
+[1] `goal`: 이 논문이 풀려는 문제와 핵심 목표. 2~4문장.
+[2] `flow`: 구조 및 로직 흐름도. 입력 → 과정 → 출력. 필요한 시각화는 화면에서 그리므로 코드나 HTML은 넣지 않습니다.
    - `input`: 무엇을 넣는가 (예: 흉부 X선 영상과 전문의 라벨).
    - `process`: 3~6개 단계 이름 배열 (예: ["전처리", "특징 추출", "분류", "보정"]).
    - `output`: 무엇이 나오는가.
-3. `steps`: `flow.process` 의 각 단계마다 `{"title", "kid", "expert"}`.
+[3] `steps`: `flow.process` 의 각 단계마다 같은 순서와 단계명으로 `{"title", "kid", "expert"}`.
    - `kid`: 12살도 이해하는 비유. 2~3문장.
    - `expert`: 전문가용 정확한 설명 (모델 구조, 손실 함수, 평가 지표 등). 2~4문장.
-4. `why`: 왜 이 방법인가. 실제 대안 2~4개와 비교한 `{"alternative", "comparison"}`.
-5. `failures`: 오답이나 실패 사례와 그 이유 `{"case", "reason"}` 2~4개. 논문의 Limitations, 오류 분석을 우선 씁니다.
-6. `summary5`: 전체 요약 **정확히 5줄**. 한 줄에 한 문장.
+[4] `why`: 왜 이렇게 해야 하는가? 실제 다른 방법과 비교한 `{"alternative", "comparison"}` 배열.
+[5] `paper_results`: 논문의 결과만 한 문자열로 정리합니다. 우리 집계는 넣지 않습니다. `failures`에는 근거가 있는 한계와 이유 `{"case", "reason"}` 배열을 씁니다.
+[6] `summary5`: 전체 요약 **정확히 5줄**. 한 줄에 한 문장.
 
 같이 고칠 필드:
 
@@ -186,4 +187,4 @@ jobs:
 ## 마무리
 
 1. `harness/contracts/paper-dive.schema.json`을 읽고 형식을 맞춥니다. 본문이나 초록을 하나도 읽지 못하면 추측하지 말고 `report_incomplete`로 종료합니다.
-2. 파일을 직접 쓰거나 커밋하지 않습니다. `scope`, `summary`, `eli5`, `diffs`, `requirements`, `sources` 여섯 필드만 담은 JSON 문자열을 `publish_dive`의 `document`에 한 번만 제출합니다. 이슈 번호·논문 정보·다른 후보는 기존 파일에서 유지하고 작성자·시각은 검증 작업이 기록합니다.
+2. 파일을 직접 쓰거나 커밋하지 않습니다. `scope`, `summary`, `overview5`, `eli5`, `paper_results`, `diffs`, `requirements`, `sources` 여덟 필드만 담은 JSON 문자열을 `publish_dive`의 `document`에 한 번만 제출합니다. 이슈 번호·논문 정보·다른 후보는 기존 파일에서 유지하고 작성자·시각은 검증 작업이 기록합니다.

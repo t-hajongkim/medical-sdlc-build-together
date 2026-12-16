@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __HASHES__; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Medical SDLC | 연구 결과</title>
+<style>__CSS__</style>
+<header><div class="wrap row">
+  <button id="menu" aria-label="연구 메뉴" aria-controls="nav" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor"><path d="M1 3h16M1 9h16M1 15h16"/></svg></button>
+  <div class="brand"><svg width="23" height="23" viewBox="0 0 30 30" aria-hidden="true"><path fill="#168f82" d="M0 10h10V0h10v10L10 20H0z"/><path fill="#193952" d="M30 20H20v10H10V20l10-10h10z"/></svg>Medical SDLC</div>
+  <nav id="nav" aria-label="연구 메뉴"></nav><span class="demo">비공개 연구</span>
+</div></header>
+<main class="wrap">
+  <div class="row top"><select id="study" aria-label="완료 연구 선택"></select><div class="tools" id="tools"></div></div>
+  <div id="body"><noscript>브라우저에서 JavaScript를 허용해 결과를 확인하세요.</noscript></div>
+</main>
+<footer class="wrap">Medical SDLC　/　비공개 연구 결과</footer>
+<script type="application/json" id="data">__MODEL__</script>
+<script>
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent);
+const done=data.studies.filter(s=>s.result);
+const tabs=['연구 요약','논문 딥리서치','모델과 분석 구조','우리 데이터 분석','논문과 결과 비교','검증과 한계'];
+const esc=v=>String(v??'미확인').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=x=>x==null?'계산 불가':`${(100*x).toFixed(1)}%`;
+const link=(url,label,style='text')=>/^https:\/\/[^\s]+$/.test(url)
+  ?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="${style}">${esc(label)}</a>`:esc(label);
+const button=(label,page,style='text')=>`<button data-page="${page}" class="${style}">${label}</button>`;
+const icon=path=>`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+const box=(title,body,style='')=>`<section class="box ${style}"><h2>${esc(title)}</h2>${body}</section>`;
+const lines=items=>items.map(t=>`<p class="copy">${esc(t)}</p>`).join('')||'<p>확인된 정보 없음</p>';
+const line=(title,value)=>`<div class="line"><h3>${esc(title)}</h3><p class="copy">${esc(value)}</p></div>`;
+const metrics=items=>`<div class="metrics">${items.map(([title,n,caption])=>
+  `<div><small>${esc(title)}</small><div class="num">${esc(n)}</div>${caption?`<small>${esc(caption)}</small>`:''}</div>`).join('')}</div>`;
+const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const flow=items=>`<div class="diagram">${['입력','과정','출력'].map((t,i)=>`<div><b>${t}</b>${esc(items[i])}</div>`).join('<span>→</span>')}</div>`;
+const toggle=(key,labels,active)=>`<div class="seg">${labels.map((t,i)=>`<button data-mode="${key}" data-index="${i}" class="${active===i?'on':''}" aria-pressed="${active===i}">${t}</button>`).join('')}</div>`;
+const source=r=>`<p class="copy">${esc(r.authors.join(', ')||'저자 미확인')}　/　${esc(r.venue)}　/　${esc(r.year)}</p>
+  <div class="tools">${link(r.url,'원문 / 서지 ↗')} ${r.sources.map(s=>link(s.url,s.label)).join(' ')}</div>`;
+let portal=null, current=0, expert=0, counts=0;
+
+function deep(r){
+  const jump=['요약','핵심 목표','흐름도','단계별 설명','방법 비교','논문 결과','마무리'];
+  const parts=r.sections.map(([title,items],i)=>{
+    let body=lines(items), style='';
+    if(i===0||i===6){
+      style='summary';
+      body=`<ol>${items.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`;
+    }else if(i===2){
+      body=flow([items[0],items.slice(1,-1).join(' → '),items.at(-1)]);
+    }else if(i===3){
+      body=items.flatMap((t,j)=>j%3?[]:[line(`${j/3+1}. ${t}`,items[j+1+expert].replace(/^(12살|전문가) 버전: /,''))]).join('');
+    }else if(i===4){
+      body=`<div class="compare">${items.map(t=>`<p class="copy">${esc(t)}</p>`).join('')}</div>`;
+    }else if(i===5){
+      style='result';
+      body=`<strong>${esc(items[0])}</strong>${lines(items.slice(1))}`;
+    }
+    return `<section class="box ${style}" id="part${i}"><div class="row"><h2>${esc(title)}</h2>
+      ${i===3?toggle('expert',['12살 버전','전문가 버전'],expert):''}</div>${body}</section>`;
+  }).join('');
+  return `<div class="paperView"><div class="eyebrow">선택 논문 딥리서치　 /　 ${link(r.url,'원문 / 서지 ↗')}</div>
+    <h1>${esc(r.title)}</h1><p class="copy">근거 범위: ${esc(r.scope)}</p>
+    <div class="jump">${jump.map((t,i)=>`<a href="#part${i}">${i}　${t}</a>`).join('')}</div>${parts}
+    <div class="rule">${source(r)}</div><div class="row rule">${button('우리 데이터 분석 결과 보기 →',3,'primary')}${button('논문과 결과 비교 →',4)}<a href="#body">맨 위로 ↑</a></div></div>`;
+}
+
+function analysis(r,total,model){
+  const all=r.conditions.find(c=>c.group==='all');
+  const share=x=>total?x.n_records/total:null;
+  const label=g=>g==='all'?'전체':r.counts.find(x=>x.group===g)?.label??g;
+  const names={accuracy:'정확도',positive_rate:'양성 비율',sensitivity:'민감도',specificity:'특이도',auc:'AUC'};
+  const values=r.conditions.flatMap(c=>Object.entries(c.metrics).map(([k,v])=>
+    [label(c.group),c.n_records,names[k]??k,k==='auc'?v??'계산 불가':pct(v)]));
+  const summary=[['분석 기록',total,r.unit],['비교 그룹',r.counts.length,r.column]];
+  if(all?.metrics.accuracy!=null){
+    summary.push(['전체 정확도',pct(all.metrics.accuracy),`평가 ${all.n_records}건`],
+                 ['전체 오류율',pct(1-all.metrics.accuracy),'1 − 정확도']);
+  }else summary.push(['분석 방식',model],['반영일',r.date.slice(5),r.date.slice(0,4)+'년']);
+  const bars=r.counts.map(x=>{
+    const width=100*share(x), value=counts?`${x.n_records}건`:pct(share(x));
+    return `<div class="barrow"><div class="row"><b>${esc(x.label)}</b><small>${x.n_records}건 / ${total}건</small></div>
+      <div class="track"><span style="--c:#3965a7;width:${width}%">${width>=24?value:''}</span>
+      ${width<24?`<b>${value}</b>`:''}</div></div>`;
+  }).join('');
+  const chart=`<section class="box"><div class="row"><h2>${esc(r.column)}별 기록 분포</h2>${toggle('counts',['비율','건수'],counts)}</div>
+    <small>승인 조회에 포함된 ${total}건 기준</small>${bars}<div class="axis"><span>0</span><span>${counts?`${total}건`:'100%'}</span></div></section>`;
+  const max=Math.max(...r.counts.map(x=>x.n_records));
+  const leaders=r.counts.filter(x=>x.n_records===max).map(x=>x.label).join(', ');
+  const finding=`<aside class="box finding"><div class="eyebrow">KEY FINDING</div>
+    <h2>${total?`${esc(leaders)} 그룹${leaders.includes(', ')?'은 각각':'은'} ${max}건으로 전체의 ${pct(max/total)}입니다.`:'기록이 없어 구성비를 계산할 수 없습니다.'}</h2>
+    ${lines([r.limits[0]||'기록 분포는 예측 성능이 아닙니다.'])}${button('해석할 때 주의할 점 →',5)}</aside>`;
+  const evidence=`<section class="box"><div class="row"><h2>분석 근거표</h2><button class="text" id="csv">CSV 저장 ↓</button></div>
+    ${table([r.column,'건수','구성비'],r.counts.map(x=>[x.label,x.n_records,pct(share(x))]).concat([['전체',total,pct(total?1:null)]]))}
+    <small>analysis.json　/　${esc(r.query)}　/　${esc(r.unit)}</small></section>`;
+  const record=box('연구 기록',line('선택한 논문',r.title)+button('딥리서치 읽기 →',1)+line('분석 방식',model));
+  return metrics(summary)+`<div class="grid">${chart}${finding}${evidence}${record}</div>`+
+    (values.length?box('고정 모델 평가',table(['그룹','표본 수','지표','값'],values)+'<small>execution-result.json　/　기록 구성비와 예측 성능은 다른 지표입니다.</small>'):
+      r.model==='none'?'':box('모델 평가','확인된 평가 지표가 없습니다.'));
+}
+
+function report(i){
+  if(!done.length)return box('반영된 결과 없음','사람이 결과 검토 요청을 반영한 뒤 볼 수 있습니다.');
+  const r=done[$('study').value].result;
+  if(i===1)return deep(r);
+  const total=r.counts.reduce((n,x)=>n+x.n_records,0);
+  const model={none:'집계만',ZeroR:'ZeroR 기준선',custom:'지참 모델'}[r.model]??r.model;
+  const heading=`<div class="row"><h1>${esc(r.title)}</h1><span class="status">결과 반영 완료</span></div>
+    <p class="muted">${esc(r.date)}　 /　 ${esc(r.column)}　 /　 ${esc(model)}　 /　 ${tabs[i]}</p>`;
+  const sample=`${total}건 (${r.unit})`;
+  const ours=r.counts.map(x=>`${x.label}: ${x.n_records}건`).join(', ');
+  if(i===0)return heading+`<div class="grid">${box('우리 연구',line('분석 대상',sample)+line(r.column,ours)+button('근거표 보기 →',3))}
+    ${box('해석 범위',lines(r.limits)+button('검증과 한계 →',5),'finding')}</div>`+
+    box('선택 논문 요약',lines(r.sections[0][1])+source(r)+button('딥리서치 읽기 →',1));
+  if(i===2)return heading+box('승인된 분석 구조',flow([r.unit,`${r.column}별 집계 / ${model}`,r.model==='none'?'그룹별 건수':'그룹별 건수와 모델 평가']))+
+    box('모델과 실행 환경',lines(r.model==='none'?['모델을 사용하지 않아 예측이나 성능 평가는 없습니다.']:
+      [r.model==='ZeroR'?'가장 흔한 결과만 예측합니다. 영상 판독이나 논문 모델 재현이 아닙니다.':'지참 모델의 내부 구조는 승인 집계에서 확인할 수 없습니다.',`실행 환경: ${r.runtime}`])+button('우리 데이터 분석 →',3));
+  if(i===3)return heading+analysis(r,total,model);
+  if(i===4)return heading+`<div class="reading">
+    ${box('선택 논문',line('입력',r.sections[2][1][0])+line('분석 방법',r.sections[2][1].slice(1,-1).join(' → '))+line('결과',r.sections[5][1][0])+button('논문 해설 →',1))}
+    ${box('우리 분석',line('분석 대상',sample)+line('분석 방법',`${r.column}별 ${model}`)+line('결과',ours)+button('근거표 보기 →',3))}</div>`+
+    box('어디까지 비교할 수 있나요?',lines(['논문 성능과 우리 기록의 비율을 직접 비교하지 않습니다.',...r.diffs])+button('검증과 한계 →',5))+
+    box('추가로 필요한 조건',lines(r.requirements));
+  return heading+box('코드 검사',lines(['verification.json 검사 통과. 임상적 타당성 판정은 아닙니다.']))+
+    box('독립 AI 검토',lines([r.review||'AI 미검토'])+'<small>원자료 재계산이나 사람의 승인을 대신하지 않습니다.</small>')+box('해석 한계',lines(r.limits));
+}
+
+function saveTable(){
+  const cell=t=>`"${/^[\s]*[=+@-]/.test(t)?"'":''}${t.replaceAll('"','""')}"`;
+  const csv=Array.from(document.querySelector('#body table').rows,
+    row=>Array.from(row.cells,c=>cell(c.textContent)).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  a.download='evidence.csv';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function show(page){
+  current=page;
+  $('menu').setAttribute('aria-expanded','false');
+  $('nav').classList.remove('open');
+  const results=button(icon('M3 3v18h18M8 16v-5m5 5V5m5 11V8')+'연구 결과',0,page>=0?'on':'')+
+    (done.length?tabs.map((t,i)=>button(t,i,i===page?'child on':'child')).join(''):'');
+  $('nav').innerHTML=portal?portal.nav(page,results):results;
+  $('tools').innerHTML=page>=0&&done.length?'<button class="primary" id="print">인쇄 / PDF</button>':'';
+  $('body').innerHTML=page>=0?report(page):portal.view(page);
+  portal?.bind(page);
+  window.scrollTo(0,0);
+}
+$('menu').onclick=()=>$('menu').setAttribute('aria-expanded',$('nav').classList.toggle('open'));
+$('study').hidden=!done.length;
+$('study').innerHTML=done.map((s,i)=>`<option value="${i}">연구 #${s.number}　 /　 ${esc(s.result.column)}　 /　 ${esc(s.result.date)}</option>`).join('');
+$('study').onchange=()=>show(current<0?0:current);
+document.addEventListener('click',event=>{
+  const b=event.target.closest('button');
+  if(!b)return;
+  if(b.id==='csv')saveTable();
+  if(b.id==='print')window.print();
+  if(b.dataset.study!=null)$('study').value=b.dataset.study;
+  if(b.dataset.page!=null)show(Number(b.dataset.page));
+  if(b.dataset.mode){
+    if(b.dataset.mode==='expert')expert=Number(b.dataset.index);
+    else counts=Number(b.dataset.index);
+    $('body').innerHTML=report(current);
+    document.querySelector('.seg .on').focus({preventScroll:true});
+  }
+});
+</script>
+<script>
+__PORTAL__
+show(portal?-1:0);
+</script>
+</html>

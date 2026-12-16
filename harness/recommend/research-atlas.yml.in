@@ -1,0 +1,80 @@
+name: Research atlas
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['research/config.json', 'research/recommended/**', 'research/analysis/**', 'data/data-source.json']
+  workflow_run:
+    workflows: [Research collect, Research plan, Research run, Research report rebuild]
+    types: [completed]
+  issues:
+    types: [opened, reopened, closed]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: research-atlas
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+      pages: read
+    outputs:
+      restricted: ${{ steps.atlas.outputs.restricted }}
+      revision: ${{ steps.checkout.outputs.commit }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python -m pip install -q -r requirements.txt
+      - name: 반영된 연구만 비공개 대시보드에 연결
+        id: atlas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.atlas "$RUNNER_TEMP/atlas"
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.atlas.outputs.restricted == 'true'
+        with:
+          path: ${{ runner.temp }}/atlas
+          retention-days: 1
+
+  deploy:
+    needs: snapshot
+    if: needs.snapshot.outputs.restricted == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.snapshot.outputs.revision }}
+          persist-credentials: false
+      - name: 배포 직전 접근 제한과 최신 main 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          python -m harness.recommend.run_followup deploy
+      - uses: actions/deploy-pages@v4
+        id: publish

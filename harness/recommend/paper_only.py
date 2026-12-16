@@ -1,4 +1,4 @@
-"""임상 요청과 분리한 공개 논문 한 편의 입력과 6단계 해설 검사."""
+"""임상 요청과 분리한 공개 논문 한 편의 입력과 해설 검사."""
 import json
 import os
 import re
@@ -7,6 +7,7 @@ from pathlib import Path
 
 from harness.core.bundle import scan_for_identifiers
 from harness.core.paper_dive import validate_dive
+from harness.recommend.dive import sections, validate_sections
 from harness.recommend.probing import fields, read, save, select
 
 
@@ -18,8 +19,12 @@ def selection(issue: dict) -> dict:
     return public
 
 
-def validate(paper: dict, output: dict, number: int) -> dict:
-    if (not isinstance(output, dict) or set(output) != {"id", "url", "scope", "eli5", "evidence"}
+def validate(paper: dict, output: dict, number: int, *, approved=False) -> dict:
+    keys = {"id", "url", "scope", "eli5", "evidence"}
+    legacy = approved and isinstance(output, dict) and set(output) == keys
+    if not legacy:
+        keys.update(("overview5", "paper_results"))
+    if (not isinstance(output, dict) or set(output) != keys
             or output["id"] != paper["id"] or output["url"] != paper["url"]
             or output["scope"] not in ("공개 초록", "공개 초록과 원문")
             or not isinstance(output["evidence"], str) or not 12 <= len(output["evidence"]) <= 180
@@ -30,8 +35,11 @@ def validate(paper: dict, output: dict, number: int) -> dict:
         raise ValueError("설명에 허용되지 않은 정보가 있습니다.")
     doc = dict(paper, **output, issue_number=number, generated_by="ai-deep-dive",
                sources=[{"label": paper["title"], "url": paper["url"]}])
-    if validate_dive(doc):
-        raise ValueError("6단계 설명을 확인하세요.")
+    if legacy:
+        if validate_dive(doc):
+            raise ValueError("기존 해설을 확인하세요.")
+    else:
+        validate_sections(doc)
     return doc
 
 
@@ -48,16 +56,12 @@ def main() -> None:
             raise ValueError("선택한 논문이 변경됐습니다.")
         doc = validate(paper, read(temp / "answer" / "paper.json"), issue["number"])
         save(temp / "paper-dive.json", doc)
-        dive = doc["eli5"]
-        lines = [paper["title"], paper["url"], doc["scope"], "", "1. 목표", dive["goal"],
-                 "2. 과정", " → ".join([dive["flow"]["input"], *dive["flow"]["process"], dive["flow"]["output"]]),
-                 "3. 단계별 설명"]
-        lines.extend(f"{s['title']}: {s['kid']}\n전문가 설명: {s['expert']}" for s in dive["steps"])
-        lines.append("4. 다른 방법과 비교")
-        lines.extend(f"{s['alternative']}: {s['comparison']}" for s in dive["why"])
-        lines.append("5. 실패 사례와 한계")
-        lines.extend(f"{s['case']}: {s['reason']}" for s in dive["failures"])
-        lines.extend(["6. 요약", *dive["summary5"], "", "초록 근거", doc["evidence"]])
+        _, source = select(*fields(issue, selection_only=True))
+        lines = [paper["title"], paper["id"], paper["url"], ", ".join(source.get("authors") or []) or "저자 미확인",
+                 f"{source.get('venue') or '매체 미확인'} · {source.get('year') or '연도 미확인'}", doc["scope"]]
+        for index, (title, items) in enumerate(sections(doc)):
+            lines.extend(["", title, " → ".join(items) if index == 2 else "\n".join(items)])
+        lines.extend(["", "초록 근거", doc["evidence"]])
         (temp / "논문해설.txt").write_text("\n".join(lines), encoding="utf-8")
     else:
         raise ValueError("지원하지 않는 작업입니다.")

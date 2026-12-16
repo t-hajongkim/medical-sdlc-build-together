@@ -3,6 +3,7 @@
     if: github.ref == 'refs/heads/main' && needs.run.outputs.pr_number != ''
     runs-on: ubuntu-latest
     permissions:
+      pages: read
       contents: read
       actions: write
       pull-requests: write
@@ -18,7 +19,7 @@
       - name: 승인된 본 분석 집계와 공개 초록만 준비
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
+          python -m harness.recommend.run_followup policy
           python -m pip install -q -r requirements.txt
           python -m harness.recommend.result_review request
       - uses: actions/upload-artifact@v4

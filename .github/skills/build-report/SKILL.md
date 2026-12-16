@@ -24,9 +24,9 @@ description: STEP 06 승인된 집계와 평가 지표, 해석 한계를 비공�
    - 관측된 차이를 인과관계로 쓰지 않는다.
 4. **결과 전달 방식 (D-009):**
    - Private 레포에서는 **GitHub Actions 아티팩트 묶음** 다운로드를 기본값으로 한다.
-   - 실습에서도 GitHub Pages는 끈다. 공개 배포를 안내하지 않는다.
-   - `Research run`의 첫 보고서는 임시 논문 소개다. 결과 PR에서 딥리서치 반영 후 `Research report rebuild`가 성공하면 원 Issue의 새 링크에서 `research-report-<번호>`를 내려받고 압축을 풀어 `index.html`을 연다. `placeholder`와 `ai-deep-dive`를 구분한다. GATE 3의 코드 검사와 별도 AI 검토를 구분한다. 이번 분석에 대한 AI 의견은 결과 PR에서 확인하고, 없으면 미검토로 안내한다.
+   - 같은 Private 저장소에서 내장 합성 데모만 사용하고 접근 제한이 확인된 경우에만 Research atlas의 Pages를 선택할 수 있다. 그 외에는 Pages를 끈다. 공개 배포를 안내하지 않는다.
+   - `Research run`의 임시 소개와 딥리서치를 구분한다. `Research report rebuild`가 갱신한 결과 PR에서 코드 검사와 별도 AI 의견을 확인한다. 최신 의견이 없으면 미검토다. 사람이 반영한 후 원 Issue에서 `research-report-<번호>`를 내려받고 압축을 풀어 `index.html`을 연다.
 
 ## 산출물과 검증 (Build Together)
-- `.github/workflows/research-run.yml` 마지막 단계에서 `python -m harness.core bundle`을 호출해 오프라인 대시보드(`index.html`)를 생성하고, `actions/upload-artifact`로 **비공개 결과 묶음을 자동 업로드**하도록 연결한다.
+- `python -m harness.core bundle` 검사는 유지한다. `research-report.yml`의 `final`에서 반영된 연구별 `index.html` 하나만 비공개 업로드한다. 포털, 추천, 진행 기록, 원자료, 중간 파일은 담지 않는다. 내부 검증 자료는 분리한다.
 - `harness/tests/`에 식별 정보 미노출, 필수 한계 문구 포함 여부를 검증하는 테스트를 추가한다. 같은 Draft에서 `medical-sdlc-reviewer` 검수와 최신 CI 통과 후 의료진에게 최종 반영(Merge)을 안내한다.

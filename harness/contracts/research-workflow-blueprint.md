@@ -1,7 +1,7 @@
 # 연구 실행 워크플로 표준 청사진 (Run Pipeline Blueprint)
 
 Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(Run Pipeline)을 조립할 때 참고하는 표준 구조입니다.
-계획 승인 후 일반 조립은 `research/config.json`을 작성한 뒤 **`python -m harness.recommend.scaffold research/config.json`**으로 아래 5개 파일을 생성합니다. 내장 데모는 `python -m harness.demo_model.prepare_build`로 같은 틀을 생성합니다.
+계획 승인 후 일반 조립은 `research/config.json`을 작성한 뒤 **`python -m harness.recommend.scaffold research/config.json`**으로 요청 양식과 워크플로 5개를 생성합니다. 내장 데모는 `python -m harness.demo_model.prepare_build`로 같은 틀을 생성합니다.
 기존 `scaffold-workflows`만 직접 실행하면 D-036 수집과 D-037 사전 조사·승인 확인이 빠지므로 일반 조립 명령을 대신할 수 없습니다.
 
 ## 1. `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1 연구 요청 양식)
@@ -36,7 +36,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **변경 재개:** 보류 기록과 원문 지문, 쓰기 권한자의 수정되지 않은 명시적 댓글, `[Build #이슈번호:댓글번호:열]` 형식의 변경 PR과 사람의 `main` 병합(`pull_request.closed`)을 대조한다. 변경 전후 설정·허용 파일·표준 생성본을 검사하고 같은 Issue에서 다시 조사한다. 변경 PR은 연구 계획 승인이 아니다.
 - **후속 대화:** `@copilot `으로 시작하는 연구 Issue 댓글 중 명시적인 기존 범위 재개 문구는 `plan`에서, 나머지는 `conversation`에서 처리한다. 정책 허용과 사용자 인증이 있을 때만 Agent tasks API로 검토를 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
-  1. 비공개·Pages 꺼짐과 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
+  1. 비공개와 Pages 정책(기본 꺼짐, 내장 합성 데모만 접근 제한 허용), 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
   2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
   3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
   4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시한다. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
@@ -61,11 +61,11 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
        - `v-scope`: 계획의 이슈 번호와 승인 쿼리 이름이 실행 내용과 일치하는가
        - `v-privacy`: 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
        - `passed`는 위 검사가 모두 통과일 때만 `true`, 실패 항목은 `blocking_issues`에 기록
-  6. **비공개 오프라인 대시보드 생성과 업로드:**
+  6. **오프라인 결과 사전 점검:**
      - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (존재하는 결과 파일과 임시 논문 소개를 묶는다. 후보 수는 고정하지 않는다.)
-     - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)
+     - 이 임시 묶음은 업로드하지 않는다. 내부 검증용 전달 파일은 별도로 보존한다.
   7. **한국어 상세 GATE 3 PR 열기와 Issue 댓글:**
-     - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --artifact-name research-report-<이슈> --out "$RUNNER_TEMP/pr.md"`
+     - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --out "$RUNNER_TEMP/pr.md"`
      - 본문 끝에 `Closes #<이슈 번호>`를 덧붙여 결과 PR 머지 시 원본 Issue가 자동으로 닫히게 한다
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
      - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
@@ -73,12 +73,14 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   9. **본 분석 독립 AI 검토 (D-038):** 결과 공개 뒤 별도 작업에서 `result-review.lock.yml`을 호출한다. 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
-- **역할:** `workflow_dispatch` 입력 `issue_number`, 선택 `pr_number`, 선택 `branch`. `branch`(없으면 기본 브랜치)를 체크아웃해 `paper-dive check` -> `bundle` -> `upload-artifact`(덮어쓰기). `pr_number`가 있으면 `pr-body result`로 PR 본문을 다시 쓰고, AI 딥리서치 결과면 Issue에 댓글을 단다. `research-deep-dive`가 끝날 때 자동으로 부르고, 사람이 수동으로 돌려도 된다.
+- `workflow_dispatch`는 `issue_number`, 선택 `pr_number`, 선택 `branch`를 받아 `paper-dive check`와 `bundle` 검사 후 결과 PR을 갱신한다. 이때는 다운로드를 제공하지 않는다.
+- `main`에 사람이 결과 PR을 반영하면 별도 `final` 작업이 해당 연구의 근거와 반영 기록을 확인한다. `actions/upload-artifact@v4`로 `research-report-<이슈 번호>`에 `index.html` 하나만 7일간 저장하고 원 Issue에 안내한다. Pages 작업이나 추천함 조회에 의존하지 않는다.
+- `research-atlas.yml`은 접근 제한 내장 합성 실습에만 추천과 진행 상태, 승인 결과를 웹으로 표시한다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)
 - Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive --strict`로 `.lock.yml`을 다시 만든다. 실행할 때는 조립된 `research-report.yml`이 필요하다.
 - 워크플로 이름(`name`)은 고정한다. 이슈 번호 같은 실행 시점 값은 `run-name`에만 넣는다. `name`에 식을 넣으면 GitHub가 작업을 시작하기 전에 파일을 거부한다.
-- Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)만 읽어 `research/analysis/<이슈>/paper-dive.json` 한 파일을 ELI5 6단계(`eli5`)와 근거(`sources`)로 채운다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
+- Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)를 읽어 `research/analysis/<이슈>/paper-dive.json`에 [0]~[6] 해설(`overview5`, `eli5`, `paper_results`)과 근거(`sources`)를 적는다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
 - arXiv 정규 주소는 실행기가 공개 PDF 앞 30쪽까지 준비하고, 실패하면 공개 초록을 시도한다. AI는 준비된 자료와 기존 초록, 사용 가능한 경우 `web_fetch`를 참고해 `publish_dive`에 문서 하나만 제출한다. 본문과 초록을 모두 읽지 못하면 중단한다. AI에게 브랜치 쓰기나 보고서 호출 도구를 주지 않는다.
 - 기본 브랜치의 `harness/publish_dive.py`가 결과 PR과 이슈, 선택 논문, AI 형식을 검증한다. PR 전체 이력을 패치로 보내지 않고 해당 이슈의 기존 `paper-dive.json`만 교체한다. 새 커밋의 부모와 단일 변경, PR 최신 커밋이 일치해야 `research-report`를 호출한다. 미제출·거부 시 `verify_delivery`가 실패한다.
 - 형식: `harness/contracts/paper-dive.schema.json`. `generated_by: ai-deep-dive`이면 `eli5`와 `sources`가 필수.

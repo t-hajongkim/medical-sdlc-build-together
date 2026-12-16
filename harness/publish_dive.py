@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness.core.paper_dive import validate_dive
+from harness.recommend.dive import validate_sections
 
 
 def github(endpoint: str, payload: dict | None = None) -> dict:
@@ -30,7 +30,8 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
     if len(items) != 1 or items[0]["type"] != "publish_dive":
         raise ValueError("딥리서치 문서 하나만 제출해야 합니다.")
     fields = json.loads(items[0]["document"])
-    if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "eli5", "diffs", "requirements", "sources"}:
+    if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
+                                                      "eli5", "diffs", "requirements", "sources"}:
         raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
 
     pr = api(f"pulls/{number}")
@@ -47,13 +48,12 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
         raise ValueError("해당 이슈의 딥리서치 자리 표시본이 아닙니다.")
     doc = dict(original, **fields, generated_by="ai-deep-dive",
                generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    if validate_dive(doc) or not doc["sources"] or not doc["scope"].strip():
-        raise ValueError("근거와 검토 범위를 포함한 AI 딥리서치가 필요합니다.")
+    validate_sections(doc)
 
     # 작업 폴더나 패치를 전송하지 않고 기존 파일의 blob SHA로 교체만 허용한다.
     content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
     result = api(f"contents/{path}", {
-        "branch": branch, "sha": current["sha"], "message": f"[딥리서치] 선택 논문 ELI5 6단계 #{issue}",
+        "branch": branch, "sha": current["sha"], "message": f"[딥리서치] 선택 논문 [0]~[6] #{issue}",
         "content": base64.b64encode(content).decode(),
     })
     sha = result["commit"]["sha"]

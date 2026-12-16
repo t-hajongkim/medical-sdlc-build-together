@@ -110,10 +110,15 @@ def test_build_plan_approval_precedes_assembly():
         for rule in ("임시 합의", "Mermaid", "최종 승인", "매일", "09:00", "추가 채팅 없이"):
             assert rule in text, (path, rule)
     builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
-    assert builder.index("**연구 목적") < builder.index("**비교 기준") < builder.index("**첫 모델 질문")
-    order = ["**데이터 확인", "**진료과", "**연구 목적", "**비교 기준", "**학술지", "**수집 주기", "**첫 모델 질문", "## 종합 계획"]
+    order = ["**데이터 확인", "**진료과", "**연구 목적과 비교 기준", "**첫 모델 질문",
+             "## 종합 계획", "**학술지", "**수집 주기", "```mermaid", "이 계획대로 조립해 주세요"]
     positions = [builder.index(label) for label in order]
     assert positions == sorted(positions)
+    questions = builder.split("## Build-time 질문 순서")[1].split("## 종합 계획")[0]
+    assert len([s for s in questions.splitlines() if s.startswith(("2. ", "3. ", "4. "))]) == 3
+    assert "5. " not in questions and "자료 구성만" in questions and "직접 입력" in questions
+    for phrase in ("학술지 수정", "주기 변경", "기타 수정", "변경 부분만", "재선택", "기존 Draft", "다시 묻지"):
+        assert phrase in builder
     assert builder.index("```mermaid") < builder.index("이 계획대로 조립해 주세요") < builder.index("check-target")
     assert "python -m harness.recommend.scaffold research/config.json" in builder
     for skill in ("define-requirements", "build-model", "build-research", "build-analysis", "build-report"):

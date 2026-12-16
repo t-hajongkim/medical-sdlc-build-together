@@ -13,6 +13,7 @@ on:
         required: true
         type: string
 permissions:
+  pages: read
   actions: read
   contents: read
   copilot-requests: write
@@ -46,7 +47,13 @@ steps:
       set -euo pipefail
       [[ "$RUN" =~ ^[1-9][0-9]*$ && "$ATTEMPT" =~ ^[1-9][0-9]*$ ]]
       test "$GITHUB_REF" = refs/heads/main
-      test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
+      repo="repos/$GITHUB_REPOSITORY"
+      policy="$(gh api "$repo")"
+      jq -e '.private == true and (.has_pages | type == "boolean")' <<<"$policy" >/dev/null
+      if jq -e '.has_pages' <<<"$policy" >/dev/null; then
+        test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
+        test "$(gh api "$repo/pages" --jq '.public == false and .build_type == "workflow"')" = true
+      fi
       test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" \
         --jq ".path == \".github/workflows/research-run.yml\" and .head_branch == \"main\" and .status == \"in_progress\" and .run_attempt == $ATTEMPT")" = true
   - name: 이 실행의 공개 초록과 승인 집계만 받기

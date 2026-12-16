@@ -250,10 +250,10 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
     return request, plan, meta
 
 
-def validated_dive(issue, output):
+def validated_dive(issue, output, *, approved=False):
     from harness.recommend.paper_only import selection, validate
 
-    return validate(selection(issue), output, issue["number"])
+    return validate(selection(issue), output, issue["number"], approved=approved)
 
 
 def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
@@ -398,7 +398,7 @@ def main() -> None:
         if plan != saved or probe["basis"] != meta:
             raise ValueError("승인 후 선택 논문, 요청 또는 실행 범위가 달라졌습니다.")
         answer = probe["answer"]
-        validated_dive(issue, probe["public_paper"])
+        validated_dive(issue, probe["public_paper"], approved=True)
         report(request, plan, meta, answer)
         if conflicting_group(request) or answer["feasibility"] not in ("수행 가능", "부분 가능"):
             raise ValueError("승인 분석을 수행할 수 없습니다.")

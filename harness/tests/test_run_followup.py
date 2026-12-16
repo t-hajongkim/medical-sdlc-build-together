@@ -10,7 +10,7 @@ from harness.tests.test_paper_dive import _ai_dive
 
 def test_explicit_scope_commands_only():
     assert run_followup.resume_axis("@copilot 그러면 기존에 승인한 성별 기준으로 진행해줘") == "sex"
-    for text in ("그냥 진행", "기존에 승인한 성별 기준으로 진행해줘?", "기존 승인 범위로 진행하지 마",
+    for text in ("그냥 진행", "그럼 어떤 분석이 가능해?", "기존에 승인한 성별 기준으로 진행해줘?", "기존 승인 범위로 진행하지 마",
                  "촬영 방향으로 변경해서 진행해줘?", "촬영 방향으로 변경해서 진행하지 마"):
         assert not run_followup.resume_axis("@copilot " + text)
         if text != "그냥 진행":
@@ -80,8 +80,13 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         paper_only.selection(issue | {"body": issue["body"].replace("Study", "other")})
     output = {"id": paper["id"], "url": paper["url"], "evidence": "Public study on chest radiographs",
-              "eli5": _ai_dive()["eli5"], "scope": "공개 초록"}
+              "eli5": _ai_dive()["eli5"], "scope": "공개 초록",
+              "overview5": _ai_dive()["overview5"], "paper_results": "초록에서 확인하지 못함"}
     assert "summary5" in paper_only.validate(public, output, 7)["eli5"]
+    legacy = {k: v for k, v in output.items() if k not in ("overview5", "paper_results")}
+    with pytest.raises(ValueError):
+        paper_only.validate(public, legacy, 7)
+    assert probing.validated_dive(issue, legacy, approved=True)["id"] == public["id"]
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     monkeypatch.setenv("ISSUE_NUM", "7")
     probing.save(tmp_path / "paper-issue.json", issue)
@@ -92,7 +97,12 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     probing.save(tmp_path / "answer/paper.json", output)
     monkeypatch.setattr(sys, "argv", ["paper_only", "validate"])
     paper_only.main()
-    assert "6. 요약" in (tmp_path / "논문해설.txt").read_text(encoding="utf-8")
+    report = (tmp_path / "논문해설.txt").read_text(encoding="utf-8")
+    assert [line[:3] for line in report.splitlines() if line.startswith("[")] == [f"[{n}]" for n in range(7)]
+    assert "12살" in report and "전문가" in report and "초록에서 확인하지 못함" in report
+    for bad in ({"overview5": ["한 줄"]}, {"paper_results": " "}, {"overview5": ["a\nb"] * 5}):
+        with pytest.raises(ValueError):
+            paper_only.validate(public, output | bad, 7)
     for change in ({"id": "other"}, {"evidence": "fictional evidence"}, {"eli5": {}}, {"scope": "@copilot"}):
         with pytest.raises(ValueError):
             paper_only.validate(public, output | change, 7)

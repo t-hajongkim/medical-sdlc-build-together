@@ -559,7 +559,7 @@
   function renderDiveSections(pd) {
     var e = pd.eli5;
     if (!e) {
-      return '<div class="notice">AI 딥리서치(ELI5 6단계)가 아직 없습니다. 공개 초록만 옮긴 자리 표시본입니다. ' +
+      return '<div class="notice">AI 딥리서치가 아직 없습니다. 공개 초록만 옮긴 자리 표시본입니다. ' +
         '결과 PR이 만들어지면 AI 딥리서치가 자동으로 시작되고, 끝나면 이 대시보드가 다시 만들어집니다.</div>' +
         (pd.abstract ? '<div class="dive-sec"><h4>공개 초록</h4><p>' + esc(pd.abstract) + '</p></div>' : '');
     }
@@ -583,12 +583,17 @@
     var sec = function (no, title, inner) {
       return '<div class="dive-sec"><h4><span class="no">[' + no + ']</span>' + esc(title) + '</h4>' + inner + '</div>';
     };
-    return sec(1, "문제와 핵심 목표", '<p>' + esc(e.goal) + '</p>') +
-      sec(2, "입력 → 과정 → 출력", flowHtml) +
+    var summary = function (items) {
+      return '<ol class="summary5">' + (items || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") + '</ol>';
+    };
+    return sec(0, "전체 요약 5줄", summary(pd.overview5 || e.summary5)) +
+      sec(1, "논문의 핵심 목표", '<p>' + esc(e.goal) + '</p>') +
+      sec(2, "구조 및 로직 흐름도 (입력 → 과정 → 출력)", flowHtml) +
       sec(3, "단계별 설명", toggle + renderTable(["단계", eli5Mode === "kid" ? "12살도 이해하는 설명" : "전문가 설명"], stepRows, "단계 설명 없음")) +
-      sec(4, "왜 이 방법인가 (다른 방법과 비교)", renderTable(["다른 방법", "비교"], whyRows, "비교 없음")) +
-      sec(5, "오답과 실패 사례", renderTable(["사례", "이유"], failRows, "실패 사례 없음")) +
-      sec(6, "전체 요약 5줄", '<ol class="summary5">' + (e.summary5 || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") + '</ol>');
+      sec(4, "왜 이렇게 해야 하는가? (다른 방법과의 비교)", renderTable(["다른 방법", "비교"], whyRows, "비교 없음")) +
+      sec(5, "논문의 결과", '<p>' + esc(pd.paper_results || "기존 해설에서 결과 미확인") + '</p>' +
+        renderTable(["한계", "이유"], failRows, "한계 미확인")) +
+      sec(6, "전체 요약 5줄", summary(e.summary5));
   }
 
   function renderDiveBlock(pd) {

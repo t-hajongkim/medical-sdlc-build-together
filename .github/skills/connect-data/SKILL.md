@@ -11,6 +11,7 @@ description: GATE 0 체크리스트, 데이터 가명화 원칙, data-source.jso
 
 ## 진행 순서
 1. 원본의 Actions는 켜지 않는다. Private 복사본에서 Pages 꺼짐과 `Setup check` 결과, `data/data-source.json` 존재 여부를 확인한다. 연결이 없으면 데모로 가정하지 말고 **Issues → New issue → 데이터 연결 (GATE 0)**로 안내한다. 제목의 `Connect data`를 유지한다.
+   이미 구축했다면 내장 합성 데모만 사용한 Private 저장소에서 접근 제한 Pages를 허용한다. 실제 자료로 바꾸기 전에는 기존 사이트 게시를 중단하고 Pages를 끈다.
 2. **데이터·문헌 소스 조합 확인 (D-021):**
    - **기본 해피 패스(추천):** 미리 준비된 데모 DB(`demo-postgres`)로 바로 시작한다.
    - **기존 병원 DB:** 여러 표는 기관 안에서 연결하고 정제한 CSV만 내부 실행기로 전달한다(`data/README.md`). 원본이나 계정 대신 열 정의만 논의한다. DB 직접 연결을 약속하거나 Azure Blob을 기본으로 제안하지 않는다. 참고 웹사이트·학술지는 문헌 출처로 따로 정한다.

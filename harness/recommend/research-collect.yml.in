@@ -14,6 +14,7 @@ on:
         default: 20
 
 permissions:
+  pages: read
   contents: write
   pull-requests: write
   issues: write
@@ -33,14 +34,14 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: 비공개 저장소 및 Pages 꺼짐 확인
-        run: |
-          echo "STAGE=저장소 정책 확인" >> "$GITHUB_ENV"
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
-          echo "STAGE=저장소 및 Python 실행 환경 준비" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: 비공개 저장소 및 Pages 정책 확인
+        run: |
+          echo "STAGE=저장소 정책 확인" >> "$GITHUB_ENV"
+          python -m harness.recommend.run_followup policy
+          echo "STAGE=저장소 및 Python 실행 환경 준비" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -58,6 +59,9 @@ jobs:
             if [ "$attempt" = 2 ]; then exit 1; fi
             sleep 30
           done
+      - name: 신규 후보 없음
+        if: steps.collect.outputs.empty == 'true'
+        run: echo "새 후보가 없습니다. 기존 추천함을 보거나 다음 수집을 기다리세요." >> "$GITHUB_STEP_SUMMARY"
       - name: 공개 논문과 허용 구조 정보만 전달
         id: request
         if: env.COUNT != '0'
@@ -139,13 +143,22 @@ jobs:
           echo "STATE=$STATE" >> "$GITHUB_ENV"
           echo "STAGE=후보 PR 상태 댓글" >> "$GITHUB_ENV"
           gh pr comment "$PR_URL" --body "$STATUS · $STATE · $RUN_URL"
+      - name: PR 생성 권한 없음
+        if: failure() && startsWith(env.STAGE, 'PR 생성 권한 없음')
+        run: echo "$STAGE" >> "$GITHUB_STEP_SUMMARY"
       - name: Build PR 댓글 또는 정기 수집 실패 안내
         if: always()
         env:
           RESULT: ${{ job.status }}
         run: |
-          if [ "$RESULT" = success ]; then
+          if [ "$RESULT" = success ] && [ "$COUNT" = 0 ]; then
+            NOTE="신규 후보 없음: 중복을 제외한 새 논문이 없습니다. 기존 추천함을 보거나 다음 수집을 기다리세요."
+          elif [ "$RESULT" = success ]; then
             NOTE="$STATUS · ${STATE:-새 PR 없음}"
+          elif [[ "$STAGE" == "PR 생성 권한 없음"* ]]; then
+            NOTE="권한 부족: $STAGE. 관리자가 확인한 뒤 다시 실행하세요."
+          elif [ "$STAGE" = "공개 논문 수집 및 추천 작성" ]; then
+            NOTE="검색 실패: 새 논문이 없는 것으로 판단할 수 없습니다. 실행 기록에서 검색 조건과 출처 응답을 확인하고 다시 실행하세요."
           elif [ -n "${PR_URL:-}" ]; then
             NOTE="$STATUS · ${STAGE} 단계에서 중단됐습니다. 후보 PR의 반영 여부와 최신 검사를 확인하세요."
           else

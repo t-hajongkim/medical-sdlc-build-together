@@ -9,14 +9,13 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 우리 데이터 요약표(`research/analysis/_profile/data-profile.json`)와 진료과 학술지를 대조해 **수행 가능한 연구 후보(Candidate)를 수집하고 GATE 1 연구 요청을 받는 실행 틀**을 함께 만든다. (실제 논문 대량 수집은 Build 단계가 아니라 완성된 워크플로에서 실행한다.)
 
 ## 합의할 항목 (선택형 1질문)
-각 답은 세션 임시 합의다. 기존 선택은 복원하고 미정인 항목만 아래 순서로 **서로 다른 턴**에 묻는다. 상황과 추천 이유를 한 줄씩 붙인다.
+각 답은 세션 임시 합의다. 기본 질문은 분야, 목적과 비교 조합, 모델과 실행 환경 세 가지다. 기존 선택은 복원하고 미정인 항목만 묻는다. 검색 목록과 주기는 별도 질문이 아니라 최종 계획에서 검토한다.
 
 1. **진료과 또는 연구 분야:** 요약표 확인 다음에 묻는다. 예: A. 영상의학과 / B. 다른 분야 직접 입력. `radiology`, `thoracic-surgery`, `cardiology`, `oncology`, `emergency-icu`, `medical-ai`는 예시이지 허용 목록이 아니다. 세부 전공을 문자열 일부로 추정하거나 공통 의료 AI를 섞지 않는다. 약어가 모호할 때만 뜻을 확인한다.
-2. **연구 목적과 비교 기준:** `define-requirements`로 돌아가 서로 다른 턴에 정한다. 분야 선택만으로 데이터나 조회 범위를 바꾸지 않는다.
-3. **학술지·학회 및 키워드:** 아래 확인 절차를 거친 뒤 영문 분야명, 학술지, 학회, 검색어를 구분해 한 번에 제안한다. A. 제안대로 / B. 일부 수정 / C. 보류. 수정하면 해당 항목만 다시 확인한다. 학회 언급은 발표 채택의 증거가 아니다.
-4. **수집 일정:** A. 매일 09:00 KST(아침에 새 후보 확인) / B. 다른 주기·시각. 한국 시각을 UTC로 변환해 요일 이동까지 대조한다. 정시 도착을 보장하지 않는다.
+2. **연구 목적과 비교 기준:** `define-requirements`에서 한 조합으로 정하고 `build-model`로 넘어간다. 분야 선택만으로 데이터나 조회 범위를 바꾸지 않는다.
+3. **최종 계획 제안:** 내장 및 직접 입력 분야 모두 아래의 공개 근거 확인 절차를 적용한다. 실제 학술지·학회·검색어, 각 출처와 이유를 제시한다. 학회 언급은 발표 채택의 증거가 아니다. 기존 일정이 없으면 매일 09:00 KST를 제안한다. 한국 시각을 UTC로 변환해 요일 이동까지 대조한다. 정시 도착을 보장하지 않는다. 학술지 수정이나 주기 변경을 요청하면 변경 부분만 재확인한다.
 
-일정 다음에는 `build-model`에서 모델과 실행 환경을 정한다. 종합 계획에는 `harness.recommend.papers.resolve_search_plan` 기준 실제 목록을 표시한다. Mermaid를 포함한 계획의 명시적 최종 승인 후에만 해당 저장소의 `research/config.json`에 반영한다. 기존 분야는 `specialty`, `preset`, `keywords`, `venues`, `conferences`와 `extra_keywords`, `extra_venues`, `extra_conferences` 추가분을 보존한다. `collect_schedule` 기본은 `0 0 * * *`이다.
+종합 계획에는 `harness.recommend.papers.resolve_search_plan` 기준 실제 목록을 표시한다. Mermaid를 포함한 계획의 명시적 최종 승인 후에만 해당 저장소의 `research/config.json`에 반영한다. 기존 분야는 `specialty`, `preset`, `keywords`, `venues`, `conferences`와 `extra_keywords`, `extra_venues`, `extra_conferences` 추가분을 보존한다. `collect_schedule` 기본은 `0 0 * * *`이다.
 
 ### 직접 입력한 분야의 공개 근거 확인 (D-043)
 

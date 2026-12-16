@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -364,7 +365,8 @@ def test_cloud_review_history_matches_requests():
 def test_daily_scaffold(tmp_path, cron):
     cfg = tmp_path / "config.json"
     cfg.write_text(json.dumps({} if cron.startswith("0 ") else {"collect_schedule": cron}))
-    assert len(scaffold_workflows(cfg, root=tmp_path)) == 5
+    generated = scaffold_workflows(cfg, root=tmp_path)
+    assert len(generated) == 6 and ".github/workflows/research-atlas.yml" in generated
     wf = yaml.safe_load((tmp_path / ".github/workflows/research-collect.yml").read_text(encoding="utf8"))
     triggers = wf.get("on") or wf[True]
     assert triggers["schedule"] == [{"cron": cron}]
@@ -439,6 +441,27 @@ def test_build_handoff(tmp_path, demo):
     assert question["id"] == "focus_question" and not question["validations"]["required"]
     assert "value" not in question["attributes"]
     assert question["attributes"]["placeholder"] == config["research_question"]
+    assert "이 논문을 우리 데이터로 분석해줘" in str(form)
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
+@pytest.mark.parametrize("result,count,stage,expected", [
+    ("success", "0", "", "신규 후보 없음"),
+    ("failure", "", "공개 논문 수집 및 추천 작성", "검색 실패"),
+    ("failure", "2", "PR 생성 권한 없음", "권한 부족"),
+])
+def test_collect_notice_distinguishes_empty_and_failure(tmp_path, result, count, stage, expected):
+    steps = yaml.safe_load(Path("harness/recommend/research-collect.yml.in").read_bytes())["jobs"]["collect"]["steps"]
+    notice = steps[-1]["run"]
+    stub = """
+    export RUNNER_TEMP=. GITHUB_STEP_SUMMARY=summary GITHUB_EVENT_NAME=push RUN_URL=https://github.com/o/r/actions/runs/1
+    gh() { :; }
+    """
+    subprocess.run([shutil.which("bash"), "-e", "-c", stub + notice], cwd=tmp_path, check=True,
+                   env=dict(os.environ, RESULT=result, COUNT=count, STAGE=stage))
+    summary = (tmp_path / "summary").read_text(encoding="utf-8")
+    assert expected in summary and "https://github.com/o/r/actions/runs/1" in summary
+    assert ("신규 후보 없음" in summary) == (result == "success")
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")

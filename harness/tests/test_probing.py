@@ -167,7 +167,8 @@ def invoke(monkeypatch, mode):
 
 def dive(study):
     save(study / "answer/paper.json", {"id": PAPER["id"], "url": PAPER["url"], "scope": "공개 초록",
-         "evidence": "radiographs grouped by patient age", "eli5": _ai_dive()["eli5"]})
+         "evidence": "radiographs grouped by patient age", "eli5": _ai_dive()["eli5"],
+         "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"})
 
 
 def test_probe_requires_matching_dive_and_unchanged_request(study, monkeypatch):
@@ -368,7 +369,7 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     stub = """
     export ISSUE_NUM=8 GITHUB_REPOSITORY=o/r GITHUB_ENV=env RUNNER_TEMP=. RESULT=success
     export GITHUB_SERVER_URL=https://github.com RUN_URL=https://github.com/o/r/actions/runs/42
-    export GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT=1 REPORT=https://github.com/o/r/actions/runs/42/artifacts/1
+    export GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT=1
     git() { :; }
     python() { :; }
     jq() { if [ "$1" = -er ]; then echo research/recommended/2026-01-01/candidates.json; else cat; fi; }
@@ -397,7 +398,7 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     run(load_env + notify)
     body = posted.read_text(encoding="utf-8")
     assert body.startswith(initial) and body.count("issue comment 8") == 3 and "PATCH" not in body
-    assert "딥리서치 완료" in body and "artifacts/1" in body
+    assert "딥리서치 완료" in body and "계획 PR의 근거" in body and "artifacts/" not in body
     assert "사전 조사" in body and "계획 PR 생성 완료" in body and "본 분석" in body and "Merge" in body
     assert "https://github.com/o/r/pull/12" in body and "https://github.com/o/r/actions/runs/42" in body
     run(load_env + notify)
@@ -425,6 +426,11 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
             assert posted.read_text(encoding="utf-8") == body
         else:
             assert "사전 조사 완료" not in body
+    for stage, hint in (("PR 생성 권한 없음", "/settings/actions"), ("공개 논문 딥리서치와 근거 확인", "해설 응답")):
+        posted.unlink()
+        run(f'RESULT=failure\nSTAGE="{stage}"\n' + notify)
+        body = posted.read_text(encoding="utf-8")
+        assert hint in body and "/retry" in body and "연구 계획 보류" not in body
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")

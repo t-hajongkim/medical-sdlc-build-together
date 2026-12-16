@@ -13,7 +13,7 @@ def test_inbox_workflow():
     assert triggers["push"] == {"branches": ["main"], "paths": ["research/recommended/*/candidates.json"]}
     assert "workflow_call" in triggers and "workflow_dispatch" in triggers
     assert workflow["concurrency"]["cancel-in-progress"] is False
-    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read", "issues": "write"}
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read", "issues": "write", "pages": "read"}
     collector = yaml.safe_load(Path("harness/recommend/research-collect.yml.in").read_text(encoding="utf-8"))
     job = collector["jobs"]["inbox"]
     assert job["needs"] == "collect" and job["uses"] == "./.github/workflows/recommend-inbox.yml"

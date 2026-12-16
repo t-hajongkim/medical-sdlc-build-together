@@ -17,6 +17,9 @@ def render(doc: dict, repo: str) -> str:
              "임상 질문은 비워 두셔도 됩니다. 자유롭게 적어 주신 질문은 사전 조사에서 참고합니다. "
              "실제 분석 계획은 승인된 범위로 제안합니다. 선택이 필요한 경우 해당 단계를 보류하고 요청 Issue에서 안내합니다.",
              *doc["warnings"]]
+    if any((item.get("abstract") or "").strip() for item in doc["candidates"]):
+        lines.append("‘이 논문을 우리 데이터로 분석해줘’라면 공개 초록이 있는 논문의 요청 링크에서 Issue를 제출하세요. "
+                     "계획 PR을 직접 반영해야 본 분석이 시작됩니다.")
     if request := doc.get("review_request"):
         batch = request.split("/")[-2]
         issue = urlencode({

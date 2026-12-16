@@ -160,7 +160,31 @@ def api(path: str, *, token: str = "", payload: dict | None = None) -> dict:
     return json.loads(subprocess.check_output(args, env=env, input=json.dumps(payload).encode() if payload else None))
 
 
+# GATE 0 copies this exact Git blob. Keep result-review.md in sync.
+DEMO_BLOB = "f99e64ed2e2b1e31558310d310030af3a7cb6ecf"
+
+
+def check_repository(root, read):
+    project = read(root)
+    if project.get("private") is not True:
+        raise ValueError("Private 저장소만 지원합니다.")
+    if project.get("has_pages") is False:
+        return False
+    if (project.get("has_pages") is not True or
+            read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB):
+        raise ValueError("내장 합성 데모가 확인되지 않습니다. Pages를 끄세요.")
+    site = read(root + "/pages")
+    if site.get("public") is not False or site.get("build_type") != "workflow":
+        raise ValueError("접근 제한 및 GitHub Actions 배포를 확인하거나 Pages를 끄세요.")
+    return True
+
+
 def main() -> None:
+    if sys.argv[1:] in (["policy"], ["deploy"]):
+        restricted = check_repository("repos/" + os.environ["GITHUB_REPOSITORY"], api)
+        if sys.argv[1:] == ["deploy"] and not restricted:
+            raise ValueError("접근 제한 Pages가 확인되지 않습니다.")
+        return
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
     if sys.argv[1:] == ["route"]:
         number, action = route(event)
@@ -176,9 +200,7 @@ def main() -> None:
             or comment["user"]["type"] != "User" or actor != os.environ["GITHUB_ACTOR"]
             or not comment["body"].startswith("@copilot ")):
         raise ValueError("열린 연구 요청의 사용자 댓글만 지원합니다.")
-    project = api(f"repos/{repo}")
-    if not project["private"] or project["has_pages"]:
-        raise ValueError("비공개 저장소와 Pages 설정을 확인하세요.")
+    check_repository(f"repos/{repo}", api)
     endpoint = f"repos/{repo}/issues/{number}"
     issue = api(endpoint)
     if (issue["state"] != "open" or "pull_request" in issue or

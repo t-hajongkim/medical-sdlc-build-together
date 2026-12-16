@@ -23,16 +23,36 @@ def _replace_once(text: str, before: str, after: str) -> str:
 
 
 def _label_results(text: str) -> str:
-    for marker, path in (
-        ("          printf '\\nCloses", '"$RUNNER_TEMP/pr.md"'),
-        ('      - name: 비공개 결과 아티팩트 업로드', '"$RUNNER_TEMP/research-report-${ISSUE_NUM}/report.md"'),
-    ):
-        text = _replace_once(text, marker, f"          python -m harness.recommend.result_review label {path}\n" + marker)
-    return text
+    marker = "          printf '\\nCloses"
+    text = _replace_once(text, marker, '          python -m harness.recommend.result_review label "$RUNNER_TEMP/pr.md"\n' + marker)
+    text = _replace_once(text, '            --artifact-name "research-report-${ISSUE_NUM}" \\\n', "")
+    # Keep the core bundle checks, not the pre-approval download.
+    start = text.index("      - name: 비공개 결과 아티팩트 업로드")
+    end = text.index("      - name:", start + 1)
+    return text[:start] + text[end:]
+
+
+def _report_workflow(text: str) -> str:
+    text = _label_results(text)
+    text = _replace_once(text, "on:\n", "on:\n  pull_request:\n    types: [closed]\n    branches: [main]\n")
+    text = _replace_once(text, "  rebuild:\n", "  rebuild:\n    if: github.event_name == 'workflow_dispatch'\n")
+    notice = next(line for line in text.splitlines() if "새 대시보드:" in line)
+    text = _replace_once(text, notice, '            echo "논문 해설 [0]~[6]을 결과 PR #$PR_NUM 에 반영했습니다. '
+                         '결과와 근거를 검토하세요. 최종 파일은 사람의 반영 후 제공합니다." > "$RUNNER_TEMP/comment.md"')
+    return text + "\n" + Path(__file__).with_name("final-result.yml.in").read_text(encoding="utf-8")
 
 
 def _guard_run(text: str) -> str:
     text = _label_results(text)
+    upload_failure = next(line for line in text.splitlines() if "steps.upload.outcome" in line)
+    text = _replace_once(text, upload_failure + "\n", "")
+    text = _replace_once(text, "  resolve:\n    runs-on:", """  resolve:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      pages: read
+    runs-on:""")
     text = _replace_once(text, "  run:\n    needs: resolve", """  run:
     outputs:
       pr_number: ${{ steps.report.outputs.pr_number }}
@@ -47,6 +67,7 @@ def _guard_run(text: str) -> str:
     marker = '          echo "issue_num=$NUM" >> "$GITHUB_OUTPUT"'
     text = _replace_once(text, marker, """          test "$GITHUB_REF" = refs/heads/main
           echo "PLAN_ISSUE=$NUM" >> "$GITHUB_ENV"
+          python -m harness.recommend.run_followup policy
           pip install -q -r requirements.txt
           gh api "repos/$GITHUB_REPOSITORY/issues/$NUM" > "$RUNNER_TEMP/issue.json"
           python -m harness.recommend.probing verify "$NUM"
@@ -126,12 +147,15 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     template = Path(__file__).with_name("research-collect.yml.in").read_text(encoding="utf-8")
     created = base_scaffold(config_path, root=root)
     workflow = Path(root) / ".github/workflows/research-collect.yml"
+    atlas = workflow.with_name("research-atlas.yml")
+    atlas.write_bytes(Path(__file__).with_name("research-atlas.yml.in").read_bytes())
+    created.append(".github/workflows/research-atlas.yml")
     workflow.write_text(template.replace("__SCHEDULE__", _collect_schedule(config)), encoding="utf-8")
     workflow.with_name("research-plan.yml").write_text(
         Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8"), encoding="utf-8")
     (Path(root) / RUN).write_text(standard_run(config), encoding="utf-8")
     report = workflow.with_name("research-report.yml")
-    report.write_text(_label_results(report.read_text(encoding="utf-8")), encoding="utf-8")
+    report.write_text(_report_workflow(report.read_text(encoding="utf-8")), encoding="utf-8")
     form = Path(root) / ".github/ISSUE_TEMPLATE/paper-analysis.yml"
     text = form.read_text(encoding="utf-8").replace(
         "후보 논문 PR 표의 첫 번째 열(`openalex:...` 또는 `arxiv:...`)을 그대로 붙여 넣으세요.",
@@ -151,6 +175,7 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
 """
     text = _replace_once(text, "  - type: textarea", options + "  - type: textarea")
     text = text.replace("이슈를 등록하면 `Research plan`이 자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.",
+                        "‘이 논문을 우리 데이터로 분석해줘’라는 요청은 이 양식을 제출하면 됩니다. "
                         "사전 조사 통과 후 공개 논문 딥리서치를 거쳐 계획을 제안합니다. 환자나 기관 정보는 넣지 마세요.")
     text = text.replace("      label: 집중해서 비교할 임상 질문과 범위",
                         "      label: 집중해서 비교할 임상 질문과 범위\n"

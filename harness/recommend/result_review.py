@@ -53,9 +53,10 @@ def label(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     if path.name == "comment.md":
         link = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-        text = f"연구 결과 PR #{os.environ['PR_NUM']}이 열렸습니다. [첫 보고서 내려받기]({link})\n\n{NOTICE}\n"
+        text = f"연구 결과 PR #{os.environ['PR_NUM']}이 열렸습니다. [실행 기록]({link})\n\n{NOTICE}\n"
     else:
         text = text.replace("## 연구 결과와 독립 검증 보고", "## 연구 결과와 코드 검사 보고")
+        text = text.replace("ELI5 6단계, 대시보드에서 전체 내용 확인", "[0]~[6], 이 PR의 paper-dive.json에서 전체 내용 확인")
         text = text.replace("### 4. 독립 검증 결과:", "### 4. 코드 검사 결과:")
         text = text.replace("## 3. 독립 검증 (STEP 04b)", "## 3. 코드 검사 (STEP 04b)")
         text = text.replace("이 PR을 Merge하는 것은 검증된 연구 결과", "이 PR을 Merge하는 것은 연구 결과")

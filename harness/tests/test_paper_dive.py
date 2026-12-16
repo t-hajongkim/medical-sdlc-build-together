@@ -21,12 +21,13 @@ def _candidates(tmp_path):
 
 def _ai_dive():
     return {
-        "issue_number": 3, "generated_by": "ai-deep-dive", "title": "T", "url": "u", "scope": "공개 초록만",
+        "issue_number": 3, "generated_by": "ai-deep-dive", "title": "T", "url": "https://openalex.org/W1", "scope": "공개 초록만",
+        "overview5": ["배경", "질문", "과정", "관찰", "한계"], "paper_results": "원문에서 확인하지 못함",
         "sources": [{"label": "OpenAlex", "url": "https://api.openalex.org/works/W1"}],
         "eli5": {
             "goal": "g",
             "flow": {"input": "영상", "process": ["전처리", "분류"], "output": "위험도"},
-            "steps": [{"title": "전처리", "kid": "k", "expert": "e"}],
+            "steps": [{"title": name, "kid": "쉬운 설명", "expert": "전문가 설명"} for name in ("전처리", "분류")],
             "why": [{"alternative": "규칙 기반", "comparison": "c"}],
             "failures": [{"case": "저선량", "reason": "r"}],
             "summary5": ["1", "2", "3", "4", "5"],
@@ -51,7 +52,7 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
     doc = _ai_dive()
     original = {k: doc[k] for k in ("title", "url", "issue_number")}
     original["generated_by"] = "placeholder"
-    fields = {k: doc[k] for k in ("scope", "eli5", "sources")}
+    fields = {k: doc[k] for k in ("scope", "eli5", "sources", "overview5", "paper_results")}
     fields.update(summary="요약", diffs=[], requirements=[])
     if fault == "wrong_issue":
         original["issue_number"] = 4
