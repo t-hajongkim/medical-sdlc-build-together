@@ -38,7 +38,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시하고 진행 댓글을 갱신한다. 자동 Merge하지 않는다.
   5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
-## 4. `.github/workflows/research-run.yml` (STEP 04~06 딥리서치, 고정 모델 비교, 독립 검증 -> GATE 3)
+## 4. `.github/workflows/research-run.yml` (STEP 04~06 승인 집계와 고정 모델 평가, 코드 검사 및 사람 검토 → GATE 3)
 - **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
@@ -53,19 +53,19 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
      - 모델 OFF: `execution-result.json` (`status: "not_applicable"`) 기록
   5. **선택 논문 자리 표시본과 자동 검사:**
      - `harness.core.paper_dive.write_placeholder`로 `paper-dive.json` 자리 표시본(`generated_by: placeholder`) 생성: 고른 논문의 공개 초록, `diffs`(`ok: true/false`), 나머지 후보의 Introduction 수준 소개(`other_candidates`)
-     - `verification.json`에는 **실제로 수행한 검사 결과만** 기록한다. 고정값 `passed: true` 금지.
+     - `verification.json`에는 **실제로 수행한 검사 결과만** 기록한다. 고정값 `passed: true` 금지. 독립 AI 검증이 아니며 수치, 근거, 해석은 사람이 검토한다.
        - `v-scope`: 계획의 이슈 번호와 승인 쿼리 이름이 실행 내용과 일치하는가
        - `v-privacy`: 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
        - `passed`는 위 검사가 모두 통과일 때만 `true`, 실패 항목은 `blocking_issues`에 기록
   6. **비공개 오프라인 대시보드 생성과 업로드:**
-     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (요약표, 후보 논문 21편, `paper-dive.json`, `figure.svg` 자동 인라인)
+     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (존재하는 결과 파일과 임시 논문 소개를 묶는다. 후보 수는 고정하지 않는다.)
      - `uses: actions/upload-artifact@v4` (이름: `research-report-<이슈 번호>`, 비공개 아티팩트 전용)
   7. **한국어 상세 GATE 3 PR 열기와 Issue 댓글:**
      - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --artifact-name research-report-<이슈> --out "$RUNNER_TEMP/pr.md"`
      - 본문 끝에 `Closes #<이슈 번호>`를 덧붙여 결과 PR 머지 시 원본 Issue가 자동으로 닫히게 한다
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
      - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
-  8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 어느 단계든 실패하면 원본 Issue에 실패한 단계, 원인 종류, 다음 할 일, 실행 기록 링크를 댓글로 단다. 수동 실행에서 이슈 번호 확인이 실패한 경우에도 입력한 번호의 Issue에 댓글을 단다.
+  8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 요청 Issue가 확인된 뒤 실패하면 해당 Issue에 단계, 다음 행동과 실행 링크를 안내한다. 번호를 확인하지 못한 경우 Actions 기록을 확인한다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - **역할:** `workflow_dispatch` 입력 `issue_number`, 선택 `pr_number`, 선택 `branch`. `branch`(없으면 기본 브랜치)를 체크아웃해 `paper-dive check` -> `bundle` -> `upload-artifact`(덮어쓰기). `pr_number`가 있으면 `pr-body result`로 PR 본문을 다시 쓰고, AI 딥리서치 결과면 Issue에 댓글을 단다. `research-deep-dive`가 끝날 때 자동으로 부르고, 사람이 수동으로 돌려도 된다.

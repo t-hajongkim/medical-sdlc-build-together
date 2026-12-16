@@ -12,7 +12,7 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 
 1. **짧은 인사나 한 줄로 자연스럽게 시작 (첫 턴 도구 호출 최소화):**
    - `안녕`, `같이 만들어줘`, `영상의학과 연구를 준비할게요` 한 줄이면 충분합니다. 공통 필독 문서와 기본 브랜치의 `data/data-source.json` 연결 상태, `research/analysis/_profile/data-profile.json` 승인 여부, 열린 PR, 기존 `research/config.json`과 같은 세션을 읽기 전용으로 확인합니다. 자료를 제시한 뒤 첫 미결정 하나만 묻습니다.
-   - 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
+   - 원본 템플릿에서는 Actions를 켜거나 실행하지 않습니다. 실습은 Private 복사본에서 Pages를 끄고 `Setup check`를 확인한 뒤 진행합니다. 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
 2. **한 화면에 결정 하나 (A/B/C/D 선택형):**
    - 매 턴마다 **현재 상황 1줄 + 추천 이유 1줄 + 선택지 2~4개**만 제시합니다.
    - 의미 있는 선택지가 2개면 `A / B`만 쓰고 억지로 `D`까지 채우지 않습니다.
@@ -62,8 +62,11 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 flowchart LR
   P[승인된 요약표] --> B[계획 승인 후 단일 Draft]
   B --> M[독립 검수와 CI 후 Merge]
-  M --> R[논문 추천] --> I[의료진 선택 Issue] --> G[계획 PR 승인]
-  G --> Q[승인 집계와 고정 모델] --> V[검증 결과 PR] --> O[비공개 보고서]
+  M --> R[후보 추천과 반영 확인] --> I[의료진 선택 Issue] --> S[선택 논문 사전 조사]
+  S -->|자료 부족| W[원 Issue 안내 후 보류]
+  S -->|가능 범위 확인| G[계획 PR]
+  G -->|사람이 Merge| Q[승인 집계와 고정 모델] --> V[코드 검사와 결과 PR]
+  V --> O[딥리서치와 보고서 갱신 확인] --> H[사람이 결과 검토]
 ```
 
 마지막에는 조립 여부만 묻습니다. **이 계획대로 조립해 주세요**라는 명시적 동의 또는 같은 문구의 버튼만 승인으로 봅니다. 다른 선택은 `계획 수정` / `보류`입니다. 글자 하나, 침묵, `Approve once`는 승인이 아닙니다.
@@ -73,20 +76,20 @@ flowchart LR
 1. **단일 Draft PR에 실행 틀 조립:** 승인된 계획과 동의 근거를 `research/specs/decisions.md`에 추가하고 계약과 테스트를 먼저 확인합니다. `python -m harness.core check-target <target>`으로 승인 경로를 1회 점검합니다(D는 `none`). 실패하면 중단합니다. `build-research`의 검색 설정을 저장합니다.
    - 실제 논문 수집이나 최종 연구 실행은 완성된 워크플로(Run Pipeline)에서 수행하며, Build 단계는 **실행 틀 조립**에 집중합니다.
    - 내장 데모와 지원 비교를 선택했고 모델이 A 또는 D이면 `research/config.json`에 `comparison_preset`과 `fixed_model`을 저장합니다. **`python -m harness.demo_model.prepare_build`** 한 번으로 승인받을 집계 SQL, 내장 모델 연결 스크립트(A만), 실행 틀 5개를 조립합니다. SQL과 `.sh`를 다시 작성하지 않습니다.
-   - 실제 데이터, 지참 모델, 범위 밖 비교는 자동으로 데모로 바꾸지 않습니다. 승인 쿼리와 모델 연결(사용 시)을 준비하고 **`python -m harness.recommend.scaffold research/config.json`**으로 실행 틀 5개를 생성합니다. D-036 모듈이 없으면 보류하며 기존 `scaffold-workflows`로 대체하지 않습니다.
+   - 실제 데이터, 지참 모델, 범위 밖 비교는 자동으로 데모로 바꾸지 않습니다. `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 승인 조회, 필요한 모델 연결을 준비합니다. **`python -m harness.recommend.scaffold research/config.json`**으로 실행 틀 5개를 생성합니다. 두 조립 경로 모두 D-036 추천과 D-037 사전 조사 모듈 및 `recommend-review`, `paper-probing`의 소스와 컴파일된 lock을 확인합니다. 빠졌으면 보류하며 기존 `scaffold-workflows`로 대체하지 않습니다.
    - 연결이 끊겼다가 재개되면 새 PR을 중복 생성하지 않고 기존 세션과 기존 Draft PR에 이어서 작업합니다.
 2. **완료 직전 독립 검수 자동 호출 및 Build 단계 종료:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.
    - 서브에이전트 미지원 환경에서는 `medical-sdlc-reviewer.agent.md` 체크리스트로 자가 점검하고, PR 본문에 **"독립 리뷰 미수행 (자가 점검)"**을 명시합니다.
    - `NEEDS_FIX`는 수정 후 재검수하고 `CANNOT_JUDGE`는 근거를 보완합니다. 실제 생성 파일 5개, 테스트 결과, 검수와 최신 CI 상태를 구분합니다. 미실행·미구현은 완료로 쓰지 않습니다.
-   - **Build 단계 종료선:** Merge 전에 `instructions-run.md`와 다음 행동을 안내합니다. Merge 후 추가 채팅 없이 `Research collect`의 추천 결과를 확인하고 의료진이 논문을 선택해 Issue를 등록한 뒤 계획·결과 PR을 검토합니다. 실제 결과가 없으면 성공이나 링크를 지어내지 않습니다.
+   - **Build 단계 종료선:** Merge 전에 `instructions-run.md`를 안내합니다. 설정 반영 후 추가 채팅 없이 구축 PR 댓글에서 첫 추천을 확인합니다. 반영된 후보의 **이 논문으로 분석 요청**으로 Issue를 제출하고 사전 조사 결과를 기다립니다. 보류 시 원 Issue의 안내를 따릅니다. 계획을 사람이 Merge한 뒤에만 본 분석을 시작합니다. GATE 3은 코드 검사와 사람 검토이며 독립 AI 검증이 아닙니다. 딥리서치 반영 후 최신 보고서 링크를 확인합니다. 실제 결과가 없으면 성공이나 링크를 지어내지 않습니다.
 
 ## 단계별 참고 Skill
 
 - 요구사항과 진료과 정의: `.github/skills/define-requirements/SKILL.md`
 - 데이터 선택과 요약 확인: `.github/skills/connect-data/SKILL.md`
 - STEP 02 후보 논문(Candidate) 선제시: `.github/skills/build-research/SKILL.md`
-- STEP 03~04 설계, 승인 쿼리, 딥다이브와 독립 검증: `.github/skills/build-analysis/SKILL.md`
+- STEP 03~04 사전 조사, 승인 조회와 코드 검사: `.github/skills/build-analysis/SKILL.md`
 - STEP 05 고정 모델과 `.sh` 변환 스크립트(모델 선택 시): `.github/skills/build-model/SKILL.md`
 - STEP 06 나란히 비교 리포트: `.github/skills/build-report/SKILL.md`
 
