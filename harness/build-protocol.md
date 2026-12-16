@@ -2,11 +2,19 @@
 
 이 문서는 의료진과 AI가 STEP 02 이후 연구 파이프라인을 함께 만드는 표준 절차입니다.
 
-개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다. 저장소 API(`GET /repos/{owner}/{repo}`)에서 공개 범위와 `has_pages=false`를 확인합니다. 이때 `/pages`의 404만으로 중단하지 않습니다. 404 자체는 꺼짐의 증거가 아닙니다. 상태 미확인 또는 Pages 활성화 시 보류하고 설정은 바꾸지 않습니다.
+개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요하지 않습니다.
 
-Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 일치하고 데이터 선택 PR과 해당 요약표 PR이 모두 반영됐으면 Private 전환 없이 구축을 이어갑니다. 이름이나 `type`만으로 승인하지 않습니다. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
+Public 실습에서는 GitHub Pages를 웹 대시보드 게시에 사용합니다. Source는 GitHub Actions입니다. Pages 활성화를 이유로 Build와 Run을 중단하지 않습니다.
 
-Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+Build 질문 및 임시 합의 과정에서는 외부 웹 검색이나 URL 접속을 수행하지 않습니다. 저장소 내부의 진료과별 기본 목록을 활용합니다. 외부 출처 검증과 웹 게시 환경 준비는 최종 계획 승인 이후 Build 마무리 단계에서 수행합니다.
+
+Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영된 경우에만 연구 실행을 허용합니다. 이름이나 `type`만으로 승인하지 않습니다.
+
+Run 단계에서는 실제 논문 수집, 사전 조사, 분석 및 결과 검토를 수행합니다. 결과 PR이 검토 및 병합되면 공개 허용 집계만 GitHub Pages에 자동 게시하고 원 Issue에 대시보드 링크를 제공합니다.
+
+기관 자료와 출처 미확인 자료는 Public에서 금지합니다. 실제 병원 데이터는 별도 Private 저장소에서 Pages를 꺼 두고 처리합니다.
+
+Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 개별 영상, 행, 점수와 민감정보는 공개하거나 외부 AI에 전송하지 않습니다. 사람의 계획 승인과 결과 검토는 그대로 유지합니다.
 
 ## 1. Build-time(제작)과 Runtime(실제 연구)의 분리
 
