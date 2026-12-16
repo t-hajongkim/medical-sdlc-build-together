@@ -12,7 +12,8 @@ from jsonschema import Draft202012Validator
 
 from harness.core.capability import check_build_time_target
 from harness.core.gates import verify_approved_execution
-from harness.core.papers import resolve_search_plan
+from harness.recommend.papers import resolve_search_plan
+from harness.recommend import scaffold
 from harness.core.query import check_publishability, load_query
 from harness.demo_model.baseline import MODEL_NAME, run_demo_baseline
 from harness.demo_model.prepare_build import prepare_build
@@ -110,6 +111,9 @@ def test_build_plan_approval_precedes_assembly():
             assert rule in text, (path, rule)
     builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
     assert builder.index("**연구 목적") < builder.index("**비교 기준") < builder.index("**첫 모델 질문")
+    order = ["**데이터 확인", "**진료과", "**연구 목적", "**비교 기준", "**학술지", "**수집 주기", "**첫 모델 질문", "## 종합 계획"]
+    positions = [builder.index(label) for label in order]
+    assert positions == sorted(positions)
     assert builder.index("```mermaid") < builder.index("이 계획대로 조립해 주세요") < builder.index("check-target")
     assert "python -m harness.recommend.scaffold research/config.json" in builder
     for skill in ("define-requirements", "build-model", "build-research", "build-analysis", "build-report"):
@@ -185,6 +189,48 @@ def demo_build(tmp_path):
     config = tmp_path / "research" / "config.json"
     config.parent.mkdir()
     return config
+
+
+def test_build_preflight_detects_manual_label_step_before_run(demo_build):
+    root = demo_build.parent.parent
+    cfg = {"specialty": "영상의학과", "comparison_preset": "sex", "research_question": "성별로 비교합니다.",
+           "fixed_model": {"name": "none", "target": "none"}}
+    demo_build.write_text(json.dumps(cfg), encoding="utf-8")
+    prepare_build(root)
+    scaffold.check_build(root)
+    run = root / ".github/workflows/research-run.yml"
+    original = _read_text(run)
+    marker = "          python -m harness.recommend.result_review label"
+    line = original[:original.index(marker)].count("\n") + 1
+    changed = original.replace(marker, "          python label_code_checks.py\n" + marker, 1)
+    run.write_text(changed, encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"research-run.yml:{line}.*harness.recommend.scaffold"):
+        scaffold.check_build(root)
+    assert _read_text(run) == changed
+    run.write_text(original.rstrip("\n"), encoding="utf-8")
+    with pytest.raises(ValueError, match="research-run.yml:"):
+        scaffold.check_build(root)
+    run.unlink()
+    with pytest.raises(ValueError, match="research-run.yml"):
+        scaffold.check_build(root)
+
+
+def test_build_preflight_checks_approved_demo_inputs(demo_build):
+    root = demo_build.parent.parent
+    cfg = {"comparison_preset": "view", "research_question": "촬영 방향 비교",
+           "fixed_model": {"name": MODEL_NAME, "target": "github-actions-cpu"}}
+    demo_build.write_text(json.dumps(cfg), encoding="utf-8")
+    prepare_build(root)
+    scaffold.check_build(root)
+    saved = json.loads(_read_text(demo_build))
+    for key, value in (("comparison", {"column": "age"}), ("fixed_model", {"name": "none", "target": "github-actions-cpu"})):
+        demo_build.write_text(json.dumps(saved | {key: value}), encoding="utf-8")
+        with pytest.raises(ValueError, match="config.json"):
+            scaffold.check_build(root)
+    demo_build.write_text(json.dumps(saved), encoding="utf-8")
+    (root / "research/queries/demo_cohort_by_view.sql").write_text("SELECT 1", encoding="utf-8")
+    with pytest.raises(ValueError, match="demo_cohort_by_view.sql"):
+        scaffold.check_build(root)
 
 
 @pytest.mark.parametrize(("preset", "column", "expected"), [
@@ -372,6 +418,10 @@ def test_cli_verify_execution_and_check_publish(tmp_path, capsys):
 def test_generated_research_workflows_have_no_empty_stubs_or_missing_fetch_data():
     """Build Together 로 생성된 research-*.yml 이 필수 단계를 빠뜨리지 않았는지 CI 에서 자동 검사한다."""
     wf_dir = REPO_ROOT / ".github" / "workflows"
+    if (REPO_ROOT / "research/config.json").exists() or any(
+        (wf_dir / f"research-{name}.yml").exists() for name in ("collect", "plan", "run", "report")
+    ):
+        scaffold.check_build(REPO_ROOT)
     collect = wf_dir / "research-collect.yml"
     if collect.is_file():
         txt = _read_text(collect)

@@ -8,11 +8,57 @@ from datetime import datetime, timezone
 from http.client import HTTPException
 from itertools import zip_longest
 from pathlib import Path
-from urllib.parse import urlencode, unquote
+from urllib.parse import urlencode, unquote, urlsplit
 
 from harness.core.papers import (
-    ATOM_NS, _http_get, parse_arxiv_response, parse_openalex_response, resolve_search_plan,
+    ATOM_NS, SPECIALTY_PRESETS, _dedup_keep_order, _http_get, parse_arxiv_response, parse_openalex_response,
+    resolve_search_plan as preset_plan,
 )
+
+
+def resolve_search_plan(config: dict) -> dict:
+    specialty = config.get("specialty") or ""
+    preset = config.get("preset")
+    if not isinstance(specialty, str) or re.search(r'[\x00-\x1f"$`\\]', specialty):
+        raise ValueError("검색 분야는 한 줄의 공개 명칭으로 입력하세요.")
+    if preset != "custom":
+        if "search_sources" in config or "specialty_en" in config or (preset and preset not in SPECIALTY_PRESETS):
+            raise ValueError("검색 설정을 확인하세요. 새 분야는 preset: custom으로 지정하세요.")
+        if specialty and (not preset or preset == "medical-ai"):
+            aliases = {v["label"].lower(): k for k, v in SPECIALTY_PRESETS.items()}
+            aliases.update({"영상의학": "radiology", "cxr": "radiology", "흉부 x선": "radiology",
+                            "thoracic surgery": "thoracic-surgery", "심장내과": "cardiology",
+                            "응급의학과": "emergency-icu", "중환자의학": "emergency-icu", "medical ai": "medical-ai"})
+            key = specialty.strip().lower()
+            resolved = aliases.get(key, key)
+            if resolved not in SPECIALTY_PRESETS or (preset and resolved != preset):
+                raise ValueError("검색 분야 미등록: Builder에서 분야별 공개 근거와 검색 목록을 확인하세요.")
+            preset = resolved
+        return preset_plan(config | {"preset": preset})
+
+    english = config.get("specialty_en")
+    if not specialty.strip() or not isinstance(english, str) or not re.search("[A-Za-z]", english):
+        raise ValueError("검색 분야명과 확인한 영문명이 필요합니다.")
+    plan = {"specialty": specialty.strip(), "preset": "custom"}
+    sources = config.get("search_sources")
+    terms = [english]
+    for key, field in (("venues", "journals"), ("conferences", "conferences"), ("keywords", "keywords")):
+        values = []
+        for name in (key, "extra_" + key):
+            entries = config.get(name, [])
+            if not isinstance(entries, list) or any(not isinstance(s, str) or not s.strip() or
+                                                    re.search(r'[\x00-\x1f"]', s) for s in entries):
+                raise ValueError(f"검색 설정 {name}: 비어 있지 않은 명칭 목록이 필요합니다.")
+            values.extend(entries)
+        if not values:
+            raise ValueError(f"검색 설정 {key}: 공개 근거를 확인한 후보가 없습니다. Builder에서 확인하세요.")
+        plan[field] = _dedup_keep_order(values)
+        terms.extend(plan[field])
+    for term in terms:
+        url = sources.get(term) if isinstance(sources, dict) else None
+        if not isinstance(url, str) or not re.fullmatch(r"https://[^\s]+", url) or not urlsplit(url).hostname:
+            raise ValueError("검색 근거 누락: 영문명과 각 학술지·학회·키워드의 공개 출처를 Builder에서 확인하세요.")
+    return plan
 
 
 def _norm(value: str) -> str:
@@ -119,7 +165,8 @@ def _openalex(plan, limit, get):
 def _arxiv(plan, limit, get):
     topic = _terms(plan["keywords"], "all:")
     conferences = _terms(plan["conferences"], "co:")
-    query = f"({topic}) AND (({conferences}) OR cat:cs.CV OR cat:q-bio.* OR cat:eess.IV)"
+    query = (f"({topic}) AND ({conferences})" if plan["preset"] == "custom" else
+             f"({topic}) AND (({conferences}) OR cat:cs.CV OR cat:q-bio.* OR cat:eess.IV)")
     params = urlencode({"search_query": query, "max_results": limit, "sortBy": "submittedDate",
                         "sortOrder": "descending"})
     root = ET.fromstring(get("https://export.arxiv.org/api/query?" + params))

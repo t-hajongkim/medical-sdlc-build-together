@@ -19,6 +19,53 @@ CFG = {"preset": "radiology", "keywords": ["one", "two", "three"],
        "extra_conferences": ["CVPR", "CustomConf"], "fixed_model": {"name": "ZeroR"}}
 
 
+CUSTOM = {"preset": "custom", "specialty": "피부과", "specialty_en": "Dermatology",
+          "venues": ["Skin Journal"], "conferences": ["SkinConf"], "keywords": ["eczema"],
+          "extra_keywords": ["dermatitis"], "search_sources": {
+              name: "https://example.org/dermatology" for name in
+              ("Dermatology", "Skin Journal", "SkinConf", "eczema", "dermatitis")}}
+
+
+def test_custom_build_reaches_all_collectors_without_generic_defaults(tmp_path):
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps(CUSTOM), encoding="utf-8")
+    scaffold_workflows(cfg, root=tmp_path)
+    queries = []
+
+    def get(url):
+        queries.append(str(parse_qs(urlsplit(url).query)))
+        if "openalex" in url:
+            return json.dumps({"results": [{"id": f"W{i}", "title": f"Study {i}",
+                    "primary_location": {"source": {"display_name": name}}}
+                    for i, name in enumerate(("Nature Medicine", "Skin Journal"))]})
+        if "arxiv" in url:
+            return '<feed xmlns="http://www.w3.org/2005/Atom"/>'
+        return '{"esearchresult":{"idlist":[]}}'
+
+    doc = papers.collect(json.loads(cfg.read_text(encoding="utf-8")), [], 5, get)
+    assert [item["id"] for item in doc["candidates"]] == ["openalex:W1"]
+    assert doc["specialty"] == "피부과" and doc["venues"] == ["Skin Journal", "SkinConf"]
+    assert len(queries) == 3 and all("eczema" in q and "dermatitis" in q for q in queries)
+    assert "SkinConf" in queries[1] and "Skin Journal" in queries[2]
+    assert all(x not in str(queries) for x in ("clinical AI", "Nature Medicine", "MICCAI", "cs.CV", "example.org"))
+
+
+@pytest.mark.parametrize("key, preset", papers.SPECIALTY_PRESETS.items())
+def test_existing_specialty_label_without_preset(key, preset):
+    plan = papers.resolve_search_plan({"specialty": preset["label"]})
+    assert plan["preset"] == key and plan["keywords"] == preset["keywords"]
+
+
+@pytest.mark.parametrize("config", [{"specialty": "피부과"}, {"preset": "typo"}, {"specialty": "Neurosurgery"},
+                                    {"specialty_en": "Dermatology"}, {"preset": "medical-ai", "specialty": "피부과"},
+                                    CUSTOM | {"search_sources": {}}, CUSTOM | {"keywords": "eczema"},
+                                    CUSTOM | {"venues": []}, CUSTOM | {"specialty_en": ""},
+                                    CUSTOM | {"preset": "medical-ai"}])
+def test_unconfirmed_search_fails_before_any_provider_request(config):
+    with pytest.raises(ValueError, match="검색"):
+        papers.collect(config, [], 5, lambda _: pytest.fail("unconfirmed search"))
+
+
 def test_sources_and_filters():
     urls = []
 

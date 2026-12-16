@@ -12,11 +12,10 @@ import jsonschema
 
 from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
-from harness.core.scaffold import _research_run_workflow
 from harness.demo_model.baseline import MODEL_NAME
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
-from harness.recommend.scaffold import EXTRA, FOCUS, _guard_run
+from harness.recommend.scaffold import EXTRA, FOCUS, check_run
 
 CONTRACTS = Path(__file__).resolve().parents[1] / "contracts"
 PROFILE = Path("research/analysis/_profile/data-profile.json")
@@ -324,9 +323,7 @@ def main() -> None:
         raise ValueError("요청 Issue 불일치")
     if mode == "verify":
         verify_merge(base, num)
-        expected = _guard_run(_research_run_workflow(read(CONFIG)))
-        if Path(".github/workflows/research-run.yml").read_text(encoding="utf-8") != expected:
-            raise ValueError("고정 실행 틀과 현재 연구 설정이 다릅니다.")
+        check_run(read(CONFIG))
         saved = read(base / "plan.json")
         probe = read(base / "probing.json")
         request, plan, meta = prepare(issue, saved["created_at"], probe["basis"].get("resume_comment", ""))

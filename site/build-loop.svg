@@ -16,13 +16,13 @@
     <text class="step" x="32" y="114">01　대화 시작</text>
     <text x="261" y="114">Agents에서 medical-sdlc-builder를 선택하고 “같이 만들어줘”를 입력합니다.</text>
     <text class="step" x="32" y="186">02　조건 선택</text>
-    <text x="261" y="186">목적과 비교 기준을 차례로 정합니다. 첫 실습은 제공 데모와 ZeroR을 추천합니다.</text>
+    <text x="261" y="186">분야 → 목적과 비교 기준 → 학술지·학회와 검색어 → 수집 주기 → 모델과 실행 환경</text>
     <text class="step" x="32" y="258">03　조립 허락</text>
     <text class="button" x="261" y="258">“이 계획대로 조립해 주세요”</text>
     <text x="561" y="258">계획과 흐름도에 동의한 뒤에만 답합니다.</text>
     <text class="step" x="32" y="330">04　검사 허용</text>
     <text class="button" x="261" y="330">Approve workflows to run</text>
-    <text x="561" y="330">검수 내용을 읽고, 요청이 뜨면 허용합니다.</text>
+    <text x="561" y="330">표준본과 대조합니다. 요청이 뜨면 허용하세요.</text>
     <text class="step" x="32" y="402">05　구축 PR 반영</text>
     <text class="button" x="261" y="402">Merge pull request</text>
     <text x="561" y="402">최신 검사 통과 후 반영하면 추천이 시작됩니다.</text>
