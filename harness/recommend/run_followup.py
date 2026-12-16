@@ -160,14 +160,24 @@ def api(path: str, *, token: str = "", payload: dict | None = None) -> dict:
     return json.loads(subprocess.check_output(args, env=env, input=json.dumps(payload).encode() if payload else None))
 
 
-# GATE 0 copies this exact Git blob. Keep result-review.md in sync.
+# GATE 0 copies this exact Git blob. Keep checkout-free review workflows in sync.
 DEMO_BLOB = "f99e64ed2e2b1e31558310d310030af3a7cb6ecf"
+
+
+def is_public_demo(root, project, read):
+    if project.get("private") is True and project.get("visibility") != "public":
+        return False
+    if (project.get("private") is not False or project.get("visibility") != "public"
+            or project.get("has_pages") is not False
+            or read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB):
+        raise ValueError("Public 실습은 Pages가 꺼져 있고 main에 제공 데모가 확인된 경우만 지원합니다.")
+    return True
 
 
 def check_repository(root, read):
     project = read(root)
-    if project.get("private") is not True:
-        raise ValueError("Private 저장소만 지원합니다.")
+    if is_public_demo(root, project, read):
+        return False
     if project.get("has_pages") is False:
         return False
     if (project.get("has_pages") is not True or

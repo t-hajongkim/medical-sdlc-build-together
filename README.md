@@ -8,9 +8,13 @@
 
 **[처음 시작하기 → Part 1](instructions-build.md)**　|　[이미 구축했다면 → Part 2](instructions-run.md)
 
-> 원본은 배포용이라 **Actions가 꺼져 있습니다.** 원본에서 켜지 마세요. **Use this template → Create a new repository → Private**로 복사하고, 내 저장소에서만 진행하세요. 처음에는 Pages를 끕니다. 환자 원본과 접속 정보는 채팅이나 GitHub에 올리지 마세요.
+> 원본은 배포용이라 **Actions가 꺼져 있습니다.** 원본에서 켜지 마세요. **Use this template → Create a new repository → Public**을 선택하고 Pages는 꺼 두세요. 개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다.
+>
+> Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
+>
+> Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
 
-**[연구 현황 보기](instructions-run.md#research-atlas)** — 내장 합성 데모의 접근 제한 Pages에서 최근 추천 최대 20편을 검색하고 원 Issue와 검토 요청으로 이동할 수 있습니다. Pages 없이도 추천함과 Issue를 사용할 수 있습니다. 비공개 다운로드는 전체 화면이 아니라 사람이 반영한 **연구 한 건의 최종 결과**입니다.
+**[연구 현황 보기](instructions-run.md#research-atlas)** — Private 데모의 접근 제한 Pages에서 최근 추천 최대 20편을 검색하고 원 Issue와 검토 요청으로 이동할 수 있습니다. Pages 없이도 추천함과 Issue를 사용할 수 있습니다. 결과 다운로드는 전체 화면이 아니라 사람이 반영한 **연구 한 건의 최종 결과**입니다.
 
 GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용을 검토하는 곳입니다. **Merge**를 누르면 검토한 내용이 최종 반영됩니다.
 
@@ -47,12 +51,12 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 
 ## 논문 딥리서치 읽기
 
-공개 원문을 확보하면 연구 배경부터 설계, 대안, 실험별 결과와 한계까지 [0]~[6] 순서로 읽을 수 있습니다. **논문 결과와 AI 해석을 구분**하고 `근거`에서 본문, 표, 그림의 발췌를 확인하세요. 원문을 확인하지 못하면 **초록 기반 제한 분석**으로 표시합니다. [결과 화면 안내](instructions-run.md#6-비공개-오프라인-대시보드-확인하기)
+공개 원문을 확보하면 연구 배경부터 설계, 대안, 실험별 결과와 한계까지 [0]~[6] 순서로 읽을 수 있습니다. **논문 결과와 AI 해석을 구분**하고 `근거`에서 본문, 표, 그림의 발췌를 확인하세요. 원문을 확인하지 못하면 **초록 기반 제한 분석**으로 표시합니다. [결과 화면 안내](instructions-run.md#6-오프라인-대시보드-확인하기)
 
 ## 주요 문서
 
 - **[instructions-build.md](instructions-build.md)**: Part 1. Build Together (저장소 준비, 데이터 요약, 채팅으로 실행 틀 조립과 1회 Merge)
-- **[instructions-run.md](instructions-run.md)**: Part 2. Run Pipeline (자유 논문 추천, 1편 선택, 딥리서치와 고정 모델 비교, 비공개 대시보드)
+- **[instructions-run.md](instructions-run.md)**: Part 2. Run Pipeline (자유 논문 추천, 1편 선택, 딥리서치와 고정 모델 비교, 오프라인 대시보드)
 - **[harness/contracts/research-workflow-blueprint.md](harness/contracts/research-workflow-blueprint.md)**: Run Pipeline 워크플로 표준 청사진
 - **[data/README.md](data/README.md)**: 가명화 기준과 `data-source.json` 작성 방법
 - **[harness/build-protocol.md](harness/build-protocol.md)**: Build-time과 Runtime 분리 절차

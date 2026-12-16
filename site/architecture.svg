@@ -38,13 +38,13 @@
     <text x="1234" y="320">의료진의 요약표 승인</text>
     <text x="324" y="320">Build Together</text>
     <text x="324" y="540">Run Pipeline</text>
-    <text x="1254" y="540">비공개 보고서와 검토 (GATE 3)</text>
+    <text x="1254" y="540">연구 보고서와 검토 (GATE 3)</text>
   </g>
   <rect x="30" y="92" width="242" height="136" fill="#faf9f8" stroke="#a19f9d" stroke-width="2" stroke-dasharray="5 4"/>
   <g text-anchor="middle">
     <path d="M143 120V114a8 8 0 0 1 16 0V120" fill="none" stroke="#605e5c" stroke-width="3"/>
     <rect x="139" y="119" width="24" height="17" rx="2" fill="#605e5c"/>
-    <text x="151" y="164" font-weight="bold">비공개 저장소</text>
+    <text x="151" y="164" font-weight="bold">내 복사본</text>
     <text x="151" y="192">환자 원본은 AI에</text>
     <text x="151" y="217">보내지 않습니다</text>
   </g>

@@ -3,12 +3,14 @@
 GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. 구축 PR을 반영하면 [Part 2. 연구 실행](instructions-run.md)으로 넘어가세요.
 화면을 누르면 크게 볼 수 있습니다. 저장소 이름과 번호는 본인 화면을 기준으로 보세요.
 
-> **원본 템플릿은 Actions를 켜지 않습니다.** 데모도 내 비공개(Private) 복사본에서만 진행하세요. 기관 자료는 기관의 승인을 먼저 받고, 환자 원본이나 접속 정보는 GitHub에 올리지 마세요.
+> **원본 템플릿은 Actions를 켜지 않습니다.** 개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다.
+>
+> Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
 
 ## 목차
 
 - [0. 전체 순서와 버튼 정리](#0-전체-순서와-버튼-정리)
-- [1. 내 비공개 저장소 만들기](#1-내-비공개-저장소-만들기)
+- [1. 내 저장소 만들기](#1-내-저장소-만들기)
 - [2. 기본 설정 확인 (처음 한 번만)](#2-기본-설정-확인-처음-한-번만)
 - [3. 환경 점검 실행하기 (Setup check)](#3-환경-점검-실행하기-setup-check)
 - [4. 데이터 고르기 (GATE 0)](#4-데이터-고르기-gate-0)
@@ -35,11 +37,11 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 |---|---|---|
 | **탭 1 (작업)** | 내 저장소의 Issues 또는 Pull requests | 데이터 선택, 검토 요청(PR) 확인, 최종 반영(Merge) |
 | **탭 2 (진행 확인)** | 같은 저장소의 Actions | 자동 작업 진행 상태 확인 |
-| **탭 3 (대화)** | 내 비공개 저장소의 **Agents 탭** | Builder의 질문에 답해 파이프라인 틀을 조립할 때 |
+| **탭 3 (대화)** | 내 저장소의 **Agents 탭** | Builder의 질문에 답해 파이프라인 틀을 조립할 때 |
 
 ---
 
-## 1. 내 비공개 저장소 만들기
+## 1. 내 저장소 만들기
 
 **현재 화면: 원본 템플릿 저장소**
 
@@ -49,11 +51,11 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 [![Use this template 메뉴에서 Create a new repository 선택](site/img/01-01-use-this-template.png)](site/img/01-01-use-this-template.png)
 
 3. **Owner**에서 본인 계정을 선택하고, **Repository name**에 공백 없는 이름을 적습니다 (예: `my-medical-sdlc`).
-4. 공개 범위를 반드시 **Private**로 선택한 뒤 **Create repository**를 누릅니다.
+4. 제공 데모로 실습할 때는 **Public**을 선택한 뒤 **Create repository**를 누릅니다.
 
-[![Private 비공개 저장소 생성 화면](site/img/01-02-create-private-repository.png)](site/img/01-02-create-private-repository.png)
+기관 자료는 이 실습 저장소에 추가하지 마세요.
 
-여기부터는 원본이 아니라 방금 만든 **내 비공개 저장소**에서 진행합니다.
+여기부터는 원본이 아니라 방금 만든 **내 저장소**에서 진행합니다.
 
 ---
 
@@ -76,8 +78,8 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 
 **현재 화면: 내 저장소 -> Settings -> Pages**
 
-1. 처음에는 Pages를 끕니다. 실제 자료나 합성 여부가 확인되지 않은 자료는 계속 꺼 두세요.
-2. 내장 합성 데모만 사용한 경우 구축 후 [접근 제한 연구 현황](instructions-run.md#research-atlas)을 선택할 수 있습니다. 저장소가 Private이어도 사이트는 공개될 수 있습니다. 접근 제한이 지원되지 않으면 **비공개 결과 파일**을 사용하세요.
+1. Pages가 꺼져 있는지 확인하세요. 실습을 위해 켤 필요가 없습니다.
+2. Builder는 저장소의 `has_pages=false`로 꺼짐을 확인합니다. 이 경우 Pages 화면이나 API가 404를 반환해도 그대로 진행합니다.
 
 [![GitHub Pages가 꺼져 있는 상태 확인](site/img/02-02-pages-disabled.png)](site/img/02-02-pages-disabled.png)
 
@@ -104,10 +106,10 @@ GitHub에서 데이터를 고르고 연구 절차를 한 번 설정합니다. �
 1. **New issue → 데이터 연결 (GATE 0)**
 2. `실제 데이터가 있나요?`에서 하나를 고릅니다.
    - 처음 실습한다면 `아니요 - 데모 데이터로 시작`을 고릅니다. 체크리스트는 비워 둡니다.
-   - 기관 자료를 쓴다면 `예 - 가명 처리한 내 데이터를 연결`을 고르고 6개 항목을 직접 확인해 모두 체크합니다.
+   - 기관 승인을 받은 별도 Private 저장소에서만 `예 - 가명 처리한 내 데이터를 연결`을 고르고 6개 항목을 직접 확인해 모두 체크합니다.
 3. 제목 앞의 `Connect data`를 유지하고 뒤에 `데모 실습`처럼 목적을 짧게 적습니다. **Submit new issue**를 누릅니다.
 
-[![합성 데모 데이터 선택 화면](site/img/04-02-select-synthetic-demo.png)](site/img/04-02-select-synthetic-demo.png)
+[![제공 데모 데이터 선택 화면](site/img/04-02-select-synthetic-demo.png)](site/img/04-02-select-synthetic-demo.png)
 
 **데모를 골랐다면** 원래 Issue의 댓글과 **Pull requests → Data: 데모 데이터로 시작**을 확인합니다. 선택한 데이터가 맞고 검사가 통과하면 **Merge pull request → Confirm merge**를 누릅니다. 이제 **Actions → Runtime profile**에서 요약표가 만들어지기를 기다립니다.
 
@@ -157,9 +159,9 @@ PR 본문의 표에서 아래 4가지를 확인합니다. 잘못된 값이나 �
 
 ## 6. Agents 채팅으로 우리 과 파이프라인 틀 조립하기
 
-1. 일반 Chat 대신 내 비공개 저장소 상단의 **Agents** 탭을 열고 `medical-sdlc-builder`를 선택합니다.
+1. 일반 Chat 대신 내 저장소 상단의 **Agents** 탭을 열고 `medical-sdlc-builder`를 선택합니다.
 
-[![내 비공개 저장소 Agents 탭에서 medical-sdlc-builder 선택](site/img/build-08-select-builder.png)](site/img/build-08-select-builder.png)
+[![내 저장소 Agents 탭에서 medical-sdlc-builder 선택](site/img/build-08-select-builder.png)](site/img/build-08-select-builder.png)
 
 2. `우리 과에 맞는 연구 환경을 만들어줘`라고 입력합니다.
 3. Builder가 승인된 데이터와 요약표, 이전 선택을 확인합니다. 기본 세 질문 중 미정이거나 바꾸려는 항목만 고르세요.
@@ -229,7 +231,9 @@ flowchart LR
 
 [![CI 실행 요약 화면의 연구 파이프라인 진행 현황 표](site/img/08-02-ci-pipeline-progress.png)](site/img/08-02-ci-pipeline-progress.png)
 
-> **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
+> Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+>
+> 실행 권한이 있는 경우 **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
 
 ---
 
@@ -237,7 +241,7 @@ flowchart LR
 
 | 상황 | 할 일 |
 |---|---|
-| `medical-sdlc-builder`가 안 보입니다 | 전역 링크 대신 **내 비공개 저장소 -> Agents 탭**에서 열었는지 확인합니다 |
+| `medical-sdlc-builder`가 안 보입니다 | 전역 링크 대신 **내 저장소 -> Agents 탭**에서 열었는지 확인합니다 |
 | 데이터 PR이 보이지 않습니다 | 원 Issue의 `Connect data` 제목과 댓글, **Actions → GATE 0 connect data**를 확인합니다. 내 데이터는 설명서 PR을 따로 준비합니다 |
 | 요약표 PR이 보이지 않습니다 | 데이터 설명서가 `main`에 반영됐는지 확인합니다. **Actions → Runtime profile**에서 대기 중이면 기다리고 실패하면 해당 단계의 기록을 확인합니다 |
 | 채팅이 멈춘 채 진행되지 않습니다 | `Needs attention`이 보이면 PR이 아니라 **Builder 세션 화면**에서 `Approve once` 대기인지 확인합니다. `Connection paused`면 재연결 후 같은 세션과 같은 PR로 이어갑니다 |

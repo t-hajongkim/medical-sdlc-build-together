@@ -1,4 +1,4 @@
-"""main의 추천 이력과 사람이 반영한 연구 결과만 비공개 HTML로 구성한다."""
+"""main의 추천 이력과 사람이 반영한 연구 결과만 HTML로 구성한다."""
 import base64
 import hashlib
 import json
@@ -17,7 +17,7 @@ from harness.recommend import inbox, probing, result_review
 from harness.recommend.dive import sections, validate_sections
 from harness.recommend.papers import is_correction
 from harness.recommend.review import AXES
-from harness.recommend.run_followup import api, pages, check_repository, DEMO_BLOB
+from harness.recommend.run_followup import api, pages, check_repository, is_public_demo, DEMO_BLOB
 
 BOT = "github-actions[bot]"
 DEMO = Path(__file__).parents[2] / "data/demo/data-source.json"
@@ -191,12 +191,13 @@ def reviewed_result(root, number, pr):
 
 def final_report(repo, pr_number, folder):
     root = f"repos/{repo}"
-    if api(root).get("private") is not True:
-        raise ValueError("최종 결과는 Private 저장소에서만 제공합니다.")
+    public = is_public_demo(root, api(root), api)
     pr = api(f"{root}/pulls/{pr_number}")
     match = re.fullmatch(r"research/result-([1-9]\d*)-\d+", pr["head"]["ref"])
     if not match or pr["number"] != pr_number or not approved(pr, repo, int(match[1])):
         raise ValueError("사람이 반영한 결과 PR을 확인하세요.")
+    if public and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") != DEMO_BLOB:
+        raise ValueError("결과 반영 시점의 제공 데모를 확인하세요.")
     number = int(match[1])
     data = reviewed_result(root, number, pr)
     folder.mkdir(parents=True, exist_ok=False)
@@ -243,7 +244,7 @@ def snapshot(repo):
             studies.append(study)
     return {"repo": url, "restricted": restricted, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "papers": candidates(inbox.batches(), url), "studies": studies, "collection": collection(root),
-            "environment": {"자료": "내장 합성 데모" if demo else "비공개 자료 · 외부 게시 금지",
+            "environment": {"자료": "제공 데모" if demo else "비공개 자료 · 외부 게시 금지",
                             "분야": cfg.get("specialty") or cfg.get("preset") or "미확인",
                             "비교 기준": AXES.get(cfg["comparison"]["column"], "승인된 비교 기준"),
                             "수집 주기 (UTC)": _collect_schedule(cfg)}}

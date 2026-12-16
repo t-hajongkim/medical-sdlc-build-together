@@ -27,7 +27,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: 비공개 저장소와 Pages 정책 확인
+      - name: 저장소 공개 범위와 Pages 정책 확인
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m harness.recommend.run_followup policy

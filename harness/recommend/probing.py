@@ -334,7 +334,7 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
 
 ```mermaid
 flowchart LR
-  A[선택 논문과 요약표] --> B[사람이 계획 승인] --> C[승인 집계와 고정 설정] --> D[결과 검토와 비공개 보고서]
+  A[선택 논문과 요약표] --> B[사람이 계획 승인] --> C[승인 집계와 고정 설정] --> D[결과 검토와 연구별 보고서]
 ```
 
 **예상 시각화** (결과 아님): {ai['visual']}

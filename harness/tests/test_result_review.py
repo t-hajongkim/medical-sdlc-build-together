@@ -96,6 +96,8 @@ def test_generated_review_is_separate(tmp_path):
     assert "fetch-data" not in str(job) and "pr merge" not in str(job)
     assert "result_review" not in str(run["run"].get("needs"))
     assert "result_review label" in str(run["run"])
+    assert "result_review check-public" in str(run["run"])
+    assert "result_review check-public" in (workflows / "research-report.yml").read_text(encoding="utf-8")
     assert "result_review label" in (workflows / "research-report.yml").read_text(encoding="utf-8")
     lock = Path(__file__).resolve().parents[2] / ".github/workflows/result-review.lock.yml"
     compiled = yaml.safe_load(lock.read_text(encoding="utf-8"))
@@ -153,6 +155,14 @@ def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_p
     review.save(base / "verification.json", {"issue_number": 8, "verified_at": "2026-01-01",
                 "target_file": "research/analysis/8/analysis.json", "passed": True, "blocking_issues": [],
                 "checks": [{"id": "v-scope", "category": "scope_compliance", "passed": True, "detail": "확인"}]})
+    review.check_public_result("8")
+    original_analysis = review.read(base / "analysis.json")
+    changed = review.read(base / "analysis.json")
+    changed["query_results"][0]["rows"][0]["score"] = 0.75
+    review.save(base / "analysis.json", changed)
+    with pytest.raises(ValueError):
+        review.check_public_result("8")
+    review.save(base / "analysis.json", original_analysis)
     sha = commit()
     review.save(base / "paper-dive.json", {"text": "PRIVATE"})
     updated = commit()

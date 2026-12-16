@@ -41,16 +41,23 @@ safe-outputs:
   noop:
     report-as-issue: false
 steps:
-  - name: 비공개 main 논문 요청 확인
+  - name: 저장소 정책과 main 논문 요청 확인
     env:
       GH_TOKEN: ${{ github.token }}
       PLAN_RUN: ${{ github.event.inputs.plan_run }}
       ATTEMPT: ${{ github.event.inputs.attempt }}
     run: |
+      set -euo pipefail
       [[ "$PLAN_RUN" =~ ^[0-9]+$ && "$ATTEMPT" =~ ^[0-9]+$ ]]
       test "$GITHUB_REF" = refs/heads/main
+      repo="repos/$GITHUB_REPOSITORY"
+      policy="$(gh api "$repo")"
+      if ! jq -e '.private == true and .visibility != "public"' <<<"$policy" >/dev/null; then
+        jq -e '.private == false and .visibility == "public" and .has_pages == false' <<<"$policy" >/dev/null
+        test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
+      fi
       test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAN_RUN" \
-        --jq ".repository.private == true and .path == \".github/workflows/research-plan.yml\" and .head_branch == \"main\" and .status == \"in_progress\" and .run_attempt == $ATTEMPT")" = true
+        --jq ".path == \".github/workflows/research-plan.yml\" and .head_branch == \"main\" and .status == \"in_progress\" and .run_attempt == $ATTEMPT")" = true
   - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
     with:
       github-token: ${{ github.token }}

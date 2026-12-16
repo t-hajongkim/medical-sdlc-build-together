@@ -38,7 +38,7 @@ safe-outputs:
   noop:
     report-as-issue: false
 steps:
-  - name: 비공개 저장소와 현재 실행 확인
+  - name: 저장소 정책과 현재 실행 확인
     env:
       GH_TOKEN: ${{ github.token }}
       RUN: ${{ github.event.inputs.result_run }}
@@ -49,7 +49,11 @@ steps:
       test "$GITHUB_REF" = refs/heads/main
       repo="repos/$GITHUB_REPOSITORY"
       policy="$(gh api "$repo")"
-      jq -e '.private == true and (.has_pages | type == "boolean")' <<<"$policy" >/dev/null
+      if ! jq -e '.private == true and .visibility != "public"' <<<"$policy" >/dev/null; then
+        jq -e '.private == false and .visibility == "public" and .has_pages == false' <<<"$policy" >/dev/null
+        test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
+      fi
+      jq -e '(.has_pages | type == "boolean")' <<<"$policy" >/dev/null
       if jq -e '.has_pages' <<<"$policy" >/dev/null; then
         test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
         test "$(gh api "$repo/pages" --jq '.public == false and .build_type == "workflow"')" = true

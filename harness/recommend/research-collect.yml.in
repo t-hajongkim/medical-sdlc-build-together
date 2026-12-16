@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: 비공개 저장소 및 Pages 정책 확인
+      - name: 저장소 공개 범위와 Pages 정책 확인
         run: |
           echo "STAGE=저장소 정책 확인" >> "$GITHUB_ENV"
           python -m harness.recommend.run_followup policy

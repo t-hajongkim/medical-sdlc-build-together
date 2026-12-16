@@ -25,6 +25,8 @@ def _replace_once(text: str, before: str, after: str) -> str:
 
 
 def _label_results(text: str) -> str:
+    marker = "          python -m harness.core pr-body result"
+    text = _replace_once(text, marker, "          python -m harness.recommend.result_review check-public\n" + marker)
     marker = "          printf '\\nCloses"
     text = _replace_once(text, marker, '          python -m harness.recommend.result_review label "$RUNNER_TEMP/pr.md"\n' + marker)
     text = _replace_once(text, '            --artifact-name "research-report-${ISSUE_NUM}" \\\n', "")
@@ -46,6 +48,9 @@ def _report_workflow(text: str) -> str:
 
 def _guard_run(text: str) -> str:
     text = _label_results(text)
+    text = _replace_once(text, '          git add "research/analysis/${ISSUE_NUM}"',
+                         '          git add "research/analysis/${ISSUE_NUM}/"{analysis,execution-result,verification,paper-dive}.json')
+    text = _replace_once(text, "STEP 06 비공개 오프라인", "STEP 06 오프라인")
     upload_failure = next(line for line in text.splitlines() if "steps.upload.outcome" in line)
     text = _replace_once(text, upload_failure + "\n", "")
     text = _replace_once(text, "  resolve:\n    runs-on:", """  resolve:

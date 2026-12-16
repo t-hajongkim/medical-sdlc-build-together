@@ -12,6 +12,7 @@ from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
 from harness.recommend.probing import CONFIG, check, read, save, select
 from harness.recommend.review import ALLOWED_COLUMNS
+from harness.recommend.run_followup import api, is_public_demo, DEMO_BLOB
 
 TOPICS = {"numbers": "수치", "sources": "출처", "interpretation": "해석 근거", "limitations": "한계"}
 STATUS = {"consistent": "근거와 일치", "concern": "수정 검토", "uncertain": "판단 보류"}
@@ -172,23 +173,40 @@ def snapshot(issue: str, number: str, sha: str) -> tuple[dict, str]:
     subprocess.run(["git", "diff", "--quiet", "HEAD", sha, "--", *paths[:2]], check=True)
     plan, probe, analysis, execution, verification = [
         json.loads(subprocess.check_output(["git", "show", f"{sha}:{path.as_posix()}"])) for path in paths]
-    for name, doc in (("plan", plan), ("analysis", analysis), ("execution-result", execution), ("verification", verification)):
-        check(doc, name)
-    if (any(doc["issue_number"] != int(issue) for doc in (plan, analysis, verification))
-            or execution.get("issue_number", int(issue)) != int(issue)
-            or verification["passed"] is not True or any(c["passed"] is not True for c in verification["checks"])
-            or verification["target_file"] != paths[2].as_posix()
-            or analysis["query_results"][0]["query_name"] != read(CONFIG)["query_name"]):
-        raise ValueError("코드 검사 또는 승인 조회가 일치하지 않습니다.")
-    _, paper = select(plan["reference_paper"], probe["answer"]["url"])
-    request = evidence(plan, paper, analysis, execution)
+    request = checked_evidence(issue, plan, probe, analysis, execution, verification)
     binding = [sha, number, os.environ["GITHUB_RUN_ATTEMPT"], request]
     request["fingerprint"] = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     return request, current
 
 
+def checked_evidence(issue, plan, probe, analysis, execution, verification):
+    for name, doc in (("plan", plan), ("analysis", analysis), ("execution-result", execution), ("verification", verification)):
+        check(doc, name)
+    if (any(doc["issue_number"] != int(issue) for doc in (plan, analysis, verification))
+            or execution.get("issue_number", int(issue)) != int(issue)
+            or verification["passed"] is not True or any(c["passed"] is not True for c in verification["checks"])
+            or verification["target_file"] != f"research/analysis/{issue}/analysis.json"
+            or analysis["query_results"][0]["query_name"] != read(CONFIG)["query_name"]):
+        raise ValueError("코드 검사 또는 승인 조회가 일치하지 않습니다.")
+    _, paper = select(plan["reference_paper"], probe["answer"]["url"])
+    return evidence(plan, paper, analysis, execution)
+
+
+def check_public_result(issue: str) -> None:
+    base = Path("research/analysis") / issue
+    names = ("plan", "probing", "analysis", "execution-result", "verification")
+    checked_evidence(issue, *(read(base / f"{name}.json") for name in names))
+
+
 def main() -> None:
     mode = sys.argv[1]
+    if mode == "check-public":
+        root = "repos/" + os.environ["GITHUB_REPOSITORY"]
+        if is_public_demo(root, api(root), api):
+            if subprocess.check_output(["git", "hash-object", "data/data-source.json"], text=True).strip() != DEMO_BLOB:
+                raise ValueError("현재 작업의 데이터 설명서가 제공본과 다릅니다.")
+            check_public_result(os.environ["ISSUE_NUM"])
+        return
     if mode == "label":
         label(Path(sys.argv[2]))
         return

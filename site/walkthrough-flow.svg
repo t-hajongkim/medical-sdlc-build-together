@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 568" role="img" aria-labelledby="title desc">
   <title id="title">처음 실습할 때 열 화면과 다음 행동</title>
-  <desc id="desc">비공개 복사본에서 환경 점검 후 데이터 선택과 요약표를 각각 반영합니다. 구축 PR 다음에 논문을 고르고 연구 계획과 결과를 따로 검토합니다.</desc>
+  <desc id="desc">개인 Public 복사본에서 환경 점검 후 데이터 선택과 요약표를 각각 반영합니다. 구축 PR 다음에 논문을 고르고 연구 계획과 결과를 따로 검토합니다.</desc>
   <style>
     text {font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
     .title {font-size:28px;font-weight:700;fill:white}
@@ -9,9 +9,9 @@
   </style>
   <rect width="1040" height="568" fill="white"/>
   <path fill="#153451" d="M0 0H1040V70H0Z"/>
-  <text class="title" x="32" y="46">첫 실습은 원본이 아닌 내 비공개 저장소에서 진행하세요</text>
+  <text class="title" x="32" y="46">첫 실습은 원본이 아닌 내 Public 복사본에서 진행하세요</text>
   <path fill="#eef5fa" d="M0 70H1040V122H0ZM0 266H1040V318H0ZM0 414H1040V466H0Z"/>
-  <text class="section" x="32" y="104">준비　　Private 복사본에서 시작합니다. 접근 제한 Pages는 내장 합성 실습 전용입니다.</text>
+  <text class="section" x="32" y="104">준비　　제공 데모로 실습하고 Pages는 꺼 둡니다. 기관 자료는 승인된 Private 저장소만 사용합니다.</text>
   <text class="where" x="32" y="156">01　Actions</text>
   <text x="306" y="156">검토 요청 생성 권한을 확인한 뒤 Setup check를 실행합니다.</text>
   <text class="where" x="32" y="200">02　Issues</text>

@@ -117,7 +117,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: 접근 제한과 합성 데모 정책 확인
+      - name: 저장소 공개 범위와 제공 데모 정책 확인
         if: steps.route.outputs.valid == 'true'
         run: python -m harness.recommend.run_followup policy
       - name: 중복 계획 방지와 /retry 분기

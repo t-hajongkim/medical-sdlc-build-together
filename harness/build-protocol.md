@@ -2,9 +2,15 @@
 
 이 문서는 의료진과 AI가 STEP 02 이후 연구 파이프라인을 함께 만드는 표준 절차입니다.
 
+개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다. 저장소 API(`GET /repos/{owner}/{repo}`)에서 공개 범위와 `has_pages=false`를 확인합니다. 이때 `/pages`의 404만으로 중단하지 않습니다. 404 자체는 꺼짐의 증거가 아닙니다. 상태 미확인 또는 Pages 활성화 시 보류하고 설정은 바꾸지 않습니다.
+
+Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 일치하고 데이터 선택 PR과 해당 요약표 PR이 모두 반영됐으면 Private 전환 없이 구축을 이어갑니다. 이름이나 `type`만으로 승인하지 않습니다. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
+
+Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+
 ## 1. Build-time(제작)과 Runtime(실제 연구)의 분리
 
-- **Build-time:** 의료진이 비공개 저장소의 Agents 탭에서 `medical-sdlc-builder`와 데이터, 검색 조건, 모델 사용 여부를 정합니다. `harness/contracts/research-workflow-blueprint.md`에 따라 GATE 1 이슈 양식, 연구 워크플로, 설정, 승인 쿼리, 필요한 모델 연결과 테스트를 하나의 Draft PR에 모아 `medical-sdlc-reviewer`가 검수합니다.
+- **Build-time:** 의료진이 내 복사본의 Agents 탭에서 `medical-sdlc-builder`와 데이터, 검색 조건, 모델 사용 여부를 정합니다. `harness/contracts/research-workflow-blueprint.md`에 따라 GATE 1 이슈 양식, 연구 워크플로, 설정, 승인 쿼리, 필요한 모델 연결과 테스트를 하나의 Draft PR에 모아 `medical-sdlc-reviewer`가 검수합니다.
 - **PR 이후 CI:** 로컬 테스트와 별개로 최신 커밋의 `pull_request` CI(보호 경로 검사와 안전 테스트)를 확인합니다. GitHub가 실행 허용을 요구할 때만 권한자가 `Approve workflows to run`을 누릅니다. 한 번만 한다는 것은 구축 PR의 최종 반영(Merge)입니다.
 - **Runtime (실제 연구 실행):** 의료진이 추천함에서 논문 한 편을 골라 요청 Issue를 제출합니다(GATE 1). 임상 질문은 선택 사항입니다. 승인 범위에서 수행 가능하거나 부분 가능할 때만 공개 논문 해설을 검증한 뒤 계획을 제안합니다. 근거가 부족하거나 선택이 필요하면 계획을 보류하고 원 Issue에 사유와 대안을 남깁니다. 상담 후 쓰기 권한자가 `/resume-approved`로 기존 조건을 재검토할 수 있습니다. 새 비교, 데이터 구조나 모델 변경은 다시 승인받습니다. 사람이 계획 PR을 반영해야(GATE 2) 승인 집계와 고정 모델 단계가 시작됩니다. 결과 PR의 코드 검사와 별도 AI 의견을 구분하고 최신 보고서를 사람이 검토합니다(GATE 3). 최신 의견이 없으면 AI 미검토입니다.
 
@@ -98,7 +104,7 @@ GATE 0에서 내장 데모를 승인하고 **2절의 종합 계획 최종 승인
 3. **명시적 최종 승인:** 데이터와 활용 한계, 목적·성공 기준, 비교군, 모델 입력·구조·출력·위치·평가·한계, 실제 검색 목록과 일정, 결과물·검수·가정을 종합 계획으로 제시합니다. Builder의 Mermaid 구조도를 선택에 맞게 함께 보여 줍니다. “이 계획대로 조립해 주세요”와 같은 명시적 동의 전에는 세션에서만 정리하며 파일 수정, 결정 기록, 명령 실행을 통한 점검·조립, PR 생성·수정을 금지합니다. 보류는 승인이 아닙니다. 승인 후 기록에 계획과 동의 근거를 추가하고 기존 계약·테스트를 먼저 확인한 뒤 승인 경로만 `check-target`으로 한 번 점검하고 단일 Draft PR에 조립합니다.
 4. **조립 검사(D-042):** 조립 직후와 보정 후 `python -m harness.recommend.scaffold research/config.json --check`를 실행합니다. 파일을 수정하지 않고 실제 `research-run.yml`을 Run과 같은 표준본에 대조합니다. 승인 조회, 고정 모델과 연결 파일도 검사합니다. `python -m pytest -c harness/pytest.ini -q -m "not integration"`으로 합성 입력과 생성본을 확인합니다. Build PR에서도 이 테스트를 실행합니다.
 5. **완료 직전 자동 검수:** 모든 단계 조립이 끝나면 `medical-sdlc-reviewer` 서브에이전트로 최종 검수를 받습니다. 서브에이전트 미지원 환경에서는 자가 점검 후 PR 본문에 "독립 리뷰 미수행"을 명시합니다.
-5. **최종 반영 (1회 Merge):** 의료진이 PR 본문의 한눈에 보기, 검수 결과, 최신 CI 통과를 확인하고 Merge합니다. 이후 추가 채팅 없이 논문 추천 → 의료진의 연구 요청 Issue → 계획·결과 PR 검토로 인계합니다.
+5. **최종 반영 (1회 Merge):** 의료진이 PR 본문의 한눈에 보기, 검수 결과, 최신 CI 통과를 확인하고 Merge합니다. 실행 권한을 충족하면 추가 채팅 없이 논문 추천 → 의료진의 연구 요청 Issue → 계획·결과 PR 검토로 인계합니다.
 
 ## 3. 대기 상태 5종 구분과 세션 연속성
 

@@ -409,7 +409,7 @@
           '<div class="img-grid">' +
           '<div class="img-card empty"><div class="img-frame empty">비식별 입력 영상 자리</div><div class="img-cap">입력 영상<span>이름과 등록번호 제거</span></div></div>' +
           '<div class="img-card empty"><div class="img-frame empty">판단 근거 히트맵 자리</div><div class="img-cap">Grad-CAM 오버레이<span>모델 주목 영역</span></div></div>' +
-          '<div class="img-card empty"><div class="img-frame empty">해부학 분할 또는 오류 사례</div><div class="img-cap">케이스 비교<span>비공개 아티팩트 전용</span></div></div>' +
+          '<div class="img-card empty"><div class="img-frame empty">해부학 분할 또는 오류 사례</div><div class="img-cap">케이스 비교<span>개별 영상 제외</span></div></div>' +
           '</div></div>';
       }
       return '<div class="panel"><h3>영상 모델 케이스 비교 (비식별)</h3><div class="img-grid">' +
@@ -696,7 +696,7 @@
         ["실행 상태", "—", "STEP 05~06 대기"],
         ["실행 환경", "—", "CPU / Foundry"],
         ["모델", "—", "버전 미정"],
-        ["전달 방식", "비공개", "아티팩트 전용"]
+        ["전달 방식", "아티팩트", "저장소 공개 범위 적용"]
       ], true) +
       '<div class="split84">' +
         '<div class="panel empty"><h3>멀티 차트 슬롯 (막대, ROC, Calibration, 혼동행렬)</h3>' +
@@ -722,7 +722,7 @@
     var withheldCondCount = conds.length - safeConds.length;
     if (withheldCondCount > 0 && disc === "publishable") disc = "withheld";
 
-    var discLabel = disc === "publishable" ? "비공개 보고 가능" : (disc === "withheld" ? "공개 보류 (예전 결과)" : "미실행");
+    var discLabel = disc === "publishable" ? "보고서 표시 가능" : (disc === "withheld" ? "공개 보류 (예전 결과)" : "미실행");
     var discBanner = disc === "withheld"
       ? '<div class="panel" style="border-color:#e6c675;background:#fff4ce;"><h3>표 공개 보류 안내 (예전 결과)</h3><p>예전 방식으로 가려진 ' + withheldCondCount + '개 조건은 표시하지 않습니다. 지금은 작은 숫자를 가리지 않으므로 다시 실행하면 모든 조건이 표시됩니다.</p></div>'
       : (ex.status === "not_applicable"
@@ -763,7 +763,7 @@
       ["실행 상태", ex.status, ex.model ? (ex.model.name + " " + ex.model.version) : ""],
       ["공개 상태", discLabel, "집계 수치만 보고"],
       ["실행 환경", ex.runtime, ex.status === "not_applicable" ? "모델 미적용" : (ex.model && ex.model.name === "densenet121-res224-all" ? "사전 학습 영상 모델" : ex.model && ex.model.is_substitute ? "기본 기준선 비교" : "원 모델")],
-      ["전달 방식", ex.delivery || "artifact", "비공개 전용"]
+      ["전달 방식", ex.delivery || "artifact", "저장소 공개 범위 적용"]
     ], false) +
     (ex.status === "completed" ? renderBaselineGuide(ex.model, "실행한 모델") : "") +
     '<div class="split84">' +

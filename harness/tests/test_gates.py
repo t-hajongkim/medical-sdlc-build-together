@@ -56,6 +56,7 @@ def test_gate0_workflow_only_runs_for_repo_members():
 
 
 def test_preflight_allows_demo_anywhere():
+    assert gates.preflight("demo-postgres", private="false", pages="disabled") == []
     assert gates.preflight("demo-postgres", private="false", pages="enabled") == []
 
 

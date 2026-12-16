@@ -12,7 +12,10 @@ description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대
 
 1. **짧은 인사나 한 줄로 자연스럽게 시작 (첫 턴 도구 호출 최소화):**
    - `안녕`, `같이 만들어줘`, `영상의학과 연구를 준비할게요` 한 줄이면 충분합니다. 공통 필독 문서와 기본 브랜치의 `data/data-source.json` 연결 상태, `research/analysis/_profile/data-profile.json` 승인 여부, 열린 PR, 기존 `research/config.json`과 같은 세션을 읽기 전용으로 확인합니다. 자료를 제시한 뒤 첫 미결정 하나만 묻습니다.
-   - 원본 템플릿에서는 Actions를 켜거나 실행하지 않습니다. Private 복사본에서 `Setup check`를 확인합니다. 처음에는 Pages를 끄고 내장 합성 데모만 확인된 뒤에만 접근 제한 Pages를 선택할 수 있습니다. 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
+   - 원본 템플릿에서는 Actions를 켜거나 실행하지 않습니다. 개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다. `Setup check`를 확인합니다.
+   - 저장소 API(`GET /repos/{owner}/{repo}`)에서 공개 범위와 `has_pages=false`를 확인합니다. 이때 `/pages`의 404만으로 중단하지 않습니다. 404 자체는 꺼짐의 증거가 아닙니다. 상태 미확인 또는 Pages 활성화 시 보류하고 설정은 바꾸지 않습니다.
+   - Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 일치하고 데이터 선택 PR과 해당 요약표 PR이 모두 반영됐으면 Private 전환 없이 구축을 이어갑니다. 이름이나 `type`만으로 승인하지 않습니다. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요.
+   - Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요. Public 실행은 Pages가 꺼져 있고 `main`의 데이터 설명서가 제공본과 정확히 일치해야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다. 의료진에게 긴 양식이나 기술 조건을 다시 쓰게 하지 않습니다.
    - 저장소 루트 기준 상대 경로만 사용합니다. View 경로에 저장소 이름이 중복되면 접두어를 바로잡아 한 번 다시 읽습니다. 로컬 사본이 오래됐으면 현재 원격 `main`의 파일과 PR 반영 기록을 대조합니다. 최초 구축 전 `research/config.json` 부재는 정상입니다. 기존 설정 유실, 권한 오류나 조회 실패를 초기 상태로 간주하지 않습니다.
    - “승인했어요”라는 답이 오면 대상 PR의 실제 상태와 반영된 내용을 조회합니다. `Merged`이고 현재 원천과 일치하면 건너뜁니다. `Approved`만으로는 반영되지 않습니다. 열린 PR은 링크와 지금 필요한 행동 하나만 안내하고 기다립니다. 닫힌 미반영 PR이나 조회 불가 상태는 이유를 밝히고 멈춥니다. 승인이나 Merge를 대신하지 않습니다.
 2. **한 화면에 결정 하나 (A/B/C/D 선택형):**
@@ -83,7 +86,7 @@ flowchart LR
    - 내장 데모와 지원 비교를 선택했고 모델이 A 또는 D이면 `research/config.json`에 `comparison_preset`과 `fixed_model`을 저장합니다. **`python -m harness.demo_model.prepare_build`** 한 번으로 승인받을 집계 SQL, 내장 모델 연결 스크립트(A만), 요청 양식과 워크플로 5개를 조립합니다. SQL과 `.sh`를 다시 작성하지 않습니다.
    - 실제 데이터, 지참 모델, 범위 밖 비교는 자동으로 데모로 바꾸지 않습니다. `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 승인 조회, 필요한 모델 연결을 준비합니다. **`python -m harness.recommend.scaffold research/config.json`**으로 요청 양식과 워크플로 5개를 생성합니다. 두 조립 경로 모두 D-036 추천과 D-037 사전 조사 모듈 및 `recommend-review`, `paper-probing`의 소스와 컴파일된 lock을 확인합니다. 빠졌으면 보류하며 기존 `scaffold-workflows`로 대체하지 않습니다.
    - **D-042:** 조립 직후 및 기술 보정 후 `python -m harness.recommend.scaffold research/config.json --check`를 실행합니다. 실제 생성본을 검사하며 CI도 같은 대조를 합니다. `research-run.yml`에 `label_code_checks.py` 같은 별도 호출을 추가하지 않습니다. 표시는 표준 `result_review label`을 사용합니다. 불일치 파일과 첫 차이 줄을 확인하고 승인 설정으로 별도 임시 폴더에 표준본을 생성해 차이만 바로잡습니다. 같은 선택의 복구는 재승인·새 PR·전체 재조립 없이 기존 Draft에서 진행합니다. 기존 합성 입력 검사와 비통합 테스트를 모두 실행합니다.
-   - 매번 시작하기 전에 아래 재개 기준을 적용합니다. 기존 PR을 찾지 못한 경우와 조회 실패를 구별합니다. 반영 후에는 추가 채팅 없이 추천이 시작됩니다.
+   - 매번 시작하기 전에 아래 재개 기준을 적용합니다. 기존 PR을 찾지 못한 경우와 조회 실패를 구별합니다. 실행 권한을 충족하면 반영 후 추가 채팅 없이 추천이 시작됩니다.
 2. **완료 직전 독립 검수 자동 호출 및 Build 단계 종료:**
    - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.
    - 서브에이전트 미지원 환경에서는 `medical-sdlc-reviewer.agent.md` 체크리스트로 자가 점검하고, PR 본문에 **"독립 리뷰 미수행 (자가 점검)"**을 명시합니다.

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from harness.recommend import atlas
+from harness.recommend import atlas, run_followup
 from harness.recommend.run_followup import DEMO_BLOB, check_repository
 from harness.recommend.scaffold import scaffold_workflows
 from harness.tests.test_paper_dive import _ai_dive
@@ -39,6 +39,46 @@ def test_only_confirmed_demo(tmp_path):
     for patch in ({"type": "csv"}, {"demo": {}}, {"approval": "unknown"}):
         path.write_text(json.dumps(spec | patch))
         assert not atlas.synthetic(path)
+
+
+def test_public_demo_requires_exact_source_and_never_deploys(monkeypatch):
+    root = "repos/example/demo"
+    source = root + "/contents/data/data-source.json?ref=main"
+    project = {"private": False, "visibility": "public", "has_pages": False}
+    info = {root: project, source: {"sha": DEMO_BLOB}}
+    assert check_repository(root, info.__getitem__) is False
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example/demo")
+    monkeypatch.setattr(run_followup, "api", info.__getitem__)
+    monkeypatch.setattr(run_followup.sys, "argv", ["run_followup", "deploy"])
+    with pytest.raises(ValueError, match="Pages"):
+        run_followup.main()
+    for patch in ({"private": None}, {"private": 0}, {"visibility": "internal"},
+                  {"visibility": None}, {"has_pages": None}, {"has_pages": True}, {"has_pages": 0}):
+        with pytest.raises(ValueError):
+            check_repository(root, (info | {root: project | patch}).__getitem__)
+    for key in project:
+        with pytest.raises(ValueError):
+            check_repository(root, (info | {root: {k: v for k, v in project.items() if k != key}}).__getitem__)
+    for descriptor in ({}, {"sha": "other"}):
+        with pytest.raises(ValueError):
+            check_repository(root, (info | {source: descriptor}).__getitem__)
+    with pytest.raises(KeyError):
+        check_repository(root, {root: project}.__getitem__)
+
+
+@pytest.mark.parametrize("name", ["recommend-review", "paper-only", "paper-probing", "result-review"])
+def test_checkout_free_reviews_check_public_source_before_download(name):
+    root = Path(".github/workflows")
+    source = (root / f"{name}.md").read_text(encoding="utf-8").split("---")[1]
+    compiled = yaml.safe_load((root / f"{name}.lock.yml").read_bytes())
+    steps = compiled["jobs"]["agent"]["steps"]
+    download = next(i for i, step in enumerate(steps) if "actions/download-artifact@" in step.get("uses", "")
+                    and "run-id" in step["with"])
+    guard, = [step["run"] for step in steps[:download] if DEMO_BLOB in step.get("run", "")]
+    assert guard == yaml.safe_load(source)["steps"][0]["run"]
+    assert '.private == false and .visibility == "public" and .has_pages == false' in guard
+    assert "contents/data/data-source.json?ref=main" in guard
+    assert '.head_branch' in guard and '.status' in guard and '.path' in guard
 
 
 def test_private_pages_requires_pinned_demo_and_restricted_site():
@@ -108,6 +148,8 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert "actions/upload-artifact@" not in str(wf)
     report = yaml.safe_load((tmp_path / ".github/workflows/research-report.yml").read_bytes())
     assert "pull_request" in report[True] and "merged" in report["jobs"]["final"]["if"]
+    assert "github.event.repository.private" not in report["jobs"]["final"]["if"]
+    assert "github.event.repository.private" in wf["jobs"]["snapshot"]["if"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "${{ runner.temp }}/final/index.html"
@@ -217,12 +259,15 @@ def test_pages_rejects_mixed_history(tmp_path, monkeypatch):
         atlas.snapshot("example/demo")
 
 
-def test_final_file_is_independent_of_portal_and_pages(tmp_path, monkeypatch):
+@pytest.mark.parametrize("private", [True, False])
+def test_final_file_is_independent_of_portal_and_pages(tmp_path, monkeypatch, private):
     demo_snapshot(tmp_path, monkeypatch)
     monkeypatch.setattr(atlas.inbox, "batches", lambda: pytest.fail("추천 목록 조회"))
     read = atlas.api
     def api(path):
         assert "/pages" not in path
+        if not private and path == "repos/example/demo":
+            return {"private": False, "visibility": "public", "has_pages": False}
         return read(path)
     monkeypatch.setattr(atlas, "api", api)
     folder = tmp_path / "final"

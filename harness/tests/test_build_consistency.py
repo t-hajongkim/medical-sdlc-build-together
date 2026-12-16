@@ -121,6 +121,23 @@ def test_d021_guidance_consistency():
         assert token in blueprint
 
 
+def test_public_demo_guidance():
+    for path in (".github/copilot-instructions.md", ".github/agents/medical-sdlc-builder.agent.md",
+                 ".github/agents/medical-sdlc-reviewer.agent.md", ".github/skills/connect-data/SKILL.md",
+                 "harness/build-protocol.md", "README.md", "instructions.md",
+                 "instructions-build.md", "instructions-run.md"):
+        text = _read_text(REPO_ROOT / path)
+        for rule in ("Public", "demo-postgres", "Private", "Pages"):
+            assert rule in text, (path, rule)
+        for conflict in ("실습과 실데이터 모두 Private", "내 비공개 저장소", "Private 복사본에서만",
+                         "01-02-create-private-repository.png", "run-07-private-artifact.png"):
+            assert conflict not in text, (path, conflict)
+    for path in (".github/copilot-instructions.md", ".github/agents/medical-sdlc-builder.agent.md"):
+        text = _read_text(REPO_ROOT / path)
+        for rule in ("has_pages=false", "404", "미확인", "외부", "원본", "승인"):
+            assert rule in text, (path, rule)
+
+
 def test_first_model_question_matches_build_guide():
     choices = ("A. ZeroR", "B. DenseNet121", "C. Self-hosted", "D. 모델 없음")
     for path in (".github/agents/medical-sdlc-builder.agent.md", "instructions-build.md",
@@ -497,5 +514,5 @@ def test_generated_research_workflows_have_no_empty_stubs_or_missing_fetch_data(
     if run_wf.is_file():
         txt = _read_text(run_wf)
         assert "./.github/actions/fetch-data" in txt, "research-run.yml 에 fetch-data 가 빠져 DB 연결이 실패합니다."
-        assert "upload-artifact" in txt, "research-run.yml 에 비공개 아티팩트 업로드가 필요합니다."
+        assert "upload-artifact" in txt, "research-run.yml 에 아티팩트 업로드가 필요합니다."
         assert "pr-body" in txt and "issue-comment" in txt, "research-run.yml 에 pr-body 와 issue-comment 연결이 필요합니다."

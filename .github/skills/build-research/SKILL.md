@@ -26,7 +26,7 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 - 조립 후 설정과 출처 연결을 검사한다. URL 형식 검사는 출처의 실제 내용 확인이 아니다. OpenAlex는 검색어와 학술지명 대조, PubMed는 검색어와 학술지, arXiv는 검색어와 학회 언급으로 조회한다. 공개 출처 URL은 검색식에 넣지 않는다.
 
 ## 후보 기준
-개인·조직 모두 신규 후보에 gh-aw Copilot 자동 사전 검토를 시도한다. 허용된 열 이름과 모델 구분, 공개 논문 정보만 검토 입력에 넣는다. 실패 시 미검토 사유와 분석 요청 링크를 유지하고, 필요하면 별도 Cloud agent 검토 Issue에서 보완한다. `[후보 사전 검토]`는 GATE 1이 아니다.
+Public 실습은 Pages 꺼짐과 `main`의 제공 데모 일치를 확인한다. 정책을 통과한 개인과 조직 저장소에서 신규 후보에 gh-aw Copilot 자동 사전 검토를 시도한다. 허용된 열 이름과 모델 구분, 공개 논문 정보만 검토 입력에 넣는다. 실패 시 미검토 사유와 분석 요청 링크를 유지하고, 필요하면 별도 Cloud agent 검토 Issue에서 보완한다. `[후보 사전 검토]`는 GATE 1이 아니다.
 
 1. **후보(Candidate) 출력 형식:** 기존 계약 스키마(`harness/contracts/recommendation.schema.json`)에 새 필수 필드를 임의로 추가하지 않고, 기존 필드를 사용해 `research/recommended/`에 저장되도록 구성한다.
    - 임상적 관련성 (우리 데이터 열과 맞는지)
@@ -40,4 +40,4 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
   - `research/config.json` (진료과, 학술지, 비교 범위, 고정 모델 옵션 설정)
   - `.github/workflows/research-collect.yml`은 설정이 `main`에 반영된 직후와 설정한 주기에 OpenAlex, arXiv, PubMed를 검색한다. 첫 결과는 구축 PR 댓글에서 확인한다. 신규 없음과 조회 실패를 구분한다. 새 후보 PR은 자동 반영을 시도하며 실패하면 직접 검토하고 반영해야 한다. 채팅에서 대신 실행하지 않는다.
   - `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1: 의료진이 후보 논문을 골라 연구를 요청하는 이슈 양식)
-- 승인 전에는 `build-analysis`의 비교 조건과 한계만 계획에 반영한다. 조립 후에는 설정과 생성된 수집 일정·이슈 양식을 대조한다. Merge 이후 추가 채팅 없이 추천 → 의료진 선택 Issue → 계획·결과 PR로 이어지도록 안내한다.
+- 승인 전에는 `build-analysis`의 비교 조건과 한계만 계획에 반영한다. 조립 후에는 설정과 생성된 수집 일정·이슈 양식을 대조한다. 실행 권한이 있는 경우 Merge 이후 추가 채팅 없이 추천 → 의료진 선택 Issue → 계획·결과 PR로 이어지도록 안내한다.

@@ -37,16 +37,23 @@ safe-outputs:
   noop:
     report-as-issue: false
 steps:
-  - name: 비공개 main 수집 작업 확인
+  - name: 저장소 정책과 main 수집 작업 확인
     env:
       GH_TOKEN: ${{ github.token }}
       COLLECTION: ${{ github.event.inputs.collection }}
       ATTEMPT: ${{ github.event.inputs.attempt }}
     run: |
+      set -euo pipefail
       [[ "$COLLECTION" =~ ^[0-9]+$ && "$ATTEMPT" =~ ^[0-9]+$ ]]
       test "$GITHUB_REF" = refs/heads/main
+      repo="repos/$GITHUB_REPOSITORY"
+      policy="$(gh api "$repo")"
+      if ! jq -e '.private == true and .visibility != "public"' <<<"$policy" >/dev/null; then
+        jq -e '.private == false and .visibility == "public" and .has_pages == false' <<<"$policy" >/dev/null
+        test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
+      fi
       test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COLLECTION" \
-        --jq '.repository.private == true and .path == ".github/workflows/research-collect.yml" and .head_branch == "main" and .status == "in_progress"')" = true
+        --jq '.path == ".github/workflows/research-collect.yml" and .head_branch == "main" and .status == "in_progress"')" = true
   - name: 허용 목록으로 추린 공개 검토 요청 받기
     uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
     with:
