@@ -15,7 +15,7 @@ def render(doc: dict, repo: str) -> str:
     lines = [f"## 논문 후보 {len(doc['candidates'])}편 · {_plain(doc.get('specialty', ''))}",
              "공개 메타데이터와 초록 기준입니다. 원문 검증이나 선택 후 딥리서치를 대신하지 않습니다.",
              "임상 질문은 비워 두셔도 됩니다. 자유롭게 적어 주신 질문은 사전 조사에서 참고합니다. "
-             "공개 논문 딥리서치는 질문과 별개이며, 실제 분석 계획은 승인된 범위로 제안합니다.",
+             "실제 분석 계획은 승인된 범위로 제안합니다. 선택이 필요한 경우 해당 단계를 보류하고 요청 Issue에서 안내합니다.",
              *doc["warnings"]]
     if request := doc.get("review_request"):
         batch = request.split("/")[-2]
@@ -53,7 +53,7 @@ def render(doc: dict, repo: str) -> str:
         if not question:
             lines.append("- 우리 데이터 비교: 승인 범위 미확인. 기본 질문 없이 공개 논문 딥리서치를 요청할 수 있습니다.")
         elif review.get("question") == UNRELATED:
-            lines.append("- 우리 데이터 비교: 관련성 확인 불가. 공개 논문 딥리서치와 구분합니다.")
+            lines.append("- 우리 데이터 비교: 승인한 비교 기준과의 관련성 확인 불가로 기본 질문 제외. 공개 논문 딥리서치는 요청할 수 있습니다.")
         else:
             lines.append(f"- 우리 데이터 비교의 기본 질문(구축 시 승인): {_plain(question)}")
             params["focus_question"] = question

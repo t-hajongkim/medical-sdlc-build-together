@@ -111,8 +111,9 @@ def validate_recommendations(items: list[dict], answers: list[dict], data: dict,
         if result["question"] == UNRELATED:
             continue
         if not question or result["question"] != data["question_key"]:
-            raise ValueError("승인한 비교 기준과 사전 검토가 일치하지 않습니다.")
-        result["question"] = question
+            result["question"] = UNRELATED
+        else:
+            result["question"] = question
     return verified
 
 

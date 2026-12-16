@@ -168,9 +168,7 @@ def test_only_approved_comparison_reaches_recommendations():
     assert not any(s in str(data) for s in ("PRIVATE", question, "view_position", "values"))
     answer = dict.fromkeys(review.FIELDS, "공개 논문 기준 검토")
     answer.update(id=item["id"], url=item["url"], question="촬영 방향별 소견 차이가 있나요?")
-    with pytest.raises(ValueError):
-        review.validate_recommendations([item], [answer], data, question)
-    for marker, linked in [(data["question_key"], True), (review.UNRELATED, False)]:
+    for marker, linked in [(data["question_key"], True), (review.UNRELATED, False), (answer["question"], False)]:
         result = review.validate_recommendations([item], [answer | {"question": marker}], data, question)
         assert result[item["id"]]["question"] == (question if linked else review.UNRELATED)
         doc = {"candidates": [item | {"review": result[item["id"]]}], "warnings": [], "approved_question": question}
@@ -191,6 +189,31 @@ def test_only_approved_comparison_reaches_recommendations():
     held = render({"candidates": [old], "warnings": []}, "https://github.com/o/r")
     assert "paper-analysis.yml" in held and "승인 범위" in held and "딥리서치" in held
     assert "focus_question=" not in held and "촬영 방향" not in held
+
+
+def test_mixed_questions_keep_other_reviews_and_both_paper_links():
+    items = [{"id": f"pubmed:{n}", "title": f"Paper {n}", "url": f"https://pubmed.ncbi.nlm.nih.gov/{n}/",
+              "venue": "Journal", "abstract": "Public"} for n in (1, 2)]
+    question = "성별에 따라 자료 구성이 다른가요?"
+    cfg = {"comparison": {"column": "sex", "values": ["F", "M"]}, "research_question": question}
+    profile = {"columns": [{"name": "sex", "role": "group", "distribution": {"F": 1}}]}
+    data = review.recommendation_context(cfg, profile, items)
+    answers = [dict.fromkeys(review.FIELDS, "공개 초록에 근거한 검토") |
+               {"id": i["id"], "url": i["url"], "question": key}
+               for i, key in zip(items, ("촬영 방향에 따라 다른가요?", data["question_key"]))]
+    for invalid in ({"question": ""}, {"url": "https://other"}, {"id": "pubmed:3"}):
+        with pytest.raises(ValueError):
+            review.validate_recommendations(items, [answers[0] | invalid, answers[1]], data, question)
+    verified = review.validate_recommendations(items, answers, data, question)
+    for item, answer, expected in zip(items, answers, (review.UNRELATED, question)):
+        item["review"] = verified[item["id"]]
+        assert item["review"] == {k: answer[k] for k in review.FIELDS} | {"question": expected}
+    text = render({"candidates": items, "warnings": [], "approved_question": question}, "https://github.com/o/r")
+    links = [parse_qs(urlsplit(line.split("](")[1][:-1]).query) for line in text.splitlines()
+             if line.startswith("[이 논문으로 분석 요청]")]
+    assert [link["candidate_id"][0] for link in links] == ["pubmed:1", "pubmed:2"]
+    assert "focus_question" not in links[0] and links[1]["focus_question"] == [question]
+    assert "촬영 방향" not in text and "기본 질문 제외" in text
 
 
 @pytest.mark.parametrize("owner", ["individual", "organization"])
