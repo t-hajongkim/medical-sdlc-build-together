@@ -140,6 +140,17 @@ def test_public_demo_guidance():
             assert rule in text, (path, rule)
 
 
+def test_build_reuses_sources_without_browsing():
+    builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
+    questions, assembly = builder.split("## 최종 승인 후에만 실행", 1)
+    assert "웹 검색이나 URL 접속 없이" in questions
+    assert "기존 분야도 실제 수집 목록과 공개 출처 링크를 대조" not in questions
+    assert assembly.index("새로 추가를 요청한 출처만") < assembly.index("검색 설정을 저장")
+    for path in (".github/skills/build-research/SKILL.md", ".github/agents/medical-sdlc-reviewer.agent.md"):
+        text = _read_text(REPO_ROOT / path)
+        assert "최종 승인 후" in text and "URL 재승인" in text and "재접속" in text
+
+
 def test_first_model_question_matches_build_guide():
     choices = ("A. ZeroR", "B. DenseNet121", "C. Self-hosted", "D. 모델 없음")
     for path in (".github/agents/medical-sdlc-builder.agent.md", "instructions-build.md",
