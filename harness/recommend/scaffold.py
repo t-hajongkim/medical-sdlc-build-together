@@ -9,6 +9,7 @@ from harness.core.scaffold import _collect_schedule, _research_run_workflow, sca
 from harness.core.spec import SpecError, load
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
+from harness.foundry import require_executable
 from harness.model_runner import ModelRunError, load_model_config
 from harness.recommend.papers import resolve_search_plan
 
@@ -88,6 +89,7 @@ def _guard_run(text: str) -> str:
 
 
 def standard_run(config: dict) -> str:
+    require_executable(config.get("fixed_model", {}))
     text = _guard_run(_research_run_workflow(config))
     if config.get("fixed_model", {}).get("name") == densenet.NAME:
         if config["fixed_model"]["target"] != "github-actions-cpu" or not config.get("query_name", "").startswith("demo_cohort_by_"):
@@ -182,6 +184,7 @@ def check_build(root: Path) -> None:
 
 def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> list[str]:
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    require_executable(config.get("fixed_model", {}))
     resolve_search_plan(config)
     template = Path(__file__).with_name("research-collect.yml.in").read_text(encoding="utf-8")
     created = base_scaffold(config_path, root=root)

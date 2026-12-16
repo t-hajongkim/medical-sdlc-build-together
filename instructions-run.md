@@ -148,7 +148,7 @@ GitHub에서 [Issue 배정과 PR 댓글](https://docs.github.com/en/copilot/how-
 
 1. **데이터 연결:** 반영한 계획과 비공개 설정을 확인합니다. 계획이 없으면 중단합니다.
 2. **집계:** 승인된 조건으로만 자료를 셉니다. 작은 숫자도 가리지 않습니다.
-3. **모델 평가:** 모델을 선택했다면 집계와 별도로 예측 결과를 평가합니다. 모델이 없으면 집계만 하고 `not_applicable`로 기록합니다.
+3. **모델 결과:** ZeroR은 예측 평가, DenseNet121은 소견별 평균 점수를 보여줍니다. 모델 없음은 집계만 수행합니다. Azure Foundry GPU는 [준비 점검](harness/build-protocol.md#azure-foundry-gpu)만 지원하므로 분석을 시작하지 않습니다. 기존 Foundry 설정이라면 Builder에서 모델을 다시 선택하고 변경 계획을 승인하세요.
 4. **결과 PR과 첫 보고서:** 선택한 논문의 초록을 담은 임시 소개(`paper-dive.json`, `placeholder`)가 먼저 생성됩니다. 코드가 계획의 Issue 번호와 승인 조회 이름을 대조하고 주민번호, 전화번호, 이메일 형식이 있는지 검사합니다. 결과는 `verification.json`에 기록됩니다. **독립 AI 검증이 아니며 수치나 해석의 타당성을 보장하지 않습니다.**
 5. **논문 설명 갱신:** 결과 PR이 열리면 **선택 논문 AI 딥리서치**가 공개 원문이나 초록을 근거로 [0]~[6] 해설을 작성합니다. 검사를 통과하면 **Research report rebuild**가 PR 본문을 갱신하고 원 Issue에 알립니다.
 6. **본 분석 AI 검토:** 위 논문 설명과 별개로 Copilot이 공개 초록과 승인된 집계·평가 지표를 대조합니다. 결과 PR에서 이번 분석에 대한 수치, 출처, 해석과 한계 의견을 확인하세요. 최신 의견이 없거나 검토에 실패했다면 **AI 미검토**입니다. 보고서는 열 수 있지만 코드 검사 통과나 과거 의견으로 대신하지 마세요. AI는 원자료를 다시 계산하지 않으며 최종 판단은 의료진이 합니다.
@@ -200,16 +200,13 @@ GitHub에서 [Issue 배정과 PR 댓글](https://docs.github.com/en/copilot/how-
 | 후보 PR이 반영됐는데 추천함이 안 보입니다 | `Merged` 표시와 **Actions → 논문 추천함** 또는 수집 실행의 `inbox` 결과를 확인하세요. 관리자는 Issues 쓰기 권한을 확인하고 **논문 추천함 → Run workflow → main**으로 목록만 복구할 수 있습니다. 검색이나 AI 검토는 다시 실행하지 않습니다. |
 
 <details>
-<summary>운영자용 상세 확인 (Actions 상태, 아티팩트 경로, Node.js 20 경고)</summary>
+<summary>자동 실행 상태별 다음 행동</summary>
 
 | 상태 표시 | 뜻 | 할 일 |
 |---|---|---|
 | `queued` / `in progress` | 대기 또는 실행 중 | 중복 실행하지 말고 기다립니다 |
 | `action required` | 실행 허락 필요 | 웹 화면에서 **Approve workflows to run** 클릭 |
 | `success` / `failure` | 완료 또는 오류 | `failure` 시 빨간 X 로그 확인 |
-
-- 아티팩트 zip 해제 시 하위 폴더와 `runner.temp` 경로를 확인합니다.
-- Node.js 20 지원 종료 경고는 실행 실패가 아니며 GitHub Actions 런타임 업그레이드 시 해소됩니다.
 
 </details>
 

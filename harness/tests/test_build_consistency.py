@@ -67,6 +67,34 @@ def test_check_build_time_target_unknown():
     assert verdict["model_mode"] == "unknown"
 
 
+def test_foundry_preflight_is_not_execution(demo_build, monkeypatch):
+    from harness.foundry import preflight
+
+    root = demo_build.parent.parent
+    cfg = {"fixed_model": {"target": "azure-ai-foundry", "name": "risk", "version": "v1"},
+           "query_name": "approved"}
+    settings = {"deployment": "risk-gpu", "model": "risk", "version": "v1", "gpu": True,
+                "invoke_allowed": True, "transfer_approved": True, "inputs": {"age": "integer"},
+                "output": "binary"}
+    spec = json.loads((root / "data/data-source.json").read_text(encoding="utf-8"))
+    monkeypatch.delenv("AZURE_FOUNDRY_ENDPOINT", raising=False)
+    with pytest.raises(ValueError, match="주소"):
+        preflight(cfg["fixed_model"], settings, spec)
+    monkeypatch.setenv("AZURE_FOUNDRY_ENDPOINT", "https://risk.eastus.inference.ml.azure.com/score")
+    assert preflight(cfg["fixed_model"], settings, spec) == {"configuration": "checked", "executable": False}
+    for change in ({"gpu": "yes"}, {"invoke_allowed": False}, {"transfer_approved": None},
+                   {"version": "v2"}, {"inputs": {"age": "number"}}, {"inputs": {"patient_key": "string"}},
+                   {"inputs": {"findings_label": "string"}}, {"output": "text"}, {"extra": "unexpected"}):
+        with pytest.raises(ValueError):
+            preflight(cfg["fixed_model"], settings | change, spec)
+    demo_build.write_text(json.dumps(cfg), encoding="utf-8")
+    with pytest.raises(ValueError, match="호출"):
+        scaffold.scaffold_workflows(demo_build, root=root)
+    assert not (root / scaffold.RUN).exists()
+    with pytest.raises(ValueError, match="호출"):
+        scaffold.standard_run(cfg)
+
+
 def test_d021_guidance_consistency():
     decisions = _read_text(REPO_ROOT / "research" / "specs" / "decisions.md")
     builder = _read_text(REPO_ROOT / ".github" / "agents" / "medical-sdlc-builder.agent.md")
@@ -101,6 +129,7 @@ def test_first_model_question_matches_build_guide():
         positions = [text.index(choice) for choice in choices]
         assert positions == sorted(positions), path
         assert "CPU" in text[positions[1]:positions[2]] and "영상" in text[positions[1]:positions[2]], path
+        assert "Azure Foundry GPU" in text[positions[2]:positions[3]] and "점검" in text[positions[2]:positions[3]], path
 
 
 def test_build_plan_approval_precedes_assembly():

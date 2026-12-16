@@ -55,6 +55,14 @@ def answer():
         "column": "age", "feasibility": "부분 가능", "scope": "범위 내"}
 
 
+def test_foundry_never_enters_plan_as_local_model(study):
+    cfg = probing.read(probing.CONFIG)
+    cfg["fixed_model"] = {"target": "azure-ai-foundry", "name": "risk"}
+    save(probing.CONFIG, cfg)
+    with pytest.raises(ValueError, match="호출"):
+        probing.prepare(ISSUE)
+
+
 def test_historical_choice_and_frozen_plan(study):
     request, plan, meta = probing.prepare(ISSUE)
     assert request["papers"][0]["title"] == "First"

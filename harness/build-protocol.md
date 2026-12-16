@@ -14,10 +14,31 @@
 |---|---|---|
 | A. ZeroR (제공 데모 추천) | D와 같은 그룹별 영상 수 집계에 가장 흔한 답을 적용한 예측 평가를 추가. 영상 판독 아님 | 내장 데모는 `github-actions-cpu`와 `demo-cpu-majority-baseline` |
 | B. DenseNet121 | 제공 DB의 흉부 X선 영상으로 18개 소견별 평균 점수 비교 | [D-041](#d-041) 조건에서 `github-actions-cpu`와 `densenet121-res224-all`. 준비되지 않으면 보류하고 자동 전환하지 않음 |
-| C. Self-hosted | 기관 러너에서 사용할 실제 모델명, 입력 열, 지표와 한계 | D-030 연결 절차. `MEDICAL_DATA_RUNNER`의 기관 러너 지정과 사용 가능 여부를 확인하기 전에는 보류. `self-hosted-file`은 파일 위치일 뿐 러너를 지정하지 않음 |
+| C. Self-hosted 또는 Azure Foundry GPU | 기관 모델명, 입력 열, 지표와 한계 | Self-hosted는 D-030에 따라 `MEDICAL_DATA_RUNNER` 지정과 가용성을 확인. `self-hosted-file`은 파일 위치일 뿐 러너를 지정하지 않음. Foundry는 준비 점검만 지원 |
 | D. 모델 없음 | 승인된 집계와 문헌 분석만 수행. 예측 지표 없음 | `target`과 `name` 모두 `none`, 결과 `not_applicable` |
 
 선택 문자는 해당 질문에서만 해석합니다. 이전 Build의 저장된 모델과 실행 환경은 그대로 유지합니다. 이전 선택 문자만 남아 혼동될 때는 모델명을 확인합니다.
+
+### Azure Foundry GPU
+
+기본 실행은 GitHub Actions CPU입니다. Foundry를 직접 선택한 경우에만 이미 배포된 GPU 모델이 있는지 묻습니다. 없거나 모르면 추가 정보를 받지 말고 모델 선택으로 돌아갑니다. 배포가 있어도 **현재 템플릿에는 Azure 호출 기능이 없습니다.** 기존 설정을 덮어쓰거나 CPU로 자동 전환하지 않습니다.
+
+관리자는 승인된 요약표에서 모델 입력과 누락을 확인합니다. 별도로 점검을 승인한 기관 환경에서만 `python -m harness.foundry`에 아래 형식의 JSON을 표준 입력으로 전달합니다. 저장소에 저장하거나 채팅에 붙이지 않습니다. `AZURE_FOUNDRY_ENDPOINT`는 이미 설정된 Azure 관리형 온라인 엔드포인트의 HTTPS `/score` 주소만 지원합니다. 주소나 인증 정보는 입력에 포함하지 않습니다.
+
+```jsonc
+{
+  "fixed_model": {"target": "azure-ai-foundry", "name": "risk", "version": "v1"},
+  "foundry": {
+    "deployment": "risk-gpu", "model": "risk", "version": "v1",
+    "gpu": true, "invoke_allowed": true, "transfer_approved": true,
+    "inputs": {"age": "integer"}, "output": "binary"
+  }
+}
+```
+
+확인한 항목만 `true`로 표시합니다. 입력은 승인 설명서의 `subgroup` 또는 `other` 중 수치와 참거짓 열만, 출력은 `binary`(0/1) 또는 `binary_with_score`(0/1과 점수)만 대조합니다. 실제 배포, 권한, 비용, 통신이나 예측을 확인하지 않습니다. `check-target`은 주소 설정 여부만 확인합니다.
+
+`configuration: checked`는 선언 형식 일치이며 `executable: false`입니다. 표준 실행본 생성, 계획 준비와 실행 전 재검사에서 Foundry를 차단합니다. 실제 연동에는 기관 승인, 합성 입력으로 검증한 호출기, 응답 검사와 집계 검토가 별도로 필요합니다. 지금 연구를 진행하려면 지원 경로를 다시 선택하고 변경한 계획을 승인하세요.
 
 ### 내장 흉부 X선 데모 조립
 

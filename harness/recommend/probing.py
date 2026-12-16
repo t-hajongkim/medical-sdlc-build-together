@@ -17,6 +17,7 @@ from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
+from harness.foundry import require_executable
 from harness.recommend.scaffold import EXTRA, FOCUS, check_run
 from harness.recommend.run_followup import (
     BUILD, api, change_axis, check_delta, fingerprint, held_scope, resume_axis, retry_selection,
@@ -162,6 +163,7 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
     if question in ("_No response_", "비교할 임상 질문을 입력해 주세요."):
         question = ""
     fixed, comp, query = cfg["fixed_model"], cfg["comparison"], cfg["query_name"]
+    require_executable(fixed)
     model, runtime = fixed["name"], fixed["target"]
     if (not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", query) or (model == "none") != (runtime == "none")
             or ("densenet" in re.sub("[^a-z]", "", model.lower()) and model != densenet.NAME)
