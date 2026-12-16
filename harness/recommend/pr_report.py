@@ -34,7 +34,8 @@ def render(doc: dict, repo: str) -> str:
         cid = item["id"]
         params = urlencode({"template": "paper-analysis.yml", "title": f"[논문 분석 요청] {cid}",
                             "candidate_id": cid, "target_paper": item["url"],
-                            "focus_question": review.get("question") or "비교할 임상 질문을 입력해 주세요."})
+                            "focus_question": review.get("question") or doc.get("approved_question")
+                            or "비교할 임상 질문을 입력해 주세요."})
         url = quote(item["url"], safe=":/")
         lines.extend(["", f"### {_plain(item['title'][:240])}",
                       f"[{cid}]({url}) · {_plain(item['venue'][:120])} · {item.get('year') or '연도 미확인'}",

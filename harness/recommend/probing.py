@@ -1,0 +1,309 @@
+"""GATE 1의 논문과 승인 범위를 고정하고 AI 설명과 실행 계획을 따로 검사한다."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import jsonschema
+
+from harness.core.bundle import scan_for_identifiers
+from harness.core.query import load_query
+from harness.core.scaffold import _research_run_workflow
+from harness.demo_model.baseline import MODEL_NAME
+from harness.recommend.pr_report import _plain
+from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
+from harness.recommend.scaffold import EXTRA, FOCUS, _guard_run
+
+CONTRACTS = Path(__file__).resolve().parents[1] / "contracts"
+PROFILE = Path("research/analysis/_profile/data-profile.json")
+CONFIG = Path("research/config.json")
+FIELDS = ("후보 ID", "논문 제목 또는 링크", "집중해서 비교할 임상 질문과 범위", "확인 관점", "추가 요청")
+TEXT = {"purpose": "목적", "method": "방법", "unit": "논문 표본 단위", "labels": "정답 기준",
+        "metrics": "평가 지표", "mapping": "변수 대응", "reason": "판단 근거", "requirements": "추가 준비",
+        "limitations": "해석 한계", "visual": "예상 시각화와 이유"}
+
+
+def read(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(path: Path, doc: dict) -> None:
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def check(doc: dict, schema: str) -> None:
+    if not jsonschema.Draft202012Validator(read(CONTRACTS / f"{schema}.schema.json")).is_valid(doc):
+        raise ValueError(f"{schema} 양식을 확인하세요.")
+
+
+def fields(issue: dict) -> list[str]:
+    if ("pull_request" in issue or issue["state"] != "open" or
+            not (issue["title"].startswith("[논문 분석 요청]") or
+                 any(label["name"] == "paper-analysis" for label in issue.get("labels", [])))):
+        raise ValueError("열려 있는 논문 분석 요청 Issue만 가능합니다.")
+    parts = re.split(r"(?m)^### ([^\n]+)\n", issue["body"].replace("\r\n", "\n"))
+    data = dict(zip(parts[1::2], (v.strip() for v in parts[2::2])))
+    if parts[0].strip() or len(data) != len(parts) // 2 or data.keys() - set(FIELDS):
+        raise ValueError("중복되거나 알 수 없는 항목입니다.")
+    values = [data.get(k, "") for k in FIELDS]
+    for i, options in ((3, FOCUS), (4, EXTRA)):
+        if values[i] in ("", "_No response_", "None"):
+            values[i] = options[0]
+        if values[i] not in options:
+            raise ValueError("승인 범위 밖의 요청입니다.")
+    return values
+
+
+def select(cid: str, target: str) -> tuple[Path, dict]:
+    matches = [(path, item) for path in Path("research/recommended").glob("*/candidates.json")
+               for item in read(path)["candidates"] if item["id"] == cid]
+    if len(matches) != 1:
+        raise ValueError("main 후보 이력에서 ID를 하나로 확인할 수 없습니다.")
+    path, paper = matches[0]
+    url = paper["url"]
+    source = cid.partition(":")[2]
+    valid = ((re.fullmatch(r"pubmed:\d+", cid) and url == f"https://pubmed.ncbi.nlm.nih.gov/{source}/")
+             or (re.fullmatch(r"arxiv:(?:\d{4}\.\d{4,5}|[a-zA-Z.-]+/\d{7})(?:v\d+)?", cid)
+                 and url == f"https://arxiv.org/abs/{source}")
+             or (re.fullmatch(r"openalex:W\d+", cid) and
+                 (url == f"https://openalex.org/{source}" or re.fullmatch(r"https://doi\.org/10\.\d{4,9}/[^\s<>]+", url))))
+    if (not valid or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.parent.name)
+            or target not in (url, paper["title"]) or not paper["title"].strip()
+            or not (paper.get("abstract") or "").strip()):
+        raise ValueError("논문 제목·링크 또는 공개 초록을 확인하세요.")
+    return path, paper
+
+
+def prepare(issue: dict, created: str | None = None) -> tuple[dict, dict, dict]:
+    cid, target, question, focus, extra = fields(issue)
+    path, paper = select(cid, target)
+    cfg, profile = read(CONFIG), read(PROFILE)
+    check(profile, "data-profile")
+    if (not question or question in ("_No response_", "비교할 임상 질문을 입력해 주세요.")
+            or question not in (cfg.get("research_question"), paper.get("review", {}).get("question"))):
+        raise ValueError("후보의 제안 질문 또는 구축 시 승인한 질문을 사용하세요.")
+    fixed, comp, query = cfg["fixed_model"], cfg["comparison"], cfg["query_name"]
+    model, runtime = fixed["name"], fixed["target"]
+    if (not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", query) or (model == "none") != (runtime == "none")
+            or "densenet" in re.sub("[^a-z]", "", model.lower())
+            or cfg.get("record_unit", profile["record_unit"]) != profile["record_unit"]):
+        raise ValueError("승인한 조회·모델·기록 단위를 확인하세요.")
+    inputs = [CONFIG, PROFILE, Path(f"research/queries/{query}.sql")]
+    if runtime != "none":
+        inputs.append(Path("research/scripts/prepare_model_input.sh"))
+        inputs.extend(sorted(p for p in Path("research/model").rglob("*") if p.is_file()))
+    if any(not p.is_file() or not p.stat().st_size for p in inputs):
+        raise ValueError("승인 파일이 없습니다.")
+    load_query(query, "research/queries")
+    request = context(cfg, profile, [paper])
+    if question != cfg["research_question"]:
+        if paper.get("review_status") not in (AUTOMATIC, REVIEWED):
+            raise ValueError("검증된 공개 제안 질문을 확인할 수 없습니다.")
+        request["suggestion"] = validate([paper], [dict(paper["review"], id=cid, url=paper["url"])])[cid]["question"]
+    column = request["comparison_column"]
+    cols = {c["name"]: c for c in profile["columns"] if c["name"] in request["columns"]}
+    if (not column or not profile["n_records"] or not profile["n_subjects"] or
+            not any(isinstance(n, int) and n > 0 for n in cols[column]["distribution"].values())
+            or cols[column]["missing_rate"] == 1):
+        raise ValueError("비교 열의 허용 집계가 부족합니다.")
+    metrics = cfg.get("metrics")
+    demo = query in {"demo_cohort_by_age", "demo_cohort_by_view", "demo_cohort_by_sex"}
+    if demo:
+        metrics = ["그룹별 영상 건수"]
+        if model == MODEL_NAME:
+            label = cols.get("findings_label")
+            if (not label or label["role"] != "label" or not label["distribution"] or label["missing_rate"] == 1):
+                raise ValueError("기준선 라벨을 확인할 수 없습니다.")
+            metrics += ["소견 없음(No Finding) 라벨 비율", "ZeroR 정확도", "ZeroR 민감도", "ZeroR 특이도"]
+        elif runtime != "none":
+            raise ValueError("데모에 승인된 모델이 아닙니다.")
+    unit = profile["record_unit"]
+    if not unit.strip() or not cfg["research_question"].strip():
+        raise ValueError("승인한 분석 단위와 질문이 필요합니다.")
+    request.update(focus=focus, extra=extra, n_records=profile["n_records"], n_subjects=profile["n_subjects"],
+                   unit=unit if unit in {"흉부 X선 영상 1장", "영상 한 장", "환자 1명", "방문 1건"} else "미확인",
+                   columns_info={k: [v["role"], v["missing_rate"]] for k, v in cols.items()})
+    if demo:
+        request["approved_metrics"] = metrics
+    num = issue["number"]
+    plan = {
+        "issue_number": num, "study_id": f"study-{num}",
+        "created_at": created or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "reference_paper": cid, "research_question": cfg["research_question"], "record_unit": unit,
+        "cohort_criteria": {"inclusion": [f"승인 조회 {query}의 대상"], "exclusion": ["승인 조회 조건 밖의 기록"]},
+        "comparisons": [comp], "metrics": metrics,
+        "planned_model": {"name": model, "runtime": runtime, "is_substitute": runtime != "none"},
+        "limitations": ["요약표만으로 그룹별 교차 분포나 정답의 정확성을 확인할 수 없습니다."],
+        "cannot_conclude": ["관찰된 차이가 원인이라는 결론을 내릴 수 없습니다.",
+                            "편향의 존재나 원인을 전제하지 않으며 논문 영상 모델의 재현 여부를 판단하지 않습니다.",
+                            "라벨 빈도와 기준선 성능은 직접 비교하지 않습니다.",
+                            "논문 성능과 집계 빈도 또는 대체 모델 점수를 직접 비교할 수 없습니다."],
+    }
+    check(plan, "plan")
+    meta = {"history": path.as_posix(), "question": question, "query": query, "focus": focus, "extra": extra,
+            "inputs": {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs},
+            "request_hash": hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()}
+    if scan_for_identifiers(json.dumps([request, plan, question], ensure_ascii=False)):
+        raise ValueError("식별 정보 의심 항목이 있습니다.")
+    return request, plan, meta
+
+
+def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
+    paper = request["papers"][0]
+    if (not isinstance(answer, dict) or set(answer) != {*TEXT, "id", "url", "column", "feasibility", "evidence", "scope"}
+            or answer["id"] != paper["id"] or answer["url"] != paper["url"]
+            or answer["column"] != request["comparison_column"] or not isinstance(answer["evidence"], str)
+            or not 12 <= len(answer["evidence"].strip()) <= 140 or answer["evidence"] not in paper["abstract"]
+            or answer["feasibility"] not in ("수행 가능", "부분 가능", "추가 준비", "판단 불가")
+            or answer["scope"] not in ("범위 내", "범위 밖", "미확인")
+            or (answer["scope"] != "범위 내" and answer["feasibility"] in ("수행 가능", "부분 가능"))
+            or scan_for_identifiers(json.dumps(answer, ensure_ascii=False))):
+        raise ValueError("응답 형식·출처·근거가 일치하지 않습니다.")
+    for key in TEXT:
+        value = answer[key]
+        if (not isinstance(value, str) or not 5 <= len(value) <= 240 or not re.search("[가-힣]", value)
+                or re.search(r"[\x00-\x1f<>@#`|]|https?://|\]\(", value, re.I)):
+            raise ValueError("한국어 설명을 검증하지 못했습니다.")
+    comp = plan["comparisons"][0]
+    model = plan["planned_model"]
+    group = _plain(comp["name"] + " (" + ", ".join(comp["values"]) + ")")
+    ai = {k: _plain(answer[k]) for k in TEXT}
+    if request["fixed_model"] == "none":
+        analysis = "모델 없이 승인된 집계만 사용합니다."
+    elif request["fixed_model"] == "ZeroR" and "approved_metrics" in request:
+        analysis = f"""1. **소견 분포**: {group}별 영상 건수와 ‘소견 없음’ 라벨 비율을 막대그래프로 제시합니다. 개별 질환별 분포는 승인 조회 범위 밖입니다.
+2. **ZeroR 평가**: {group}별 정확도·민감도·특이도는 별도 표로 제시합니다. 전체에서 가장 흔한 결과만 예측하며 영상 판독은 하지 않습니다."""
+    else:
+        analysis = "기존에 고정한 모델만 사용합니다. 논문 모델을 새로 실행하지 않습니다."
+    return f"""## {answer['feasibility']} · 연구 계획 검토 요청 #{plan['issue_number']}
+
+**아직 분석하지 않았습니다.** {ai['reason']}
+
+[선택 논문: {_plain(paper['title'])}](<{paper['url']}>) · [공개 초록 기록]({meta['history']}) · [승인 요약표]({PROFILE.as_posix()})
+
+**요청 질문 원문** (분석 결과가 아닙니다): {_plain(meta['question'])} · {request['focus']} / {request['extra']}
+
+### 제안 분석 · 승인된 범위
+
+{analysis}
+
+| 비교 항목 | 논문 공개 초록 기준 | 승인된 연구 범위 |
+|---|---|---|
+| 목적 | {ai['purpose']} | {_plain(plan['research_question'])} |
+| 방법 | {ai['method']} | {group} · {_plain(model['name'])} ({model['runtime']}) |
+| 표본 | {ai['unit']} | {_plain(plan['record_unit'])} 기준 {request['n_records']:,}건, {request['n_subjects']:,}명 (전체) |
+| 라벨 | {ai['labels']} | {ai['mapping']} |
+| 지표 | {ai['metrics']} | {_plain(', '.join(plan['metrics']))} |
+
+비교 열 `{answer['column']}` 누락률: {request['columns_info'][answer['column']][1]:.1%}. 그룹별 교차 분포는 미확인입니다.
+
+추가 준비: {ai['requirements']}
+
+해석 한계: {ai['limitations']} {' '.join(plan['cannot_conclude'])}
+
+```mermaid
+flowchart LR
+  A[선택 논문과 요약표] --> B[사람이 계획 승인] --> C[승인 집계와 고정 설정] --> D[독립 검토와 비공개 보고서]
+```
+
+**예상 시각화** (결과 아님): {ai['visual']}
+
+질문과 승인 범위가 다르거나 자료가 부족하면 승인하지 마세요. 설명 수정은 검토 댓글로 요청하세요.
+Copilot 사용 가능 시 `@copilot probing.json의 설명만 근거에 맞게 수정해 주세요`를 시도할 수 있습니다(동작 미검증).
+수정 후 Files changed에서 원문과 대조하세요. 실행 조건 변경은 별도 구축 승인이 필요합니다.
+동의할 때만 **Merge pull request**를 누르세요.
+
+<details><summary>출처와 실행 근거</summary>
+
+`{paper['id']}` · `{meta['history']}` · `{PROFILE.as_posix()}` · `research/queries/{meta['query']}.sql`
+
+</details>
+"""
+
+
+def approval(pr: dict, sha: str, num: int, repo: str) -> None:
+    if not (pr["merged"] and pr["merge_commit_sha"] == sha and pr["base"]["ref"] == "main"
+            and pr["merged_by"]["type"] == "User" and pr["head"]["repo"]["full_name"] == repo
+            and re.fullmatch(rf"research/plan-{num}-\d+-\d+", pr["head"]["ref"])
+            and pr["user"]["login"] == "github-actions[bot]" and pr["changed_files"] == 2):
+        raise ValueError("해당 연구 계획을 사람이 main에 반영한 기록이 필요합니다.")
+
+
+def verify_merge(base: Path, num: int) -> None:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    if os.environ["GITHUB_REF"] != "refs/heads/main":
+        raise ValueError("main이 아닙니다.")
+    sha = subprocess.check_output(
+        ["git", "log", "--first-parent", "-1", "--format=%H", "--", str(base / "plan.json")], text=True
+    ).strip()
+    if not sha or (os.environ["GITHUB_EVENT_NAME"] == "push" and sha != os.environ["GITHUB_SHA"]):
+        raise ValueError("계획 반영 시점이 다릅니다.")
+    subprocess.run(["git", "diff", "--exit-code", "--quiet", sha, "HEAD", "--", str(base / "probing.json")],
+                   check=True)
+
+    def api(path: str) -> dict | list:
+        return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
+
+    prs = [p for p in api(f"commits/{sha}/pulls") if p["merge_commit_sha"] == sha and p["base"]["ref"] == "main"]
+    if len(prs) != 1:
+        raise ValueError("계획 PR 반영 기록을 하나로 확인할 수 없습니다.")
+    approval(api(f"pulls/{prs[0]['number']}"), sha, num, repo)
+    files = api(f"pulls/{prs[0]['number']}/files")
+    if {f["filename"] for f in files if f["status"] == "added"} != {
+        (base / name).as_posix() for name in ("plan.json", "probing.json")
+    }:
+        raise ValueError("계획 파일 두 개만 새로 반영해야 합니다.")
+
+
+def main() -> None:
+    mode, number = sys.argv[1:]
+    if not re.fullmatch("[1-9][0-9]*", number):
+        raise ValueError("Issue 번호 오류")
+    num = int(number)
+    temp = Path(os.environ["RUNNER_TEMP"])
+    base = Path("research/analysis") / number
+    issue = read(temp / "issue.json")
+    if issue["number"] != num:
+        raise ValueError("요청 Issue 불일치")
+    if mode == "verify":
+        verify_merge(base, num)
+        expected = _guard_run(_research_run_workflow(read(CONFIG)))
+        if Path(".github/workflows/research-run.yml").read_text(encoding="utf-8") != expected:
+            raise ValueError("고정 실행 틀과 현재 연구 설정이 다릅니다.")
+        saved = read(base / "plan.json")
+        request, plan, meta = prepare(issue, saved["created_at"])
+        probe = read(base / "probing.json")
+        if plan != saved or probe["basis"] != meta:
+            raise ValueError("승인 후 선택 논문, 요청 또는 실행 범위가 달라졌습니다.")
+        answer = probe["answer"]
+        report(request, plan, meta, answer)
+        if answer["feasibility"] not in ("수행 가능", "부분 가능"):
+            raise ValueError("승인 분석을 수행할 수 없습니다.")
+        return
+    request, plan, meta = prepare(issue)
+    if mode == "request":
+        save(temp / "request.json", request)
+        save(temp / "basis.json", meta)
+        return
+    if mode != "publish" or read(temp / "basis.json") != meta:
+        raise ValueError("사전 조사 중 요청이 변경되었습니다.")
+    answer = read(temp / "response" / "probing.json")
+    body = report(request, plan, meta, answer)
+    if answer["feasibility"] not in ("수행 가능", "부분 가능"):
+        (temp / "hold.md").write_text(
+            f"**{answer['feasibility']}** · 계획을 열지 않았습니다.\n\n"
+            f"{_plain(answer['reason'])}\n\n다음 준비: {_plain(answer['requirements'])}\n\n"
+            "승인 범위와 자료를 확인한 뒤 `/retry`로 다시 요청하세요.", encoding="utf-8")
+        return
+    base.mkdir(parents=True, exist_ok=True)
+    save(base / "plan.json", plan)
+    save(base / "probing.json", {"basis": meta, "answer": answer})
+    (temp / "pr.md").write_text(body, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

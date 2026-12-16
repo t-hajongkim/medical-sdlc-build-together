@@ -1,9 +1,40 @@
-"""기본 실행 틀 중 추천 단계만 D-036으로 조립한다."""
+"""고정 실행 틀에 D-036 추천과 D-037 계획 승인을 연결한다."""
 import argparse
 import json
 from pathlib import Path
 
 from harness.core.scaffold import _collect_schedule, scaffold_workflows as base_scaffold
+
+EXTRA = ("없음", "누락 자료 설명", "추가 준비 사항 설명")
+FOCUS = ("전체 비교", "표본과 변수", "라벨과 지표", "해석 한계")
+
+
+def _replace_once(text: str, before: str, after: str) -> str:
+    if text.count(before) != 1:
+        raise ValueError("기본 실행 틀이 변경되어 D-037을 연결할 수 없습니다.")
+    return text.replace(before, after)
+
+
+def _guard_run(text: str) -> str:
+    marker = '          echo "issue_num=$NUM" >> "$GITHUB_OUTPUT"'
+    text = _replace_once(text, marker, """          test "$GITHUB_REF" = refs/heads/main
+          echo "PLAN_ISSUE=$NUM" >> "$GITHUB_ENV"
+          pip install -q -r requirements.txt
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUM" > "$RUNNER_TEMP/issue.json"
+          python -m harness.recommend.probing verify "$NUM"
+""" + marker)
+    text = _replace_once(text, "          INPUT_NUM:", "          GH_TOKEN: ${{ github.token }}\n          INPUT_NUM:")
+    text = _replace_once(text, "failure() && github.event_name == 'workflow_dispatch'",
+                         "failure() && env.PLAN_ISSUE != ''")
+    text = _replace_once(text, "FAIL_ISSUE: ${{ inputs.issue_number }}", "FAIL_ISSUE: ${{ env.PLAN_ISSUE }}")
+    text = _replace_once(text, "    needs: resolve", """    needs: resolve
+    concurrency:
+      group: research-run-${{ needs.resolve.outputs.issue_num }}
+      cancel-in-progress: false""")
+    return _replace_once(text, "          write_placeholder(base)", """          from harness.recommend.probing import select
+          probe = json.loads((base / "probing.json").read_text(encoding="utf-8"))
+          history, _ = select(plan["reference_paper"], probe["answer"]["url"])
+          write_placeholder(base, rec_root=history.parent)""")
 
 
 def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> list[str]:
@@ -12,6 +43,10 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     created = base_scaffold(config_path, root=root)
     workflow = Path(root) / ".github/workflows/research-collect.yml"
     workflow.write_text(template.replace("__SCHEDULE__", _collect_schedule(config)), encoding="utf-8")
+    workflow.with_name("research-plan.yml").write_text(
+        Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8"), encoding="utf-8")
+    run = workflow.with_name("research-run.yml")
+    run.write_text(_guard_run(run.read_text(encoding="utf-8")), encoding="utf-8")
     form = Path(root) / ".github/ISSUE_TEMPLATE/paper-analysis.yml"
     text = form.read_text(encoding="utf-8").replace(
         "후보 논문 PR 표의 첫 번째 열(`openalex:...` 또는 `arxiv:...`)을 그대로 붙여 넣으세요.",
@@ -20,6 +55,21 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     question = config.get("research_question")
     if question:
         text = text.replace(f'value: "{question}"', f"value: {json.dumps(question, ensure_ascii=False)}")
+    options = ""
+    for key, label, values in (("perspective", "확인 관점", FOCUS), ("extra_request", "추가 요청", EXTRA)):
+        options += f"""  - type: dropdown
+    id: {key}
+    attributes:
+      label: {label}
+      options: {json.dumps(values, ensure_ascii=False)}
+      default: 0
+"""
+    text = _replace_once(text, "  - type: textarea", options + "  - type: textarea")
+    text = text.replace("자동으로 연구 계획 PR(GATE 2)을 열고 이 이슈에 링크 댓글을 달아 드립니다.",
+                        "사전 조사 후 근거가 충분할 때만 계획 검토 요청(GATE 2)을 엽니다. 환자·기관 정보는 넣지 마세요.")
+    text = text.replace("      label: 집중해서 비교할 임상 질문과 범위",
+                        "      label: 집중해서 비교할 임상 질문과 범위\n"
+                        "      description: 후보의 제안 질문 또는 구축 시 승인한 질문을 그대로 사용하세요. 새 분석은 별도 승인이 필요합니다.")
     form.write_text(text, encoding="utf-8")
     return created
 

@@ -1,0 +1,164 @@
+name: Research plan
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "계획을 다시 검토할 요청 Issue 번호"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  plan:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!github.event.issue.pull_request && github.event.issue.state == 'open' &&
+        (contains(github.event.issue.labels.*.name, 'paper-analysis') || startsWith(github.event.issue.title, '[논문 분석 요청]')) &&
+        (github.event_name == 'issues' ||
+         (startsWith(github.event.comment.body, '/retry') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))))
+    concurrency:
+      group: research-plan-${{ inputs.issue_number || github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ISSUE_NUM: ${{ inputs.issue_number || github.event.issue.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: 요청과 저장소 정책 확인
+        id: route
+        env:
+          COMMENT: ${{ github.event.comment.body }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == issue_comment && ! "${COMMENT%%$'\n'*}" =~ ^/retry[[:space:]]*$ ]]; then exit 0; fi
+          [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private == true and .has_pages == false')" = true
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
+          jq -e '(.pull_request == null) and .state == "open" and
+            ((.title | startswith("[논문 분석 요청]")) or any(.labels[]; .name == "paper-analysis"))' "$RUNNER_TEMP/issue.json" >/dev/null
+          echo "valid=true" >> "$GITHUB_OUTPUT"
+          echo "STAGE=기존 계획 확인" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: steps.route.outputs.valid == 'true'
+        with:
+          ref: main
+      - name: 중복 계획 방지와 /retry 분기
+        id: retry
+        if: steps.route.outputs.valid == 'true'
+        run: |
+          export PREFIX="research/plan-$ISSUE_NUM-"
+          set -o pipefail
+          if [ -s "research/analysis/$ISSUE_NUM/plan.json" ]; then export PREFIX="research/result-$ISSUE_NUM-"; fi
+          OPEN="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" |
+            jq -r '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY and (.head.ref | startswith(env.PREFIX))) | .html_url')"
+          if [ -n "$OPEN" ]; then
+            echo "MESSAGE=이미 열린 계획 또는 결과를 검토해 주세요: ${OPEN%%$'\n'*}" >> "$GITHUB_ENV"
+          elif [ -s "research/analysis/$ISSUE_NUM/plan.json" ]; then
+            if [ "$GITHUB_EVENT_NAME" = issue_comment ]; then
+              gh workflow run research-run.yml --ref main -f issue_number="$ISSUE_NUM"
+              echo "MESSAGE=기존 계획의 승인 기록을 다시 확인한 뒤 연구 실행을 재시도합니다." >> "$GITHUB_ENV"
+            else
+              echo "MESSAGE=이미 반영된 계획입니다. 실행 실패를 해결한 뒤 /retry를 사용하세요." >> "$GITHUB_ENV"
+            fi
+          else
+            echo "start=true" >> "$GITHUB_OUTPUT"
+            echo "STAGE=후보 ID·링크, 공개 초록, 승인 질문·비교 열 및 고정 설정 확인" >> "$GITHUB_ENV"
+          fi
+      - name: 사전 조사 시작 안내
+        if: steps.retry.outputs.start == 'true'
+        run: |
+          ID="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- research-plan-status -->"))) | .id')"
+          MSG="<!-- research-plan-status -->
+          선택한 논문과 승인 요약표를 대조하고 있습니다. 아직 연구를 실행하지 않았습니다. [진행 기록]($RUN_URL)"
+          if [ -n "$ID" ]; then
+            ID="${ID%%$'\n'*}"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="$MSG" >/dev/null
+          else
+            ID="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments" -f body="$MSG" --jq .id)"
+          fi
+          echo "STATUS_ID=$ID" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        if: steps.retry.outputs.start == 'true'
+        with:
+          python-version: "3.12"
+      - name: 선택 논문과 허용 집계만 추출
+        if: steps.retry.outputs.start == 'true'
+        run: |
+          pip install -q -r requirements.txt
+          python -m harness.recommend.probing request "$ISSUE_NUM"
+          echo "STAGE=Copilot 요청 전달 및 실행 권한 확인" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: steps.retry.outputs.start == 'true'
+        with:
+          name: probe-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: 선택 논문 gh-aw Copilot 사전 조사
+        if: steps.retry.outputs.start == 'true'
+        timeout-minutes: 22
+        run: |
+          ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/paper-probing.lock.yml/dispatches" \
+            -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
+            --jq '.workflow_run_id')"
+          [[ "$ID" =~ ^[0-9]+$ ]]
+          echo "STAGE=Copilot 사전 조사 실패 또는 시간 초과" >> "$GITHUB_ENV"
+          for _ in {1..80}; do
+            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID" --jq '.conclusion // "pending"')"
+            case "$RESULT" in
+              success) break ;;
+              pending) sleep 15 ;;
+              *) exit 1 ;;
+            esac
+          done
+          test "$RESULT" = success
+          echo "STAGE=응답 파일 수신과 출처·형식 및 요청 변경 확인" >> "$GITHUB_ENV"
+          gh run download "$ID" -n probing.json -D "$RUNNER_TEMP/response"
+      - name: 근거 대조 후 GATE 2 검토 요청
+        if: steps.retry.outputs.start == 'true'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
+          python -m harness.recommend.probing publish "$ISSUE_NUM"
+          if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
+          echo "STAGE=계획 게시 및 PR 생성 권한 확인" >> "$GITHUB_ENV"
+          BRANCH="research/plan-$ISSUE_NUM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add "research/analysis/$ISSUE_NUM/plan.json" "research/analysis/$ISSUE_NUM/probing.json"
+          git commit -m "[연구 계획] #$ISSUE_NUM"
+          git push -u origin "$BRANCH"
+          URL="$(gh pr create --base main --head "$BRANCH" --title "[연구 계획] 선택 논문 (#$ISSUE_NUM)" --body-file "$RUNNER_TEMP/pr.md")"
+          echo "MESSAGE=계획을 검토해 주세요: $URL · 동의할 때만 Merge하면 연구가 시작됩니다." >> "$GITHUB_ENV"
+      - name: 원 Issue에 진행 결과와 다음 행동 안내
+        if: always() && (steps.route.outputs.valid == 'true' || steps.route.outcome == 'failure')
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ ]]
+          if [ "$RESULT" != success ]; then
+            MESSAGE="중단: ${STAGE:-저장소 정책 또는 요청 Issue 확인}. 실행 기록에서 자료와 권한을 확인하고 수정한 뒤 이 이슈에 /retry 댓글을 남겨 주세요."
+          elif [ -s "$RUNNER_TEMP/hold.md" ]; then
+            MESSAGE="$(cat "$RUNNER_TEMP/hold.md")"
+          fi
+          BODY="<!-- research-plan-status -->
+          ${MESSAGE:?}
+
+          [실행 기록]($RUN_URL)"
+          if [ -n "$STATUS_ID" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$STATUS_ID" -f body="$BODY" >/dev/null && exit 0
+          fi
+          gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$BODY"

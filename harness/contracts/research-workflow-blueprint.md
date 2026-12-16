@@ -2,13 +2,15 @@
 
 Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(Run Pipeline)을 조립할 때 참고하는 표준 구조입니다.
 계획 승인 후 일반 조립은 `research/config.json`을 작성한 뒤 **`python -m harness.recommend.scaffold research/config.json`**으로 아래 5개 파일을 생성합니다. 내장 데모는 `python -m harness.demo_model.prepare_build`로 같은 틀을 생성합니다.
-기존 `scaffold-workflows`만 직접 실행하면 D-036 수집 단계가 빠지므로 일반 조립 명령을 대신할 수 없습니다.
+기존 `scaffold-workflows`만 직접 실행하면 D-036 수집과 D-037 사전 조사·승인 확인이 빠지므로 일반 조립 명령을 대신할 수 없습니다.
 
 ## 1. `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1 연구 요청 양식)
 - **역할:** `research-collect.yml`이 자유롭게 추천한 논문 목록 중 의료진이 딥리서치할 **논문 1편**을 고르는 화면.
 - **필수 입력 필드:**
+  - `candidate_id`: 버전 포함 원본 후보 ID
   - `target_paper`: 추천받은 후보 논문 제목 또는 링크
-  - `focus_question`: 집중해서 비교할 임상 질문과 범위 (기본값은 `research/config.json`)
+  - `focus_question`: 검토된 후보의 제안 질문 또는 `research/config.json`의 승인 질문
+- **선택 항목:** `perspective`, `extra_request`는 설명 관점을 정하는 고정 선택지다. 과거 3항목 요청도 지원한다.
 - **라벨:** `["paper-analysis"]`
 
 ## 2. `.github/workflows/research-collect.yml` (STEP 02 자유 논문 조사와 추천)
@@ -28,21 +30,20 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry` 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
-- **`/retry` 작업 (D-028):** 분석 요청 이슈(PR 아님)에 저장소 소유자, 멤버, 협업자가 첫 줄이 정확히 `/retry`인 댓글을 남기면 실행한다. main에 `research/analysis/<번호>/plan.json`이 있으면 `research-run.yml`을, 계획 PR이 열려 있으면 다시 실행하지 않고 안내만, 둘 다 없으면 `research-plan.yml`을 `gh workflow run`으로 실행하고 이슈에 댓글을 단다. `/retry`는 다시 실행만 하며, 원인은 사람이 먼저 고쳐야 한다.
+- **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.
 - **동작 순서:**
-  1. 이슈 본문 읽기(이벤트 본문, 수동 실행이면 `gh issue view` 2회 시도) 후 의료진이 고른 `target_paper`와 비교 범위 파싱
-  2. `research/analysis/<이슈 번호>/plan.json` 생성 (`harness/contracts/plan.schema.json` 준수, `cannot_conclude` 한계 필수)
-  3. **한국어 상세 PR 본문 생성:** `python -m harness.core pr-body plan <plan.json> --profile research/analysis/_profile/data-profile.json --out "$RUNNER_TEMP/pr.md"`
-  4. 한국어 제목(`[연구 계획] ...`)과 생성된 본문으로 GATE 2 PR 열기
-  5. **원본 Issue에 봇 자동 댓글 작성:** `python -m harness.core issue-comment plan --pr-number <PR번호> --pr-url <URL> --out "$RUNNER_TEMP/comment.md"` 후 `gh issue comment` 실행
-  6. **실패 댓글:** 어느 단계든 실패하면 원본 Issue에 실패한 단계, 원인 종류(일시적 오류 또는 수정 필요), 다음 할 일(`/retry` 안내), 실행 기록 링크를 댓글로 단다.
+  1. 비공개·Pages 꺼짐과 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
+  2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
+  3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 실패·판단 불가·추가 준비는 실행 계획 없이 원 Issue에 안내한다.
+  4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시하고 진행 댓글을 갱신한다. 자동 Merge하지 않는다.
+  5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 딥리서치, 고정 모델 비교, 독립 검증 -> GATE 3)
 - **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
   0. **이슈 번호 파악 (별도 `resolve` 작업, PR 제목 사용 금지):** 이번 push에서 추가되거나 바뀐 `research/analysis/<번호>/plan.json` 경로에서 번호를 읽는다. 해당 계획이 없으면(삭제만 된 경우 등) 실패 없이 건너뛴다. 2개 이상이거나, 번호가 숫자가 아니거나, `plan.json`이 없거나, 파일 안의 `issue_number`가 경로와 다르면 중단한다. 기본값(예: 1번)으로 대신 실행하지 않는다. 수동 실행 입력도 환경 변수로만 받아 같은 검사를 한다. 실제 실행(`run` 작업)은 번호가 있을 때만 돈다.
-  1. **실제 레포 공개 설정 조회 (하드코딩 금지):** GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
+  1. **승인 재확인:** 자동·수동 모두 `probing verify`에서 `main` 계획 반영 커밋의 연결 PR, 사람 Merge, 두 파일 추가, 요청·설정·조회·요약표와 계획 일치를 확인한다. 선택 후보 날짜의 목록으로 후속 논문 소개를 만든다. GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
   2. **안전 데이터 연결:** `uses: ./.github/actions/fetch-data` (원본 데이터 보호 및 레포 정책 점검)
   3. **승인 쿼리와 공개 가능성 판정:**
      - `python -m harness.core query ...` (읽기 전용 집계) -> `analysis.json`
