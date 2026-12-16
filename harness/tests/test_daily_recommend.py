@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,6 +26,25 @@ CUSTOM = {"preset": "custom", "specialty": "피부과", "specialty_en": "Dermato
           "extra_keywords": ["dermatitis"], "search_sources": {
               name: "https://example.org/dermatology" for name in
               ("Dermatology", "Skin Journal", "SkinConf", "eczema", "dermatitis")}}
+
+
+def test_collect_without_model_dependencies(tmp_path):
+    from harness.demo_model.densenet import NAME
+
+    (tmp_path / "research").mkdir()
+    (tmp_path / "research/config.json").write_text(json.dumps({"fixed_model": {"name": NAME}}))
+    script = """
+import os, runpy, sys
+from harness.recommend import papers
+papers.collect = lambda *_: {"candidates": [{"id": "arxiv:1"}], "warnings": []}
+os.chdir(os.environ["RUNNER_TEMP"])
+runpy.run_module("harness.recommend", run_name="__main__")
+assert "harness.demo_model.densenet" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-ES", "-c", script, "--limit", "1"], check=True,
+                   cwd=Path(__file__).resolve().parents[2],
+                   env={**os.environ, "RUNNER_TEMP": str(tmp_path), "GITHUB_ENV": str(tmp_path / "env")})
+    assert json.loads((tmp_path / "request.json").read_text(encoding="utf-8"))["fixed_model"] == "DenseNet121"
 
 
 def test_custom_build_reaches_all_collectors_without_generic_defaults(tmp_path):
