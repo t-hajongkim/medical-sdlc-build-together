@@ -21,7 +21,7 @@ const jump=s=>`<div>${s.aiReview?lines(['독립 '+s.aiReview+' · 사람의 승�
 let selectedPaper;
 function reading(){
   const s=selectedPaper;
-  return box(`연구 #${s.number}　/　${s.status}`,refs(s)+lines(['GATE 2에서 승인한 공개 논문 해설입니다. 아래 성능 수치는 논문에서 보고한 값이며 우리 분석 결과가 아닙니다.',s.next])+
+  return box(`연구 #${s.number}　/　${s.status}`,refs(s)+lines(['승인된 논문 해설입니다.',s.next])+
     (s.result?`<button class="primary" data-study="${done.indexOf(s)}" data-page="0">반영된 연구 결과 →</button>`:button('연구 진행 보기 →',-3)))+
     deep(s.reading,false);
 }
