@@ -53,6 +53,15 @@ def synthetic(path: Path) -> bool:
     return path.is_file() and probing.read(path) == probing.read(DEMO)
 
 
+class _GitHubRunId(int):
+    """GitHub 실행 조회에서 얻은 번호만 일반 집계 숫자와 구분한다."""
+
+    def __new__(cls, value):
+        if type(value) is not int or value <= 0:
+            raise ValueError("GitHub 실행 번호는 양의 정수여야 합니다.")
+        return super().__new__(cls, value)
+
+
 def clean(data):
     text = json.dumps(data, ensure_ascii=False, allow_nan=False)
     if scan_for_identifiers(text):
@@ -116,7 +125,7 @@ def collection(root, pulls=(), rows=()):
     if not runs:
         return {"run": None, "message": "첫 수집 대기 · 구축 설정이 반영됐는지 확인하세요."}
     run = runs[0]
-    info = {"run": run["id"], "message": "수집 진행 중 · 실행이 끝날 때까지 기다리세요."}
+    info = {"run": _GitHubRunId(run["id"]), "message": "수집 진행 중 · 실행이 끝날 때까지 기다리세요."}
     # progress가 조회한 동일 저장소 main PR과 실제 표시되는 후보를 실행 회차까지 대조한다.
     branch = f"research/candidates-{run['id']}-{run.get('run_attempt')}"
     pending = next((p for p in pulls if p["head"]["ref"] == branch and p.get("state") == "open"
@@ -512,7 +521,7 @@ def progress(root, repo, *, require_demo=True, candidates_rows=()):
             else:
                 run, comments = plan_attempt(comments, lambda: history("plan"))
             if run:
-                study["run"] = run["id"]
+                study["run"] = _GitHubRunId(run["id"])
             status, action = stage(issue, linked, comments, run)
             if (status == "실행 실패" and run and run["conclusion"] == "failure"
                     and analysis_completed(root, run)):
@@ -535,7 +544,7 @@ def progress(root, repo, *, require_demo=True, candidates_rows=()):
                 if plans:
                     review_run = latest(r for r in history("run") if r is run or review_retry(result_pr, r))
                     if review_run and review_run is not run:
-                        study["reviewRun"] = review_run["id"]
+                        study["reviewRun"] = _GitHubRunId(review_run["id"])
                 study["aiReview"] = review_state(root, result_pr, review_run)
             elif (not active and issue["state"] == "open" and run and run["status"] == "completed"
                   and run["conclusion"] == "failure" and status in
@@ -590,7 +599,18 @@ def snapshot(repo):
 
 
 def render(model, *, offline=False):
-    payload = json.dumps(clean(model), ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+    # 링크의 실행 번호만 검사 사본에서 가린다. 화면에는 원래 숫자를 그대로 쓴다.
+    def scan_copy(row, fields):
+        return {key: None if key in fields and isinstance(value, _GitHubRunId) else value
+                for key, value in row.items()}
+
+    checked = model.copy()
+    if "collection" in model:
+        checked["collection"] = scan_copy(model["collection"], ("run",))
+    if "studies" in model:
+        checked["studies"] = [scan_copy(s, ("run", "reviewRun")) for s in model["studies"]]
+    clean(checked)
+    payload = json.dumps(model, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     root = Path(__file__).parent
     template = (root / "atlas.html").read_text(encoding="utf-8")
     portal = "" if offline else (root / "atlas-portal.js").read_text(encoding="utf-8")

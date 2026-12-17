@@ -308,6 +308,15 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
     assert current()["status"] == "결과 검토"
     run["status"] = "completed"
     assert current()["reviewPr"] == 10 and "retry" not in current()
+    run["id"] = 50109853260
+    pulls[-1].update(created_at="2026-12-12")
+    pulls[-1]["head"]["ref"] = "research/result-8-50109853260"
+    retry = run | {"id": 50109853261, "created_at": "2026-12-13", "event": "workflow_dispatch",
+                   "display_title": "Research review #8 PR #10"}
+    monkeypatch.setattr(atlas, "workflow_runs", lambda *args: [run, retry])
+    study = current()
+    assert study["run"] == run["id"] and study["reviewRun"] == retry["id"]
+    assert "50109853261" in atlas.render({"studies": [study]})
 
 
 def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypatch):
@@ -343,12 +352,37 @@ def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypa
     assert "reviewPr" not in current()
 
 
+def test_run_id_exemption_is_only_for_github_metadata(monkeypatch):
+    run = {"id": 50109853259, "conclusion": None}
+    monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [run]})
+    collection = atlas.collection("repos/o/r")
+    assert "휴대전화 형식" in atlas.scan_for_identifiers(str(run["id"]))
+    model = {"collection": collection, "studies": []}
+    html = atlas.render(model)
+    assert json.loads(html.split('id="data">')[1].split("</script>")[0]) == model
+    for field in ({"run": run["id"]}, {"reviewRun": str(run["id"])}, {"number": collection["run"]},
+                  {"result": {"counts": [{"n_records": run["id"]}]}},
+                  {"result": {"run": collection["run"]}}, {"next": "010-1234-5678"}, {"title": "name@example.org"}):
+        with pytest.raises(ValueError, match="식별 정보"):
+            atlas.render(model | {"studies": [field]})
+    with pytest.raises(ValueError, match="식별 정보"):
+        atlas.render(model | {"collection": collection | {"message": str(run["id"])}})
+    for invalid in ("50109853259", True, -50109853259, 0, 50109853259.0):
+        run["id"] = invalid
+        with pytest.raises(ValueError, match="실행 번호"):
+            atlas.collection("repos/o/r")
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js 필요")
-def test_pending_review_links_with_and_without_published_results():
+def test_pending_review_links_with_and_without_published_results(monkeypatch):
     papers = atlas.candidates(sample(), "https://github.com/o/r")[:2]
     studies = [{"number": 37, "reviewPr": 42, "status": "계획 검토", "reviewPaper": papers[0]["id"], "prs": [42]},
                {"number": 56, "reviewPr": 61, "status": "결과 검토", "prs": [61]}]
-    html = atlas.render({"repo": "https://github.com/o/r", "studies": studies, "papers": papers, "collection": {}})
+    ids = iter([50109853259, 50109853260, 50109853261])
+    monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [{"id": next(ids), "conclusion": None}]})
+    collection = atlas.collection("repos/o/r")
+    studies[0].update(run=atlas.collection("repos/o/r")["run"], reviewRun=atlas.collection("repos/o/r")["run"])
+    html = atlas.render({"repo": "https://github.com/o/r", "studies": studies, "papers": papers, "collection": collection})
     script = """
 const assert=require('node:assert/strict'), elements={};
 const document={getElementById:id=>elements[id]??={value:'',insertAdjacentHTML(pos,html){this.innerHTML=html+this.innerHTML},
@@ -359,6 +393,9 @@ document.getElementById('data').textContent=PAYLOAD;
     script += "\n".join(part.split("</script>")[0] for part in html.split("<script>")[1:])
     script += """
 show(0);
+assert(notice.includes('https://github.com/o/r/actions/runs/50109853259'));
+assert(refs(studies[0]).includes('https://github.com/o/r/actions/runs/50109853260'));
+assert(refs(studies[0]).includes('https://github.com/o/r/actions/runs/50109853261'));
 assert($('body').innerHTML.includes('검토 대기') && $('body').innerHTML.includes('반영된 결과 없음'));
 assert($('body').innerHTML.includes('/pull/42') && $('body').innerHTML.includes('/pull/61'));
 show(-2);
