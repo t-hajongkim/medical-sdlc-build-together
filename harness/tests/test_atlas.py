@@ -316,6 +316,15 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
             public_site.verify_demo(repo)
 
 
+@pytest.mark.parametrize("conclusion,expected", [("skipped", False), ("success", True), ("failure", True)])
+def test_resume_requires_post_merge_step(monkeypatch, conclusion, expected):
+    steps = [{"name": "반영 후 main 검사", "conclusion": conclusion}]
+    monkeypatch.setattr(atlas, "api", lambda path: {"jobs": [{"name": "resume", "steps": steps}]})
+    assert atlas.resumed_merge("example/demo", "12", "1") is expected
+    steps.clear()
+    assert not atlas.resumed_merge("example/demo", "12", "1")
+
+
 def test_only_confirmed_deployment_notifies_once(monkeypatch):
     from harness.recommend import public_site
 

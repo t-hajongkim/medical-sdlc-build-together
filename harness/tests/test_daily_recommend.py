@@ -616,7 +616,7 @@ def test_candidate_ci(monkeypatch, case):
 @pytest.mark.parametrize("case", [
     "ok", "fork", "wrong-author", "closed", "old-sha", "old-main", "old-attempt",
     "wrong-source", "expired", "duplicate", "duplicate-ci", "wrong-file", "failure",
-    "dispatch-failure", "missing-job", "changed", "stale-event", "no-receipt", "old-run",
+    "dispatch-failure", "missing-job", "changed", "stale-event", "no-receipt", "old-run", "early-ci",
 ])
 def test_candidate_resume(monkeypatch, case):
     from harness.recommend import candidate_ci
@@ -653,6 +653,8 @@ def test_candidate_resume(monkeypatch, case):
         assert not args and "dispatches" not in endpoint
         calls.append(endpoint)
         if endpoint == "actions/runs/11":
+            if case == "early-ci" and calls.count(endpoint) == 1:
+                return dict(source, status="in_progress", conclusion=None)
             return source
         if endpoint.startswith("actions/runs/11/artifacts"):
             receipts = [receipt] * (2 if case == "duplicate" else 1)
@@ -681,9 +683,11 @@ def test_candidate_resume(monkeypatch, case):
             dict(name="test", status="completed", conclusion="success")]}
 
     monkeypatch.setattr(candidate_ci, "api", api)
-    if case == "ok":
+    if case in ("ok", "early-ci"):
         assert candidate_ci.resume(run) == (5, "base")
         assert calls.count("actions/runs/72/jobs") == 2
+        if case == "early-ci":
+            assert calls[:2] == ["actions/runs/11"] * 2
     elif case == "no-receipt":
         assert candidate_ci.resume(run) is None
         assert "pulls/5" not in calls

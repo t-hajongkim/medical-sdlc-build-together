@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+import pytest
 
 from harness.recommend import inbox, papers, review
 
@@ -40,6 +41,19 @@ def test_merged_batches_only(tmp_path, monkeypatch):
             pulls.append((sha, n))
     assert [(pr, day, [i["id"] for i in doc["candidates"]]) for pr, day, doc in inbox.batches()] == [
         (1, "2026-12-16", ["pubmed:1"]), (2, "2026-12-16", ["pubmed:2"])]
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    endpoints = {}
+    for sha, number in pulls:
+        root = f"repos/o/r/pulls/{number}"
+        blob = subprocess.check_output(["git", "rev-parse", f"{sha}:{path.as_posix()}"], text=True).strip()
+        endpoints[root] = {"head": {"sha": sha}}
+        endpoints[root + "/commits?per_page=1"] = [{"sha": sha, "author": {"login": "github-actions[bot]"}}]
+        endpoints[root + "/files"] = [{"filename": path.as_posix(), "sha": blob}]
+    monkeypatch.setattr("harness.recommend.run_followup.api", endpoints.__getitem__)
+    assert [pr for pr, _, _ in inbox.batches(verified=True)] == [1, 2]
+    endpoints["repos/o/r/pulls/2"]["head"]["sha"] = "changed"
+    with pytest.raises(ValueError, match="자동 수집"):
+        list(inbox.batches(verified=True))
     pulls.clear()
     assert not list(inbox.batches())
 

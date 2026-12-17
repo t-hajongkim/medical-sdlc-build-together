@@ -73,6 +73,13 @@ def approved(pr, repo, number):
                 and re.fullmatch(rf"research/result-{number}-\d+", pr["head"]["ref"]))
 
 
+def resumed_merge(repo, run, attempt):
+    # 이 단계는 병합을 확인한 뒤에만 실행된다. main 검사 요청 자체의 실패와 구분한다.
+    jobs = api(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs")["jobs"]
+    return any(step["name"] == "반영 후 main 검사" and step["conclusion"] in ("success", "failure")
+               for job in jobs if job["name"] == "resume" for step in job.get("steps", []))
+
+
 def collection(root):
     runs = api(f"{root}/actions/workflows/research-collect.yml/runs?branch=main&per_page=1")["workflow_runs"]
     if not runs:
@@ -160,7 +167,7 @@ def result(number, pr, comments):
             or checks["target_file"] != paths[2] or dive["generated_by"] != "ai-deep-dive"
             or dive["url"] != probe["answer"]["url"] or validate_dive(dive)):
         raise ValueError("반영된 코드 검사 또는 논문 근거를 확인하세요.")
-    if "overview5" in dive or "paper_results" in dive:
+    if "overview5" in dive or "paper_results" in dive or "critique" in dive:
         validate_sections(dive)
     _, paper = probing.select(plan["reference_paper"], dive["url"])
     data = result_review.evidence(plan, paper, analysis, execution)

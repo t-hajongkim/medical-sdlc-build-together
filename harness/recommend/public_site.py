@@ -9,6 +9,7 @@ from pathlib import Path
 
 from harness.demo_model.prepare_build import PRESETS
 from harness.recommend import atlas, inbox, probing
+from harness.recommend.dive import FULL, LIMITED
 from harness.recommend.run_followup import DEMO_BLOB, api, public_pages
 
 
@@ -103,7 +104,7 @@ def results(repo, pulls, folder, studies, papers):
         result["counts"] = [{k: row[k] for k in ("label", "n_records")} for row in data["counts"]]
         result.update(title=paper["title"], url=paper["url"], authors=paper.get("authors") or [],
                       year=paper.get("year"), venue=paper.get("venue"), sources=[],
-                      scope=data["scope"] if data["scope"] in ("공개 초록과 원문", "초록 기반 제한 분석") else "기존 공개 해설",
+                      scope=data["scope"] if data["scope"] in (FULL, LIMITED) else "기존 공개 해설",
                       unit="영상 한 장", runtime="결과 PR에서 확인", conditions=[], diffs=[], requirements=[],
                       limits=["제공 데모의 영상 분포입니다. 환자 수나 인과관계, 논문 모델의 성능을 설명하지 않습니다."],
                       review="최신 독립 AI 검토 여부와 의견은 결과 PR에서 확인하세요.")

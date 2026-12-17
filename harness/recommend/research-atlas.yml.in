@@ -53,7 +53,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRIVATE: ${{ github.event.repository.private }}
+          RESUME: ${{ github.event.workflow_run.name == 'Candidate CI resume' }}
+          SOURCE_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
+          if [ "$RESUME" = true ]; then
+            merged="$(python -c 'import os; from harness.recommend.atlas import resumed_merge; print(resumed_merge(os.environ["GITHUB_REPOSITORY"], os.environ["SOURCE_ID"], os.environ["ATTEMPT"]))')"
+            if [ "$merged" != True ]; then exit 0; fi
+          fi
           if [ "$PRIVATE" = true ]; then
             python -m harness.recommend.atlas "$RUNNER_TEMP/atlas"
           else
