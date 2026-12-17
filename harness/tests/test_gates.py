@@ -70,9 +70,18 @@ def test_unreadable_choice():
     assert "읽지 못했습니다" in gates.issue_comment(result, 1)
 
 
-def test_gate0_workflow_only_runs_for_repo_members():
-    workflow = (ROOT / ".github/workflows/gate0-connect.yml").read_text(encoding="utf-8")
-    assert "author_association" in workflow and '"OWNER", "MEMBER", "COLLABORATOR"' in workflow
+def test_gate0_workflow_checks_repository_permissions():
+    workflow = (ROOT / ".github/workflows/gate0-connect.yml").read_text(
+        encoding="utf-8"
+    )
+
+    assert "getCollaboratorPermissionLevel" in workflow
+    assert "context.payload.issue.user.login" in workflow
+    assert "context.payload.sender.login" in workflow
+    assert "['admin', 'maintain', 'write']" in workflow
+    assert "needs: check-access" in workflow
+    assert "needs.check-access.outputs.allowed == 'true'" in workflow
+    assert "github.event.issue.author_association" not in workflow
 
 
 def test_preflight_allows_demo_anywhere():
