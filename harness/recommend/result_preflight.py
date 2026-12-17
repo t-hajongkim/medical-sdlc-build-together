@@ -16,9 +16,8 @@ from harness.recommend.run_followup import api
 
 
 def request(base: Path) -> dict:
-    names = ("plan", "probing", "analysis", "execution-result", "verification")
-    files = [base / f"{name}.json" for name in names]
-    data = result_review.checked_evidence(base.name, *(probing.read(p) for p in files))
+    files = result_review.evidence_paths(base)
+    data = result_review.local_evidence(base, files)
     binding = [os.environ[k] for k in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")]
     binding.extend(hashlib.sha256(p.read_bytes()).hexdigest() for p in files)
     data["fingerprint"] = hashlib.sha256(json.dumps([binding, data], sort_keys=True).encode()).hexdigest()
@@ -86,8 +85,7 @@ def assemble(base: Path, temp: Path) -> None:
     sha = os.environ["RESULT_SHA"]
     if request(base) != probing.read(temp / "request.json"):
         raise ValueError("검토한 집계가 변경됐습니다.")
-    for name in ("plan", "probing", "analysis", "execution-result", "verification", "paper-dive"):
-        path = base / f"{name}.json"
+    for path in [*result_review.evidence_paths(base), base / "paper-dive.json"]:
         if json.loads(atlas.git("show", f"{sha}:{path.as_posix()}")) != probing.read(path):
             raise ValueError("최종 커밋과 검토한 결과가 다릅니다.")
     path = temp / "pr.md"

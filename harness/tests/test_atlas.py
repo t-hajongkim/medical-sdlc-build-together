@@ -319,7 +319,8 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
     assert "50109853261" in atlas.render({"studies": [study]})
 
 
-def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypatch):
+@pytest.mark.parametrize("embedded", [False, True])
+def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypatch, embedded):
     import base64
 
     paper = atlas.candidates(sample(), "https://github.com/o/r")[0]
@@ -329,11 +330,18 @@ def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypa
           "head": {"ref": "research/plan-37-123-1", "repo": {"full_name": "o/r"}, "sha": "a" * 40}}
     probe = {"basis": {"issue_hash": run_followup.fingerprint(issue["body"])},
              "answer": {"id": paper["id"], "url": paper["url"], "reason": "HIDDEN"}}
+    plan = {"issue_number": 37, "reference_paper": paper["id"]}
+    if embedded:
+        plan["approval_basis"] = probe["basis"] | {"url": paper["url"]}
     monkeypatch.setattr(atlas, "pages", lambda path: [[pr]] if "/pulls?" in path else [[issue]] if "/issues?" in path else [[]])
 
     def api(path):
-        assert path == f"repos/o/r/contents/research/analysis/37/probing.json?ref={pr['head']['sha']}"
-        return {"type": "file", "content": base64.b64encode(json.dumps(probe).encode()).decode()}
+        doc = plan
+        if not embedded and "/probing.json?" in path:
+            doc = probe
+        name = "plan" if doc is plan else "probing"
+        assert path == f"repos/o/r/contents/research/analysis/37/{name}.json?ref={pr['head']['sha']}"
+        return {"type": "file", "content": base64.b64encode(json.dumps(doc).encode()).decode()}
 
     monkeypatch.setattr(atlas, "api", api)
 
@@ -343,7 +351,9 @@ def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypa
         return study
 
     assert current()["reviewPaper"] == paper["id"]
-    for obj, key, value in ((probe["answer"], "url", "other"), (probe["basis"], "issue_hash", "old"),
+    for obj, key, value in ((plan.get("approval_basis", probe["answer"]), "url", "other"),
+                            (plan.get("approval_basis", probe["basis"]), "issue_hash", "old"),
+                            (plan, "reference_paper", "pubmed:999"),
                             (paper, "id", "pubmed:999"), (paper, "request", "")):
         with monkeypatch.context() as m:
             m.setitem(obj, key, value)
@@ -611,7 +621,7 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert len(atlas.sections(_ai_dive())) == 7
 
 
-def demo_snapshot(tmp_path, monkeypatch, restricted=False):
+def demo_snapshot(tmp_path, monkeypatch, restricted=False, *, embedded=False):
     monkeypatch.chdir(tmp_path)
     root = Path("research/analysis/8")
     root.mkdir(parents=True)
@@ -633,7 +643,13 @@ def demo_snapshot(tmp_path, monkeypatch, restricted=False):
          "metrics": ["건수"], "limitations": ["합성 자료로 실제 환자의 분포를 추정할 수 없습니다."],
          "cannot_conclude": ["분포의 차이는 원인을 설명하지 않습니다."],
          "cohort_criteria": {"inclusion": ["전체"], "exclusion": []}})
-    save(root / "probing.json", {"answer": {"url": paper["url"]}})
+    if embedded:
+        basis = {"url": paper["url"], "issue_hash": "a" * 64, "request_hash": "b" * 64,
+                 "history": (directory / "candidates.json").as_posix(), "query": "approved",
+                 "inputs": {"research/config.json": "c" * 64}, "question": "HIDDEN", "focus": "", "extra": ""}
+        save(root / "plan.json", atlas.probing.read(root / "plan.json") | {"approval_basis": basis})
+    else:
+        save(root / "probing.json", {"answer": {"url": paper["url"]}})
     save(root / "analysis.json", {"disclosure_status": "publishable", "issue_number": 8, "generated_at": "2026-12-16",
          "verdict": "applicable", "verdict_reason": "승인 집계 완료", "evidence": [{"claim": "그룹별 건수", "source_ref": "research/queries/approved.sql"}],
          "model_request": {"required": False, "target_runtime": "none", "conditions": []},
@@ -685,8 +701,9 @@ def demo_snapshot(tmp_path, monkeypatch, restricted=False):
 
 
 @pytest.mark.parametrize("restricted", [False, True])
-def test_merged_snapshot_end_to_end(tmp_path, monkeypatch, restricted):
-    model = demo_snapshot(tmp_path, monkeypatch, restricted)
+@pytest.mark.parametrize("embedded", [False, True])
+def test_merged_snapshot_end_to_end(tmp_path, monkeypatch, restricted, embedded):
+    model = demo_snapshot(tmp_path, monkeypatch, restricted, embedded=embedded)
     assert 'name="referrer" content="no-referrer"' in atlas.render(model)
     assert model["restricted"] is restricted
     assert len(model["papers"]) == 20 and model["studies"][1]["status"] == "보류"

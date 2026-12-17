@@ -42,8 +42,8 @@ def check_outputs(analysis: dict, execution: dict) -> None:
 
 
 def approval_digest(base: Path) -> str:
-    return hashlib.sha256(b"".join(hashlib.sha256((base / name).read_bytes()).digest()
-                                   for name in ("plan.json", "probing.json"))).hexdigest()
+    return hashlib.sha256(b"".join(hashlib.sha256(path.read_bytes()).digest()
+                                   for path in result_review.approval_paths(base))).hexdigest()
 
 
 def unique(items: list) -> dict:
@@ -52,23 +52,33 @@ def unique(items: list) -> dict:
     return dict(items)
 
 
+def mask_hashes(basis: dict) -> None:
+    if not isinstance(basis, dict) or not isinstance(basis.get("inputs"), dict) or not basis["inputs"]:
+        fail("BINDING: 승인 근거 입력 형식 오류")
+    for obj, keys in ((basis, ("issue_hash", "request_hash")), (basis["inputs"], tuple(basis["inputs"]))):
+        for key in keys:
+            if not isinstance(obj.get(key), str) or not re.fullmatch("[0-9a-f]{64}", obj[key]):
+                fail("BINDING: 승인 근거 해시 형식 오류")
+            obj[key] = "검증된 SHA256"
+    if "build_sha" in basis:
+        if not isinstance(basis["build_sha"], str) or not re.fullmatch("[0-9a-f]{40}", basis["build_sha"]):
+            fail("BINDING: 구축 버전 형식 오류")
+        basis["build_sha"] = "검증된 구축 버전"
+
+
 def privacy_scan(base: Path) -> str:
-    # resolve에서 사람의 병합과 prepare의 재계산 결과를 모두 대조한 두 파일에만 적용한다.
+    # resolve에서 사람의 병합과 재계산 결과를 대조한 파일의 해시만 제외한다.
     if approval_digest(base) != os.environ.get("APPROVED_INPUTS"):
         fail("BINDING: plan.json 또는 probing.json 승인 버전 불일치")
+    basis_path = result_review.approval_paths(base)[-1]
     texts = []
     for path in sorted(base.glob("*.json")):
         raw = path.read_text(encoding="utf-8")
         doc = json.loads(raw, object_pairs_hook=unique)
         label = path.name if path.stem in {"plan", "probing", "analysis", "execution-result",
                                            "verification", "paper-dive"} else "기타 JSON"
-        if path.name == "probing.json":
-            basis = doc["basis"]
-            for obj, keys in ((basis, ("issue_hash", "request_hash")), (basis["inputs"], tuple(basis["inputs"]))):
-                for key in keys:
-                    if not re.fullmatch("[0-9a-f]{64}", obj[key]):
-                        fail("BINDING: probing.json basis 해시 형식 오류")
-                    obj[key] = "검증된 SHA256"
+        if path == basis_path:
+            mask_hashes(doc.get("approval_basis" if path.name == "plan.json" else "basis"))
             raw = json.dumps(doc, ensure_ascii=False)
         decoded = json.dumps(doc, ensure_ascii=False)
         if scan_for_identifiers(raw) or scan_for_identifiers(decoded):
@@ -122,7 +132,7 @@ def validated(base: Path, data: dict) -> dict:
     docs = expand(plan, data)
     analysis, execution = docs["analysis.json"], docs["execution-result.json"]
     check_outputs(analysis, execution)
-    paper = {"id": plan["reference_paper"], "url": probing.read(base / "probing.json")["answer"]["url"], "abstract": ""}
+    paper = {"id": plan["reference_paper"], "url": result_review.plan_url(base, plan), "abstract": ""}
     try:
         result_review.evidence(plan, paper, analysis, execution)
     except (ValueError, KeyError, TypeError, IndexError) as exc:

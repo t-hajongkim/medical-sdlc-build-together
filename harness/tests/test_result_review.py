@@ -103,7 +103,8 @@ def test_parallel_preflight_failure_is_demo_only(tmp_path, monkeypatch, demo):
             pre.collect("repos/o/r", tmp_path, tmp_path)
 
 
-def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypatch):
+@pytest.mark.parametrize("embedded", [False, True])
+def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypatch, embedded):
     from harness.recommend import result_gate as gate
     from harness.recommend.scaffold import standard_run
     from harness.core.bundle import scan_for_identifiers
@@ -126,8 +127,13 @@ def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypat
     review.save(base / "analysis.json", {"query_results": [{"query_name": query.stem}]})
     digest = next(h for i in range(100000) if scan_for_identifiers(h := hashlib.sha256(str(i).encode()).hexdigest()))
     basis = {"request_hash": digest, "issue_hash": digest, "inputs": {"research/config.json": digest}}
-    probe = {"basis": basis, "answer": {"url": paper["url"]}}
-    path = base / "probing.json"
+    key = "approval_basis" if embedded else "basis"
+    path = base / ("plan.json" if embedded else "probing.json")
+    if embedded:
+        basis.update(url=paper["url"], build_sha="a" * 40)
+        probe = review.read(path) | {key: basis}
+    else:
+        probe = {key: basis, "answer": {"url": paper["url"]}}
     review.save(path, probe)
     assert scan_for_identifiers(path.read_text())
     monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
@@ -139,11 +145,16 @@ def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypat
     with pytest.raises(gate.GateError, match="SCOPE"):
         exec(code.split("<<'PY'\n")[1].rsplit("\nPY", 1)[0], {})
     assert not review.read(base / "verification.json")["passed"]
-    review.save(path, probe | {"basis": basis | {"request_hash": "a" * 64}})
+    review.save(path, probe | {key: basis | {"request_hash": "a" * 64}})
     with pytest.raises(ValueError, match="BINDING"):
         gate.privacy_scan(base)
+    for invalid in ({"issue_hash": "A" * 64}, {"request_hash": 1}, {"inputs": {"file": "a" * 63}}):
+        review.save(path, probe | {key: basis | invalid})
+        monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
+        with pytest.raises(ValueError, match="BINDING"):
+            gate.privacy_scan(base)
     for field in ("question", "other"):
-        review.save(path, probe | {"basis": basis | {field: digest}})
+        review.save(path, probe | {key: basis | {field: digest}})
         monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
         with pytest.raises(ValueError, match="PRIVACY"):
             gate.privacy_scan(base)
@@ -151,7 +162,8 @@ def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypat
     monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
     with pytest.raises(ValueError, match="PRIVACY"):
         gate.privacy_scan(base)
-    assert "a@example.org" not in (tmp_path / "env").read_text() and digest not in (tmp_path / "env").read_text()
+    log = (tmp_path / "env").read_text(encoding="utf-8")
+    assert "a@example.org" not in log and digest not in log
 
 
 def test_public_resume_revalidates_same_run_only(tmp_path, monkeypatch):
@@ -427,7 +439,8 @@ def test_review_only_uses_original_bot_commit_not_current_head(monkeypatch):
                 review.retry_source(*args)
 
 
-def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_path, monkeypatch):
+@pytest.mark.parametrize("embedded", [False, True])
+def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_path, monkeypatch, embedded):
     monkeypatch.chdir(tmp_path)
     for k, v in {"REPOSITORY": "o/r", "RUN_ID": "12", "RUN_ATTEMPT": "1"}.items():
         monkeypatch.setenv("GITHUB_" + k, v)
@@ -453,10 +466,15 @@ def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_p
     review.save(review.CONFIG, {"query_name": "approved"})
     plan["comparisons"][0]["name"] = "group"
     plan["planned_model"]["is_substitute"] = False
+    if embedded:
+        plan["approval_basis"] = {"url": paper["url"], "issue_hash": "a" * 64, "request_hash": "b" * 64,
+                                  "history": (history / "candidates.json").as_posix(), "query": "approved",
+                                  "inputs": {"research/config.json": "c" * 64}, "question": "PRIVATE", "focus": "", "extra": ""}
+    else:
+        review.save(base / "probing.json", {"answer": {"url": paper["url"]}})
     review.save(base / "plan.json", plan | {"issue_number": 8, "created_at": "2026-01-01", "record_unit": "영상",
                 "metrics": ["건수"], "limitations": ["집계만 확인합니다"], "cannot_conclude": ["인과관계 미확인"],
                 "cohort_criteria": {"inclusion": ["전체"], "exclusion": []}})
-    review.save(base / "probing.json", {"answer": {"url": paper["url"]}})
     analysis["query_results"][0]["summary"] = "1행"
     analysis["evidence"][0]["claim"] = "승인 조회"
     analysis.pop("data_sha256")
@@ -470,6 +488,11 @@ def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_p
                 "target_file": "research/analysis/8/analysis.json", "passed": True, "blocking_issues": [],
                 "checks": [{"id": "v-scope", "category": "scope_compliance", "passed": True, "detail": "확인"}]})
     review.check_public_result("8")
+    from harness.recommend import result_preflight
+
+    monkeypatch.setenv("GITHUB_SHA", "d" * 40)
+    preflight = result_preflight.request(base)
+    assert preflight["paper"]["url"] == paper["url"] and "PRIVATE" not in json.dumps(preflight)
     original_analysis = review.read(base / "analysis.json")
     changed = review.read(base / "analysis.json")
     changed["query_results"][0]["rows"][0]["score"] = 0.75

@@ -133,10 +133,14 @@ def test_generated_gate(study):
     assert "rec_root=" in str(run["jobs"]["run"])
     steps = plan["jobs"]["plan"]["steps"]
     assert "public_paper" not in plan["jobs"]
-    public = next(s for s in steps if "paper-only.lock.yml" in str(s))
-    assert "steps.assess.outputs.ready" in public["if"]
-    assert str(steps).index("probing assess") < str(steps).index("paper-only.lock.yml") < str(steps).index("probing publish")
-    assert "RUN_AGENT_TOKEN" not in str(public) and "RUN_AGENT_TOKEN" not in str(plan["jobs"]["plan"])
+    assert "paper-only.lock.yml" not in str(plan) and "probing.json" not in str(plan)
+    child = yaml.safe_load((Path(__file__).parents[2] / ".github/workflows/paper-probing.lock.yml").read_bytes())
+    publish = child["jobs"]["publish"]
+    assert {"agent", "detection", "safe_outputs"} <= set(publish["needs"])
+    assert "detection_conclusion == 'success'" in publish["if"]
+    assert "needs.agent.outputs.output" in str(publish) and "gh pr create" in str(publish)
+    assert "probing.json" not in str(publish) and "plan.json" in str(publish)
+    assert "RUN_AGENT_TOKEN" not in str(plan["jobs"]["plan"])
     assign = plan["jobs"]["assign"]
     assert "github.event_name == 'issues'" in assign["if"] and "github.run_attempt == '1'" in assign["if"]
     assert "repository.visibility == 'public'" in assign["if"] and "repository.owner.type == 'User'" in assign["if"]
@@ -250,7 +254,7 @@ def test_generated_consult_dispatch(study, status):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")
-@pytest.mark.parametrize("child", ["paper-consult", "paper-probing", "paper-only"])
+@pytest.mark.parametrize("child", ["paper-consult", "paper-probing"])
 @pytest.mark.parametrize("outcome,count", [("404", 13), ("recover", 3), ("503", 13), ("403", 1), ("cancelled", 1)])
 def test_child_visibility(study, child, outcome, count):
     scaffold_workflows("research/config.json")
@@ -258,6 +262,7 @@ def test_child_visibility(study, child, outcome, count):
     script, = [s["run"] for j in jobs.values() for s in j["steps"] if child + ".lock.yml" in s.get("run", "")]
     stub = r"""
     export GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 RUNNER_TEMP=. GITHUB_ENV=env
+    export ISSUE_NUM=8 GITHUB_SERVER_URL=https://github.com
     sleep() { echo "$1" >> sleeps; }
     python() { :; }
     gh() {
@@ -271,6 +276,8 @@ def test_child_visibility(study, child, outcome, count):
           fi
           if [ "$MODE" = cancelled ]; then echo cancelled; return 0; fi
           echo "gh: error (HTTP $MODE)" >&2; return 1 ;;
+        "pr view research/plan-8-123-1 "*) echo https://github.com/o/r/pull/12 ;;
+        "workflow run research-atlas.yml "*) return 0 ;;
         "run download 456 "*|*"issues/"*) return 0 ;;
         *) return 2 ;;
       esac
@@ -279,7 +286,10 @@ def test_child_visibility(study, child, outcome, count):
     run = subprocess.run([shutil.which("bash"), "-e", "-c", f"MODE={outcome}\n" + stub + script], capture_output=True)
     calls = Path("calls").read_text()
     assert calls.count("dispatches") == 1 and calls.count("runs/456") == count
-    assert (run.returncode == 0) == ("run download" in calls) == (outcome == "recover"), run.stderr
+    action = "pr view" if child == "paper-probing" else "run download"
+    assert (run.returncode == 0) == (action in calls) == (outcome == "recover"), run.stderr
+    if child == "paper-probing":
+        assert "run download" not in calls
     if count > 1:
         assert Path("sleeps").read_text().splitlines() == ["5"] * (count - 1)
     if outcome != "recover":
@@ -402,6 +412,11 @@ def test_optional_interest_never_changes_the_approved_plan(study, interest):
     assert "승인" in probing.report(request, plan, meta, answer())
 
 
+def assessment(monkeypatch, response):
+    item = {"type": "review_plan", "message": json.dumps(response)}
+    monkeypatch.setenv("ASSESSMENT", json.dumps({"items": [item], "errors": []}))
+
+
 def invoke(monkeypatch, mode):
     monkeypatch.setattr(sys, "argv", ["probing", mode, "8"])
     probing.main()
@@ -452,21 +467,17 @@ def test_result_paper_before_pr_uses_only_selected_evidence(study):
     assert final["url"] == public["url"] and final["issue_number"] == 8
 
 
-def test_probe_requires_matching_dive_and_unchanged_request(study, monkeypatch):
+def test_probe_requires_matching_paper_and_unchanged_request(study, monkeypatch):
     save(study / "issue.json", ISSUE)
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
-    save(study / "response/probing.json", answer())
+    assessment(monkeypatch, answer())
     invoke(monkeypatch, "assess")
     assert not (study / "research/analysis/8").exists()
-    with pytest.raises(FileNotFoundError):
-        invoke(monkeypatch, "publish")
-    dive(study)
-    output = study / "answer/paper.json"
-    save(output, probing.read(output) | {"id": "pubmed:456"})
+    assessment(monkeypatch, answer() | {"id": "pubmed:456"})
     with pytest.raises(ValueError):
         invoke(monkeypatch, "publish")
-    dive(study)
+    assessment(monkeypatch, answer())
     save(study / "issue.json", ISSUE | {"body": ISSUE["body"] + " 수정"})
     with pytest.raises(ValueError):
         invoke(monkeypatch, "publish")
@@ -531,12 +542,12 @@ def test_missing_citations_are_not_invented(study, monkeypatch):
     assert "unit" not in ref and "evidence" not in output
     save(path, output)
     save(study / "issue.json", ISSUE)
-    save(study / "response/probing.json", answer())
+    assessment(monkeypatch, answer())
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
     invoke(monkeypatch, "publish")
-    persisted = probing.read(study / "research/analysis/8/probing.json")["public_paper"]
-    assert paper_only.validate(public, persisted, 8, approved=True) == doc
+    assert not (study / "research/analysis/8/probing.json").exists()
+    assert paper_only.validate(public, paper_only.public_output(doc), 8, approved=True) == doc
 
 
 @pytest.mark.parametrize("fault,reason", [
@@ -588,20 +599,11 @@ def test_blank_question_keeps_same_historical_paper_through_result_review(study,
     save(study / "issue.json", issue)
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
-    save(study / "response/probing.json", answer())
-    dive(study)
-    path = study / "answer/paper.json"
-    canonical = probing.read(path)
-    flat = probing.read(path)
-    for key in ("references", "comparisons", "unavailable"):
-        flat[key] = flat["critique"].pop(key)
-    save(path, flat)
+    assessment(monkeypatch, answer())
     invoke(monkeypatch, "publish")
     base = study / "research/analysis/8"
     plan = probing.read(base / "plan.json")
-    probe = probing.read(base / "probing.json")
-    assert probe["public_paper"] == canonical
-    _, paper = probing.select(plan["reference_paper"], probe["answer"]["url"])
+    _, paper = probing.select(plan["reference_paper"], plan["approval_basis"]["url"])
     analysis = {"disclosure_status": "publishable", "evidence": [{"source_ref": "research/queries/approved.sql"}],
                 "query_results": [{"query_name": "approved", "params": {},
                                    "rows": [{"comparison_group": "40+", "n_records": 4}]}]}
@@ -618,7 +620,7 @@ def test_conflicting_group_cannot_be_replaced_by_positive_ai_answer(study, monke
     save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace("연령대별", interest)})
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
-    save(study / "response/probing.json", answer())
+    assessment(monkeypatch, answer())
     invoke(monkeypatch, "assess")
     assert "비교 기준 선택 필요" in (study / "hold.md").read_text(encoding="utf-8")
     invoke(monkeypatch, "publish")
@@ -630,11 +632,11 @@ def test_outside_comparison_waits_for_explicit_resume(study, monkeypatch):
     save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace("연령대별", "촬영 방향별")})
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
-    save(study / "response/probing.json", answer() | {
+    assessment(monkeypatch, answer() | {
         "scope": "범위 밖", "feasibility": "추가 준비", "reason": "비교 기준이 일치하지 않습니다",
     })
     invoke(monkeypatch, "publish")
-    assert "비교 기준이 일치하지 않습니다" in (study / "hold.md").read_text(encoding="utf-8")
+    assert "요청한 비교 기준과 승인된 기준이 다릅니다" in (study / "hold.md").read_text(encoding="utf-8")
     assert not (study / "research/analysis/8/plan.json").exists()
     (study / "hold.md").unlink()
     monkeypatch.setenv("RESUME_COMMENT", "123")
@@ -642,7 +644,7 @@ def test_outside_comparison_waits_for_explicit_resume(study, monkeypatch):
     invoke(monkeypatch, "request")
     request = probing.read(study / "request.json")
     assert "interest_topics" not in request and "suggestion" not in request
-    save(study / "response/probing.json", answer())
+    assessment(monkeypatch, answer())
     dive(study)
     invoke(monkeypatch, "publish")
     assert probing.read(study / "research/analysis/8/plan.json")["comparisons"][0]["column"] == "age"
@@ -671,7 +673,7 @@ def test_versioned_candidate_and_ct_warning(study, monkeypatch):
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
     assert probing.read(study / "request.json")["focus"] == "라벨과 지표"
-    save(study / "response/probing.json", answer() | {"id": cid, "url": item["url"],
+    assessment(monkeypatch, answer() | {"id": cid, "url": item["url"],
          "evidence": "CT requirements for chest radiographs", "scope": "미확인",
          "feasibility": "추가 준비", "requirements": "CT 보유 여부 미확인"})
     invoke(monkeypatch, "assess")
@@ -729,12 +731,12 @@ def test_human_merge_and_retry_recheck(study, monkeypatch, scope, feasibility):
     invoke(monkeypatch, "request")
     request = probing.read(study / "request.json")
     assert not request.get("interest_topics") and "suggestion" not in request
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(KeyError, match="ASSESSMENT"):
         invoke(monkeypatch, "publish")
     assert not (study / "research/analysis/8").exists()
     response = answer() | {"scope": scope, "feasibility": feasibility, "reason": "영상 종류가 다릅니다",
                            "column": cfg["comparison"]["column"]}
-    save(study / "response/probing.json", response)
+    assessment(monkeypatch, response)
     invoke(monkeypatch, "assess")
     assert not (study / "hold.md").exists()
     dive(study)
@@ -750,17 +752,19 @@ def test_human_merge_and_retry_recheck(study, monkeypatch, scope, feasibility):
         assert ("수행 가능성" in warning) == (feasibility in ("추가 준비", "판단 불가"))
     base = Path("research/analysis/8")
     saved = probing.read(base / "plan.json")
+    assert saved.pop("approval_basis") == dict(probing.prepare(issue, saved["created_at"])[2], url=PAPER["url"])
     assert saved == probing.prepare(issue, saved["created_at"])[1]
     assert saved["comparisons"] == [cfg["comparison"]]
-    assert {p.name for p in base.iterdir()} == {"plan.json", "probing.json"}
+    assert {p.name for p in base.iterdir()} == {"plan.json"}
     pr = {"number": 22, "merge_commit_sha": "abc", "merged": True, "merged_by": {"type": "User"},
           "base": {"ref": "main"}, "head": {"repo": {"full_name": "o/r"}, "ref": "research/plan-8-42-1"},
           "user": {"login": "github-actions[bot]"}, "changed_files": 2}
     files = [{"filename": p.as_posix(), "status": "added"} for p in base.iterdir()]
-    initial = (base / "probing.json").read_bytes()
+    pr["changed_files"] = 1
+    initial = (base / "plan.json").read_bytes()
     replies = {"commits/abc/pulls": [pr], "pulls/22": pr, "pulls/22/files": files,
                "pulls/22/commits?per_page=1": [{"sha": "first", "author": {"login": "github-actions[bot]"}}],
-               "contents/research/analysis/8/probing.json?ref=first": {"content": base64.b64encode(initial).decode()}}
+               "contents/research/analysis/8/plan.json?ref=first": {"content": base64.b64encode(initial).decode()}}
 
     def fake(args, **kwargs):
         if args[0] == "git":
@@ -773,7 +777,18 @@ def test_human_merge_and_retry_recheck(study, monkeypatch, scope, feasibility):
     for key, value in {"REF": "refs/heads/main", "SHA": "abc", "EVENT_NAME": "push", "REPOSITORY": "o/r"}.items():
         monkeypatch.setenv("GITHUB_" + key, value)
     invoke(monkeypatch, "verify")
-    probe = json.loads(initial)
+    save(base / "plan.json", json.loads(initial) | {"metrics": ["다른 지표"]})
+    with pytest.raises(ValueError, match="원본"):
+        invoke(monkeypatch, "verify")
+    # 기존 두 파일 승인본도 과거의 설명 수정 범위로만 허용한다.
+    save(base / "plan.json", saved)
+    probe = {"basis": probing.read(study / "basis.json"), "answer": response,
+             "public_paper": paper_only.public_output(probing.read(study / "answer/paper.json"))}
+    save(base / "probing.json", probe)
+    initial = (base / "probing.json").read_bytes()
+    pr["changed_files"] = 2
+    files.append({"filename": (base / "probing.json").as_posix(), "status": "added"})
+    replies["contents/research/analysis/8/probing.json?ref=first"] = {"content": base64.b64encode(initial).decode()}
     probe["answer"]["visual"] = "그룹별 건수와 비율을 함께 표시합니다."
     save(base / "probing.json", probe)
     invoke(monkeypatch, "verify")
@@ -800,7 +815,8 @@ def test_human_merge_and_retry_recheck(study, monkeypatch, scope, feasibility):
 def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     scaffold_workflows("research/config.json")
     steps = yaml.safe_load(Path(".github/workflows/research-plan.yml").read_text(encoding="utf-8"))["jobs"]["plan"]["steps"]
-    publish = next(s["run"] for s in steps if "gh pr create" in s.get("run", ""))
+    publish = next(s["run"] for s in steps if "gh pr view" in s.get("run", "")).split("__WAIT_CHILD__")[-1]
+    publish = publish[publish.index('echo "STAGE=사전 조사 계획 PR 확인"'):]
     retry = next(s["run"] for s in steps if s.get("id") == "retry")
     notify = steps[-1]["run"]
     stub = """
@@ -813,7 +829,7 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     gh() {
       case "$*" in
         "api repos/o/r/issues/8") echo '{}' ;;
-        "pr create "*) echo https://github.com/o/r/pull/12 ;;
+        "pr view "*) echo https://github.com/o/r/pull/12 ;;
         *"pulls?state=open"*) echo https://github.com/o/r/pull/12 ;;
         *"comments?per_page="*) if [ -f posted ]; then sed -n '/^<!-- /p' posted; fi ;;
         "issue comment "*) printf '%s %s %s\\n%s\\n' "$1" "$2" "$3" "${!#}" >> posted ;;
@@ -832,18 +848,12 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     assert "사전 조사 시작" in initial and "대조하고 있습니다" not in initial
     run(start)
     assert posted.read_text(encoding="utf-8") == initial
-    assess = next(s["run"] for s in steps if s.get("id") == "assess")
-    Path("warning.md").write_text("**사전 조사 경고** · 영상 종류가 다릅니다", encoding="utf-8")
-    run("export GITHUB_OUTPUT=ready\n" + assess)
-    assert "영상 종류가 다릅니다" in posted.read_text(encoding="utf-8")
-    assert "ready=true" in Path("ready").read_text()
-    initial = posted.read_text(encoding="utf-8")
     run(publish)
     load_env = 'while IFS= read -r line; do export "$line"; done < env\n'
     run(load_env + notify)
     body = posted.read_text(encoding="utf-8")
-    assert body.startswith(initial) and body.count("issue comment 8") == 4 and "PATCH" not in body
-    assert "딥리서치 완료" in body and "계획 PR의 근거" in body and "artifacts/" not in body
+    assert body.startswith(initial) and body.count("issue comment 8") == 2 and "PATCH" not in body
+    assert "딥리서치 완료" not in body and "artifacts/" not in body
     assert "사전 조사" in body and "계획 PR 생성 완료" in body and "본 분석" in body and "Merge" in body
     assert "https://github.com/o/r/pull/12" in body and "https://github.com/o/r/actions/runs/42" in body
     run(load_env + notify)
@@ -854,7 +864,7 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace("연령대별", "성별")})
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
-    save(study / "response/probing.json", answer() | {
+    assessment(monkeypatch, answer() | {
         "scope": "미확인", "feasibility": "추가 준비", "reason": "자료 확인 필요",
         "requirements": "필수 자료를 확인하세요",
     })
@@ -866,12 +876,12 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
         body = posted.read_text(encoding="utf-8")
         assert "issue comment 8" in body and expected in body and "생성 완료" not in body
         if result == "success":
-            assert "자료 확인 필요" in body and "/retry" in body
+            assert "비교 기준 선택 필요" in body and "/retry" in body
             run(notify)
             assert posted.read_text(encoding="utf-8") == body
         else:
             assert "사전 조사 완료" not in body
-    for stage, hint in (("PR 생성 권한 없음", "/settings/actions"), ("공개 논문 딥리서치와 근거 확인", "해설 응답")):
+    for stage, hint in (("PR 생성 권한 없음", "/settings/actions"), ("사전 조사 계획 PR 확인", "실행 기록")):
         posted.unlink()
         run(f'RESULT=failure\nSTAGE="{stage}"\n' + notify)
         body = posted.read_text(encoding="utf-8")

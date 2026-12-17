@@ -260,6 +260,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: 선택 논문과 허용 집계만 추출
+        id: prepare
         if: steps.retry.outputs.start == 'true'
         run: |
           pip install -q -r requirements.txt
@@ -267,16 +268,28 @@ jobs:
           if [ -s "$RUNNER_TEMP/resume.md" ]; then
             gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/resume.md"
           fi
+          if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
+          echo "$ISSUE_NUM" > "$RUNNER_TEMP/number"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "STAGE=Copilot 요청 전달 및 실행 권한 확인" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
-        if: steps.retry.outputs.start == 'true'
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          name: plan-basis-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/basis.json
+            ${{ runner.temp }}/number
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.ready == 'true'
         with:
           name: probe-input-${{ github.run_attempt }}
           path: ${{ runner.temp }}/request.json
           if-no-files-found: error
           retention-days: 1
       - name: 선택 논문 gh-aw Copilot 사전 조사
-        if: steps.retry.outputs.start == 'true'
+        if: steps.prepare.outputs.ready == 'true'
         timeout-minutes: 22
         run: |
           ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
@@ -286,95 +299,9 @@ jobs:
           echo "STAGE=Copilot 사전 조사" >> "$GITHUB_ENV"
           POLLS=80
           __WAIT_CHILD__
-          echo "STAGE=응답 파일 수신과 출처·형식 및 요청 변경 확인" >> "$GITHUB_ENV"
-          gh run download "$ID" -n probing.json -D "$RUNNER_TEMP/response"
-      - name: 근거 및 수행 가능성 대조
-        id: assess
-        if: steps.retry.outputs.start == 'true'
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
-          git fetch -q origin main
-          HISTORY="$(jq -er .history "$RUNNER_TEMP/basis.json")"
-          git diff --quiet HEAD FETCH_HEAD -- research/config.json research/queries research/model research/scripts research/analysis/_profile "research/analysis/$ISSUE_NUM" "$HISTORY" data/data-source.json .github/workflows/research-run.yml
-          python -m harness.recommend.probing assess "$ISSUE_NUM"
-          if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
-          echo "STAGE=공개 논문 딥리서치와 근거 확인" >> "$GITHUB_ENV"
-          MARKER="<!-- research-paper-start:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"
-          POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
-          if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
-            WARNING="$(cat "$RUNNER_TEMP/warning.md")"
-            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
-          사전 조사 완료 — 공개 논문 딥리서치를 시작합니다. ${CHILD_RETRIES:+사전 조사 상태 재조회 ${CHILD_RETRIES}회 후 확인했습니다. }[실행 기록]($RUN_URL)
-
-          $WARNING"
-          fi
-          echo "CHILD_RETRIES=" >> "$GITHUB_ENV"
-          echo "CHILD_ID=" >> "$GITHUB_ENV"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: 공개 서지 정보만 추출
-        if: steps.assess.outputs.ready == 'true'
-        run: |
-          cp "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/paper-issue.json"
-          if ! python -m pip install --require-hashes --only-binary=:all: --no-deps -q -r harness/recommend/requirements-paper.txt; then
-            echo "::warning::PDF 읽기 도구 설치 실패. arXiv는 초록 기반 제한 분석만 가능합니다."
-          fi
-          python -m harness.recommend.paper_only prepare
-      - uses: actions/upload-artifact@v4
-        if: steps.assess.outputs.ready == 'true'
-        with:
-          name: public-input-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/public.json
-          if-no-files-found: error
-          retention-days: 1
-      - name: 공개 논문 전용 Copilot 해설 요청
-        if: steps.assess.outputs.ready == 'true'
-        timeout-minutes: 26
-        run: |
-          echo "STAGE=공개 논문 딥리서치 요청 전송 또는 실행 번호 수신" >> "$GITHUB_ENV"
-          ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/paper-only.lock.yml/dispatches" \
-            -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
-            --jq '.workflow_run_id')"
-          echo "STAGE=공개 논문 딥리서치와 근거 확인" >> "$GITHUB_ENV"
-          POLLS=96
-          __WAIT_CHILD__
-          echo "STAGE=공개 논문 딥리서치와 근거 확인: 해설 파일 수신" >> "$GITHUB_ENV"
-          gh run download "$ID" -n paper.json -D "$RUNNER_TEMP/answer"
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/paper-issue.json"
-          echo "STAGE=공개 논문 딥리서치와 근거 확인: 선택 논문과 해설 검증" >> "$GITHUB_ENV"
-          python -m harness.recommend.paper_only validate
-      - name: 근거 대조 후 GATE 2 검토 요청
-        if: steps.assess.outputs.ready == 'true'
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
-          git fetch -q origin main
-          HISTORY="$(jq -er .history "$RUNNER_TEMP/basis.json")"
-          git diff --quiet HEAD FETCH_HEAD -- research/config.json research/queries research/model research/scripts research/analysis/_profile "research/analysis/$ISSUE_NUM" "$HISTORY" data/data-source.json .github/workflows/research-run.yml
-          python -m harness.recommend.probing publish "$ISSUE_NUM"
-          if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
-          echo "STAGE=계획 게시 및 PR 생성 권한 확인" >> "$GITHUB_ENV"
-          MARKER="<!-- research-paper-done:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"
-          POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
-          if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
-            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
-          공개 논문 딥리서치 완료 — 논문 ID와 제목을 확인했습니다. AI 해설과 인용 수치는 미검증입니다. 계획 PR의 근거를 원문과 대조해 주세요. ${CHILD_RETRIES:+같은 실행의 상태를 ${CHILD_RETRIES}회 재조회했습니다. }"
-          fi
+          echo "STAGE=사전 조사 계획 PR 확인" >> "$GITHUB_ENV"
           BRANCH="research/plan-$ISSUE_NUM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
-          git add "research/analysis/$ISSUE_NUM/plan.json" "research/analysis/$ISSUE_NUM/probing.json"
-          git commit -m "[연구 계획] #$ISSUE_NUM"
-          git push -u origin "$BRANCH"
-          if ! URL="$(gh pr create --base main --head "$BRANCH" --title "[연구 계획] 선택 논문 (#$ISSUE_NUM)" --body-file "$RUNNER_TEMP/pr.md" 2>"$RUNNER_TEMP/pr-error")"; then
-            cat "$RUNNER_TEMP/pr-error" >&2
-            if grep -qiE 'not permitted to create or approve pull requests|not allowed to create pull requests' "$RUNNER_TEMP/pr-error"; then
-              echo "STAGE=PR 생성 권한 없음" >> "$GITHUB_ENV"
-            fi
-            exit 1
-          fi
+          URL="$(gh pr view "$BRANCH" --json url,author,baseRefName --jq 'select(.author.login == "app/github-actions" or .author.login == "github-actions[bot]") | select(.baseRefName == "main") | .url')"
           [[ "${URL##*/}" =~ ^[1-9][0-9]*$ && "$URL" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/${URL##*/}" ]]
           echo "PLAN_URL=$URL" >> "$GITHUB_ENV"
           gh workflow run research-atlas.yml --ref main || echo "::warning::계획 PR 생성 직후 Atlas 갱신 요청 실패. 계획 작업 종료 시 다시 갱신합니다."
@@ -393,7 +320,6 @@ jobs:
             else
               case "$STAGE" in
                 "PR 생성 권한 없음") MESSAGE="중단: PR 생성 권한 없음. 관리자가 [Actions 권한]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/actions)을 확인한 뒤 이 Issue에서 /retry 하세요." ;;
-                "공개 논문 딥리서치와 근거 확인"*) MESSAGE="중단: $STAGE 실패. 실행 기록에서 공개 초록, 해설 응답과 권한을 확인하고 원인을 해결한 뒤 /retry 하세요." ;;
                 *) MESSAGE="중단: ${STAGE:-저장소 정책 또는 요청 Issue 확인}. 실행 기록에서 자료와 권한을 확인하고 수정한 뒤 이 이슈에 /retry 댓글을 남겨 주세요." ;;
               esac
             fi

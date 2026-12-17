@@ -30,6 +30,26 @@
     "data_connection_issue": { "type": "integer", "minimum": 1 },
     "created_at": { "type": "string", "minLength": 10 },
     "reference_paper": { "type": "string" },
+    "approval_basis": {
+      "type": "object",
+      "required": ["url", "issue_hash", "request_hash", "history", "inputs", "query", "question", "focus", "extra"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "pattern": "^https://"},
+        "issue_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "request_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "inputs": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}},
+        "history": {"type": "string"},
+        "query": {"type": "string"},
+        "question": {"type": "string"},
+        "focus": {"type": "string"},
+        "extra": {"type": "string"},
+        "resume_comment": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+        "build_pr": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+        "build_sha": {"type": "string"},
+        "change_comment": {"type": "string", "pattern": "^[1-9][0-9]*$"}
+      }
+    },
     "research_question": {
       "description": "의료진이 확정한 한 문장 임상 질문",
       "type": "string",

@@ -36,14 +36,14 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry`, `/resume-approved` 또는 `@copilot `으로 시작하는 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
 - **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.
-- **순차 경로:** `probing assess`는 실제 비교 기준 충돌을 보류한다. AI가 연관성을 범위 밖·미확인으로 평가하거나 수행 가능성을 추가 준비·판단 불가로 평가하면 원 Issue와 계획 PR에 경고와 이유를 남긴다. 경고만으로는 해설, 계획 제안이나 승인 후 검증을 중단하지 않는다. `paper-only.lock.yml`에는 공개 ID, 제목, URL, 초록만 전달한다. 표시 형식과 공개 안전을 확인한 해설을 `probing.json`의 `public_paper`에 보존한다. 해설 실패 시 계획 PR을 열지 않는다.
+- **순차 경로:** 요청 → 사전 조사 → 계획 PR → 사람의 병합 → 본 분석과 공개 논문 딥리서치 → 결과 PR. AI의 관련성·수행 가능성 경고만으로 중단하지 않는다.
 - **변경 재개:** 보류 기록과 원문 지문, 쓰기 권한자의 수정되지 않은 명시적 댓글, `[Build #이슈번호:댓글번호:열]` 형식의 변경 PR과 사람의 `main` 병합(`pull_request.closed`)을 대조한다. 변경 전후 설정·허용 파일·표준 생성본을 검사하고 같은 Issue에서 다시 조사한다. 변경 PR은 연구 계획 승인이 아니다.
 - **후속 대화:** 열린 연구 Issue의 쓰기 권한자 `@copilot ` 질문은 `consult`에서 `gh aw compile paper-consult --strict`로 생성한 `paper-consult.lock.yml`을 호출한다. 질문 원문 대신 분류와 공개 논문, 승인 범위만 전달하고 응답과 원 댓글을 검증해 같은 Issue에 게시한다. 명시적인 기존 범위 재개는 `plan`, 모호한 진행 요청과 명시적 비교 변경은 `conversation`에서 처리한다. 사용자 인증을 확인한 변경 요청만 Agent tasks API로 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
   1. 저장소 공개 범위와 Pages 정책(개인 Public 실습은 승인된 제공 `demo-postgres`와 GitHub Actions 방식 Pages 또는 미설정만 허용, 실행 권한 검사 유지), 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
   2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
-  3. `probing publish`가 최신 요청, 후보 ID·URL, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
-  4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시한다. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
+  3. 실제 비교 충돌은 보류한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 확인하고 기존 승인 기준으로만 재조사한다. AI의 관련성·수행 가능성 경고와 설명은 안전 검사 후 계획 PR 본문에만 표시한다. `probing publish`는 원 요청과 승인 설정을 다시 대조하고 `approval_basis`를 포함한 `plan.json` 한 파일만 제안한다. 사전 조사 응답 파일을 전달하지 않는다. 기존 두 파일 승인본은 원래 기준으로 확인한다.
+  4. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
   5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 승인 집계와 고정 모델 평가, 코드 검사 및 사람 검토 → GATE 3)
@@ -51,7 +51,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
   0. **이슈 번호 파악 (별도 `resolve` 작업, PR 제목 사용 금지):** 이번 push에서 추가되거나 바뀐 `research/analysis/<번호>/plan.json` 경로에서 번호를 읽는다. 해당 계획이 없으면(삭제만 된 경우 등) 실패 없이 건너뛴다. 2개 이상이거나, 번호가 숫자가 아니거나, `plan.json`이 없거나, 파일 안의 `issue_number`가 경로와 다르면 중단한다. 기본값(예: 1번)으로 대신 실행하지 않는다. 수동 실행 입력도 환경 변수로만 받아 같은 검사를 한다. 실제 실행(`run` 작업)은 번호가 있을 때만 돈다.
-  1. **승인 재확인:** 자동·수동 모두 `probing verify`에서 `main` 계획 반영 커밋의 연결 PR, 사람 Merge, 두 파일 추가, 요청·설정·조회·요약표와 계획 일치를 확인한다. 선택 후보 날짜의 목록으로 후속 논문 소개를 만든다. GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
+  1. **승인 재확인:** 자동·수동 모두 `probing verify`에서 `main` 계획 반영 커밋의 연결 PR, 사람 Merge, 자동 생성한 원본과 파일 목록, 요청·설정·조회·요약표와 계획 일치를 확인한다. 선택 후보 날짜의 목록으로 후속 논문 소개를 만든다. GitHub API로 현재 저장소의 `private`와 `pages` 상태를 직접 읽어 `python -m harness.core verify-execution data/data-source.json --plan-id ... --merge-sha ... --private ... --pages ...` 실행
   2. **안전 데이터 연결:** `uses: ./.github/actions/fetch-data` (원본 데이터 보호 및 레포 정책 점검)
   3. **승인 쿼리와 공개 가능성 판정:**
      - `python -m harness.core query ...` (읽기 전용 집계) -> `analysis.json`

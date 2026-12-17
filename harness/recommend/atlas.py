@@ -335,21 +335,23 @@ def result(number, pr, comments, *, demo=False):
         raise ResultMismatch("현재 집계와 사람이 반영한 결과가 다릅니다.")
     if git("diff", "--name-only", sha, "HEAD", "--", *paths):
         raise ResultMismatch("반영 후 계획 또는 결과가 변경됐습니다.")
-    docs = [json.loads(git("show", f"{sha}:{path}")) for path in paths]
-    plan, probe, analysis, execution, checks, dive = docs
+    plan = json.loads(git("show", f"{sha}:{paths[0]}"))
+    probe = None if "approval_basis" in plan else json.loads(git("show", f"{sha}:{paths[1]}"))
+    docs = [plan, probe, *(json.loads(git("show", f"{sha}:{path}")) for path in paths[2:])]
+    analysis, execution, checks, dive = docs[2:]
     for name, doc in zip(names, docs):
         if name != "probing":
             probing.check(doc, name)
             if doc.get("issue_number", number) != number:
                 raise ResultMismatch("결과 Issue 불일치")
     if (not checks["passed"] or not all(c["passed"] for c in checks["checks"])
-            or checks["target_file"] != paths[2] or dive["url"] != probe["answer"]["url"]):
+            or checks["target_file"] != paths[2] or dive["url"] != result_review.selected_url(plan, probe)):
         raise ResultMismatch("반영된 코드 검사 또는 논문 근거를 확인하세요.")
     incomplete = dive["generated_by"] == "placeholder"
     if incomplete and not demo:
         raise IncompleteDive("임시 소개는 결과로 게시할 수 없습니다.")
     if ((not incomplete and dive["generated_by"] != "ai-deep-dive") or dive["issue_number"] != number
-            or dive["url"] != probe["answer"]["url"] or validate_dive(dive)):
+            or validate_dive(dive)):
         raise ValueError("반영된 논문 근거를 확인하세요.")
     if not incomplete and ("overview5" in dive or "paper_results" in dive or "critique" in dive):
         validate_sections(dive)
@@ -431,6 +433,12 @@ def add_readings(studies, history):
         probing.verify_merge(base, n, historical=True)
         plan = probing.read(base / "plan.json")
         probing.check(plan, "plan")
+        if "approval_basis" in plan:
+            paper = papers[plan["reference_paper"]]
+            if (plan["issue_number"] != n or plan["approval_basis"]["url"] != paper["url"]
+                    or not probing.public_reference(paper["id"], paper["url"])):
+                raise ValueError("계획과 공개 논문이 일치하지 않습니다.")
+            continue
         probe = probing.read(base / "probing.json")
         if "public_paper" not in probe:
             continue
@@ -463,17 +471,25 @@ def review_paper(root: str, issue: dict, pr: dict, rows: list[dict]) -> str | No
     if len(matches) != 1:
         return None
     paper, = matches
-    path = f"research/analysis/{issue['number']}/probing.json"
-    try:
+
+    def load(name: str) -> dict:
+        path = f"research/analysis/{issue['number']}/{name}.json"
         if pr["head"]["ref"].startswith("research/plan-"):
             blob = api(f"{root}/contents/{path}?ref={sha}")
             if blob["type"] != "file":
-                return None
-            probe = json.loads(base64.b64decode(blob["content"]))
-        else:
-            probe = probing.read(Path(path))
-        if (probe["basis"]["issue_hash"] == fingerprint(body) and probe["answer"]["id"] == cid
-                and probe["answer"]["url"] == paper["url"]):
+                raise ValueError("계획 파일을 확인하세요.")
+            return json.loads(base64.b64decode(blob["content"]))
+        return probing.read(Path(path))
+
+    try:
+        plan = load("plan")
+        if plan["issue_number"] != issue["number"] or plan["reference_paper"] != cid:
+            return None
+        probe = None if "approval_basis" in plan else load("probing")
+        if probe is not None and probe["answer"]["id"] != cid:
+            return None
+        basis = plan["approval_basis"] if probe is None else probe["basis"]
+        if basis["issue_hash"] == fingerprint(body) and result_review.selected_url(plan, probe) == paper["url"]:
             return paper["id"]
     except (subprocess.CalledProcessError, FileNotFoundError, KeyError, TypeError, ValueError):
         print("검토 대상 논문을 확인할 수 없어 논문 탐색 연결을 생략합니다.", file=sys.stderr)

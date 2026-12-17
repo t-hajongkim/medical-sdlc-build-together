@@ -24,10 +24,32 @@ NOTICE = ("**본 분석 독립 AI 검토는 별도 PR 댓글에서 확인하세�
           "수치와 출처, 해석 한계를 사람이 확인한 뒤 반영하세요.")
 
 
+def approval_paths(base: Path) -> list[Path]:
+    plan = base / "plan.json"
+    return [plan] if "approval_basis" in read(plan) else [plan, base / "probing.json"]
+
+
+def evidence_paths(base: Path) -> list[Path]:
+    return approval_paths(base) + [base / f"{name}.json" for name in ("analysis", "execution-result", "verification")]
+
+
+def selected_url(plan: dict, probe: dict | None) -> str:
+    if "approval_basis" in plan:
+        return plan["approval_basis"]["url"]
+    if probe is None:
+        raise ValueError("기존 계획의 사전 조사 파일이 없습니다.")
+    return probe["answer"]["url"]
+
+
+def plan_url(base: Path, plan: dict) -> str:
+    return selected_url(plan, None if "approval_basis" in plan else read(base / "probing.json"))
+
+
 def count_display(base: Path) -> str:
     from harness.demo_model.prepare_build import PRESETS
 
-    if read(base / "probing.json")["answer"].get("visual") != "그룹별 건수와 비율을 함께 표시합니다.":
+    plan = read(base / "plan.json")
+    if "approval_basis" in plan or read(base / "probing.json")["answer"].get("visual") != "그룹별 건수와 비율을 함께 표시합니다.":
         return ""
     analysis = read(base / "analysis.json")
     if analysis["disclosure_status"] != "publishable":
@@ -37,7 +59,7 @@ def count_display(base: Path) -> str:
     if key not in PRESETS or query["query_name"] != "demo_cohort_by_" + key:
         return ""
     groups = PRESETS[key][2]
-    if read(base / "plan.json")["comparisons"][0]["values"] != list(groups):
+    if plan["comparisons"][0]["values"] != list(groups):
         raise ValueError("승인된 비교 그룹이 다릅니다.")
     counts = {}
     for row in query["rows"]:
@@ -240,9 +262,12 @@ def snapshot(issue: str, number: str, sha: str) -> tuple[dict, str]:
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, current], check=True)
     subprocess.run(["git", "diff", "--quiet", sha, current, "--", *paths], check=True)
     subprocess.run(["git", "diff", "--quiet", "HEAD", sha, "--", *paths[:2]], check=True)
-    plan, probe, analysis, execution, verification = [
-        json.loads(subprocess.check_output(["git", "show", f"{sha}:{path.as_posix()}"])) for path in paths]
-    request = checked_evidence(issue, plan, probe, analysis, execution, verification)
+    def at_commit(path: Path) -> dict:
+        return json.loads(subprocess.check_output(["git", "show", f"{sha}:{path.as_posix()}"]))
+
+    plan = at_commit(paths[0])
+    probe = None if "approval_basis" in plan else at_commit(paths[1])
+    request = checked_evidence(issue, plan, probe, *(at_commit(path) for path in paths[2:]))
     binding = [sha, number, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"], request]
     request["fingerprint"] = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     return request, current
@@ -268,16 +293,20 @@ def checked_evidence(issue, plan, probe, analysis, execution, verification):
             or analysis["query_results"][0]["query_name"] != read(CONFIG)["query_name"]):
         raise ValueError("SCOPE: verification.json 검사 또는 analysis.json 승인 조회가 일치하지 않습니다.")
     try:
-        _, paper = select(plan["reference_paper"], probe["answer"]["url"])
+        _, paper = select(plan["reference_paper"], selected_url(plan, probe))
     except (ValueError, KeyError, TypeError):
         raise ValueError("PAPER: 공개 논문 근거 확인 실패") from None
     return evidence(plan, paper, analysis, execution)
 
 
+def local_evidence(base: Path, files: list[Path]) -> dict:
+    plan, *legacy, analysis, execution, verification = map(read, files)
+    return checked_evidence(base.name, plan, legacy[0] if legacy else None, analysis, execution, verification)
+
+
 def check_public_result(issue: str) -> None:
     base = Path("research/analysis") / issue
-    names = ("plan", "probing", "analysis", "execution-result", "verification")
-    checked_evidence(issue, *(read(base / f"{name}.json") for name in names))
+    local_evidence(base, evidence_paths(base))
 
 
 def main() -> None:

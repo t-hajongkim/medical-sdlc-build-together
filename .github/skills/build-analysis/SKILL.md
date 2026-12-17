@@ -14,7 +14,7 @@ Build에서는 종합 계획 최종 승인 전까지 조건과 한계만 세션�
 1. **STEP 03 (연구 조건 설계 -> GATE 2):**
    - Public·Private·Internal 제공 데모는 같은 승인 절차를 따른다. Internal에는 기관 자료를 연결하지 않는다. `/retry`는 원 Issue의 쓰기 권한을 확인하며, 개인 Public 전용 자동 배정을 전제하지 않는다.
    - Public은 승인된 제공 데모만 허용하며 GitHub Actions 방식의 Pages 활성화로 중단하지 않는다. 개별 영상, 행, 점수를 공개하거나 AI에 보내지 않는다. GATE 1은 연구자가 제출한 `[논문 분석 요청]` Issue다. `main`의 날짜별 후보 이력에서 버전 포함 ID 한 건과 링크 또는 제목을 함께 대조한다. 임상 질문은 선택 관심사다. AI가 연관성을 범위 밖·미확인으로 보거나 추가 준비·판단 불가로 평가하면 이유를 경고하고 기존 승인 범위로 진행한다. 실제 비교 기준 충돌은 보류한다. `paper-only.lock.yml`은 공개 논문 한 편만 읽는다. 임상 질문과 요약표를 보내지 않는다.
-   - `paper-probing.lock.yml`은 공개 초록 한 편과 허용한 요약 정보만 사용한다. 원자료 조회나 모델 실행은 하지 않는다. 사전 조사 시작 시 공식 출처의 논문 ID와 검색 제목을 확인한다. 해설, 인용과 논문 수치는 미검증이며 사람이 원문과 대조한다. 질문 원문과 제안 분석을 구분하고 `probing.json`의 AI 설명으로 실행 범위를 변경하지 않는다.
+   - `paper-probing.lock.yml`은 공개 초록 한 편과 허용한 요약 정보만 사용한다. 원자료 조회나 모델 실행은 하지 않는다. 사전 조사 시작 시 공식 출처의 논문 ID와 검색 제목을 확인한다. 해설, 인용과 논문 수치는 미검증이며 사람이 원문과 대조한다. 계획 PR 본문의 AI 설명은 실행 조건이 아니다. 기존 두 파일 승인본만 `probing.json`을 대조한다.
    - 관심사가 비면 승인 조건을 제안한다. 결과 차이는 설명하되 선택이 필요한 범위 충돌, 자료 부족이나 검증 실패는 원 Issue에 사유와 대안을 안내한다. 상담 후 사람이 `/resume-approved`를 남기면 기존 범위만 재조사한다. 변경은 Builder에서 별도로 승인받는다. `/retry`는 열린 요청 Issue에서만 사용하며 같은 단계의 열린 PR이 있으면 링크를 안내한다. Cloud Agent 상담은 승인이나 실행이 아니다.
    - 비교 조건, 대상자 기준, 평가지표, **결론 낼 수 없는 한계**를 `plan.json`에 먼저 적는다.
    - 요약표에 없는 교차 분포를 미리 추정하지 않는다. 전체 합계만 봐도 일부 그룹의 건수가 너무 적어 비교 의미가 약할 가능성이 보이면, 조회 전에 비교 범위를 좁힐지 A/B/C 선택지로 먼저 의료진에게 묻는다. 결과는 집계 수치만 내보내며 작은 숫자도 가리지 않는다 (D-031).
@@ -31,6 +31,6 @@ Build에서는 종합 계획 최종 승인 전까지 조건과 한계만 세션�
 ## 산출물과 검증 (Build Together)
 - 합의된 STEP 03~04 실행 틀과 계약, 안전 테스트를 현재 작업 Draft PR에 누적 추가하고 `pytest` 통과를 확인한다.
   - `research/queries/*.sql` (사람이 승인하는 읽기 전용 SELECT/WITH 쿼리)
-  - `.github/workflows/research-plan.yml` (GATE 1 이후 검증된 `probing.json`과 승인 설정에서 만든 `plan.json` 두 파일만 계획 PR로 제안)
+  - `.github/workflows/research-plan.yml` (GATE 1 이후 승인 설정에서 만든 `plan.json`만 계획 PR로 제안하고, 사람이 반영한 뒤 공개 논문 딥리서치와 본 분석 진행)
   - `.github/workflows/research-run.yml` (GATE 2 계획 PR 머지(main의 `plan.json` 변경) 또는 수동 실행 시 `verify-execution` -> `fetch-data` -> `query` -> `check-publish` -> 논문 정보 정리와 실제 자동 검사를 실행하는 워크플로. 일반 조립은 `python -m harness.recommend.scaffold research/config.json`을 사용하며 PR 제목으로 이슈 번호를 추정하거나 검증 결과를 고정값으로 쓰지 않는다)
 - 실제 연구 실행 시에는 GATE 2, GATE 3 PR 머지로 단계별 승인을 진행한다.

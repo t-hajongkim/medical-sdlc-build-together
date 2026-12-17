@@ -360,8 +360,8 @@ flowchart LR
 **예상 시각화** (결과 아님): {ai['visual']}
 
 관심사와 다른 경우에도 위 승인 범위만 검토할 수 있습니다. 자료가 부족하거나 이 범위에 동의하지 않으면 반영하지 마세요.
-쓰기 권한이 있고 Cloud Agent가 허용된 경우 이 PR에 `@copilot probing.json의 설명만 근거에 맞게 수정해 주세요`라고 댓글을 남기세요. 실행 조건과 근거는 바꾸지 않습니다. PR 본문이 자동으로 갱신되지는 않습니다.
-수정 후 Files changed에서 원문과 대조하세요. 실행 조건 변경은 별도 구축 승인이 필요합니다.
+AI 의견은 검토용입니다. Files changed의 `plan.json`만 실행 근거입니다. 실행 조건 변경은 별도 구축 승인이 필요합니다.
+사람이 이 계획을 반영한 뒤에만 본 분석과 공개 논문 딥리서치를 진행합니다.
 동의할 때만 **Merge pull request**를 누르세요.
 
 <details><summary>출처와 실행 근거</summary>
@@ -376,7 +376,7 @@ def approval(pr: dict, sha: str, num: int, repo: str) -> None:
     if not (pr["merged"] and pr.get("merge_commit_sha") == sha and pr["base"]["ref"] == "main"
             and pr["merged_by"]["type"] == "User" and pr["head"]["repo"]["full_name"] == repo
             and re.fullmatch(rf"research/plan-{num}-\d+-\d+", pr["head"]["ref"])
-            and pr["user"]["login"] == "github-actions[bot]" and pr["changed_files"] == 2):
+            and pr["user"]["login"] == "github-actions[bot]" and pr["changed_files"] in (1, 2)):
         raise ValueError("해당 연구 계획을 사람이 main에 반영한 기록이 필요합니다.")
 
 
@@ -398,18 +398,24 @@ def verify_merge(base: Path, num: int, *, historical: bool = False) -> None:
     prs = [p for p in api(f"commits/{sha}/pulls") if p.get("merge_commit_sha") == sha and p["base"]["ref"] == "main"]
     if len(prs) != 1:
         raise ValueError("계획 PR 반영 기록을 하나로 확인할 수 없습니다.")
-    approval(api(f"pulls/{prs[0]['number']}"), sha, num, repo)
+    pr = api(f"pulls/{prs[0]['number']}")
+    approval(pr, sha, num, repo)
     files = api(f"pulls/{prs[0]['number']}/files")
-    if {f["filename"] for f in files if f["status"] == "added"} != {
-        (base / name).as_posix() for name in ("plan.json", "probing.json")
-    }:
-        raise ValueError("계획 파일 두 개만 새로 반영해야 합니다.")
+    single = "approval_basis" in read(base / "plan.json")
+    names = ("plan.json",) if single else ("plan.json", "probing.json")
+    if (pr["changed_files"] != len(names) or len(files) != len(names)
+            or {f["filename"] for f in files if f["status"] == "added"} != {(base / name).as_posix() for name in names}):
+        raise ValueError("자동 생성된 계획 파일만 새로 반영해야 합니다.")
     first, = api(f"pulls/{prs[0]['number']}/commits?per_page=1")
     if (first.get("author") or {}).get("login") != "github-actions[bot]":
         raise ValueError("자동 생성한 계획 원본을 확인할 수 없습니다.")
-    path = base / "probing.json"
+    path = base / names[-1]
     original = json.loads(base64.b64decode(api(f"contents/{path.as_posix()}?ref={first['sha']}")["content"]))
     current = read(path)
+    if single:
+        if original != current or (base / "probing.json").exists():
+            raise ValueError("자동 생성한 단일 계획 원본과 다릅니다.")
+        return
     for key in TEXT:
         original["answer"].pop(key, None)
         current["answer"].pop(key, None)
@@ -431,14 +437,19 @@ def main() -> None:
         verify_merge(base, num)
         check_run(read(CONFIG))
         saved = read(base / "plan.json")
-        probe = read(base / "probing.json")
-        request, plan, meta = prepare(issue, saved["created_at"], probe["basis"].get("resume_comment", ""),
-                                      probe["basis"].get("build_pr", ""))
-        if plan != saved or probe["basis"] != meta:
+        basis = saved.get("approval_basis")
+        if basis is None:
+            probe = read(base / "probing.json")
+            basis = probe["basis"]
+        request, plan, meta = prepare(issue, saved["created_at"], basis.get("resume_comment", ""),
+                                      basis.get("build_pr", ""))
+        if "approval_basis" in saved:
+            plan["approval_basis"] = dict(meta, url=request["papers"][0]["url"])
+        else:
+            validated_dive(issue, probe["public_paper"], approved=True)
+            report(request, plan, meta, probe["answer"])
+        if plan != saved or ("approval_basis" not in saved and basis != meta):
             raise ValueError("승인 후 선택 논문, 요청 또는 실행 범위가 달라졌습니다.")
-        answer = probe["answer"]
-        validated_dive(issue, probe["public_paper"], approved=True)
-        report(request, plan, meta, answer)
         if conflicting_group(request):
             raise ValueError("요청한 비교 기준과 승인된 기준이 다릅니다.")
         if os.environ.get("GITHUB_OUTPUT"):
@@ -469,34 +480,32 @@ def main() -> None:
             marker = f"<!-- study-resume:{resume}:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->"
             (temp / "resume.md").write_text(f"{marker}\n기존 승인 조건 선택을 확인했습니다(댓글 {resume}). "
                                             "선택한 논문을 다시 조사합니다. 본 분석 승인이 아닙니다.", encoding="utf-8")
-        return
-    if mode not in ("assess", "publish") or read(temp / "basis.json") != meta:
+        if not conflicting_group(request):
+            return
+    elif mode not in ("assess", "publish") or read(temp / "basis.json") != meta:
         raise ValueError("사전 조사 중 요청이 변경되었습니다.")
-    answer = read(temp / "response" / "probing.json")
-    body = report(request, plan, meta, answer)
     if conflicting_group(request):
         (temp / "hold.md").write_text(
             f"<!-- study-hold:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->\n"
             "**비교 기준 선택 필요** · 딥리서치와 계획을 보류했습니다.\n\n"
             "요청한 비교 기준과 승인된 기준이 다릅니다. 기존 기준으로 진행할지 선택해 주세요.\n\n"
-            f"AI 의견: {_plain(answer['reason'])}\n\n다음 준비: {_plain(answer['requirements'])}\n\n"
             f"기존 승인 질문: {_plain(plan['research_question'])}\n\n"
             "기존 범위로만 다시 조사하려면 쓰기 권한자가 `/resume-approved`를 새 댓글로 남기세요. "
             "새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 변경 PR을 검토하세요. 자료를 보완했다면 `/retry`로 다시 요청하세요.",
             encoding="utf-8")
         return
+    result = json.loads(os.environ["ASSESSMENT"])
+    if result.get("errors") or len(result["items"]) != 1 or result["items"][0]["type"] != "review_plan":
+        raise ValueError("사전 조사 의견을 확인할 수 없습니다.")
+    answer = json.loads(result["items"][0]["message"])
+    body = report(request, plan, meta, answer)
     if mode == "assess":
         (temp / "warning.md").write_text(assessment_warning(answer), encoding="utf-8")
         return
-    from harness.recommend.paper_only import public_output
-
-    dive = validated_dive(issue, read(temp / "answer/paper.json"))
-    body += (f"\n### 공개 논문 딥리서치 · {dive['scope']}\n\n{_plain(dive['eli5']['goal'])}\n\n"
-             f"AI가 제시한 발췌: {_plain(dive['evidence'] or '미제공')}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"
-             "전체 해설은 `probing.json`의 `public_paper`에서 확인하세요. 실행 조건은 바뀌지 않습니다.\n")
+    plan["approval_basis"] = dict(meta, url=request["papers"][0]["url"])
+    check(plan, "plan")
     base.mkdir(parents=True, exist_ok=True)
     save(base / "plan.json", plan)
-    save(base / "probing.json", {"basis": meta, "answer": answer, "public_paper": public_output(dive)})
     (temp / "pr.md").write_text(body, encoding="utf-8")
 
 
