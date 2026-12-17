@@ -20,10 +20,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-access:
+    if: startsWith(github.event.issue.title, 'Connect data')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      allowed: ${{ steps.access.outputs.allowed }}
+    steps:
+      - name: 실제 저장소 권한 확인
+        id: access
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const author = context.payload.issue.user.login;
+            const sender = context.payload.sender.login;
+            const users = new Set([author, sender]);
+
+            for (const username of users) {
+              const { data } =
+                await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner,
+                  repo,
+                  username
+                });
+
+              const permission = data.permission;
+
+              core.info(`${username}: ${permission}`);
+
+              if (!['admin', 'maintain', 'write'].includes(permission)) {
+                core.setOutput('allowed', 'false');
+                core.setFailed(
+                  `${username} 계정에 저장소 쓰기 권한이 필요합니다.`
+                );
+                return;
+              }
+            }
+
+            core.setOutput('allowed', 'true');
+
   gate0:
-    if: >-
-      startsWith(github.event.issue.title, 'Connect data') &&
-      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+    needs: check-access
+    if: needs.check-access.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
