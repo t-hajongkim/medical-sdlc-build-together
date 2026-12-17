@@ -1,37 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 670" role="img" aria-labelledby="title desc">
-  <title id="title">논문 추천부터 연구 결과 확인까지</title>
-  <desc id="desc">논문 한 편을 요청하면 사전 조사 후 계획을 제안합니다. 연구자가 계획을 병합해야 본 분석을 시작합니다. 결과도 검토 후 병합해야 Pages나 Artifact에서 볼 수 있습니다.</desc>
-  <style>
-    text {font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
-    .title {font-size:28px;font-weight:700;fill:white}
-    .label {font-size:19px;font-weight:700;fill:#075985}
-    .action {font-weight:700;fill:#006451}
-  </style>
-  <rect width="1040" height="670" fill="white"/>
-  <path fill="#153451" d="M0 0H1040V70H0Z"/>
-  <text class="title" x="32" y="46">논문 추천부터 연구 결과 확인까지</text>
-  <path fill="#eef5fa" d="M0 70H1040V156H0ZM0 242H1040V328H0ZM0 414H1040V500H0ZM0 586H1040V670H0Z"/>
-  <path fill="#e4f5ef" d="M0 328H1040V414H0Z"/>
-  <path d="M167 114V630" stroke="#8fa9bb" stroke-width="3"/>
-  <g fill="#075985">
-    <circle cx="167" cy="114" r="7"/><circle cx="167" cy="286" r="7"/><circle cx="167" cy="458" r="7"/>
-    <circle cx="167" cy="630" r="7"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="940" viewBox="0 0 1280 940" role="img" aria-labelledby="title desc" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif" font-size="20" fill="#172d43">
+  <title id="title">Run Pipeline 전체 구조: 논문 추천부터 연구 결과 확인까지</title>
+  <desc id="desc">각 줄을 왼쪽부터 읽습니다. 자동 추천, 논문 한 편 요청, 사전 조사, 계획 승인, 본 분석, 결과 검토, 최종 보고서 확인의 일곱 단계입니다. 보류 사유는 원 Issue에서 상담합니다. 사람이 계획을 반영해야 분석하고, 결과를 검토해 반영해야 집계를 게시합니다.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#405c76"/>
+    </marker>
+    <g id="row">
+      <rect x="12" y="2" width="1256" height="212" fill="#f5faff" stroke="#0879ca" stroke-width="2"/>
+      <g fill="#fff" stroke="#bed1e3" stroke-width="1.5">
+        <rect x="34" y="60" width="270" height="132"/>
+        <rect x="348" y="60" width="270" height="132"/>
+        <rect x="662" y="60" width="270" height="132"/>
+        <rect x="976" y="60" width="270" height="132"/>
+      </g>
+      <g stroke="#405c76" stroke-width="3" marker-end="url(#arrow)">
+        <path d="M305 126H344"/><path d="M619 126H658"/><path d="M933 126H972"/>
+      </g>
+    </g>
+    <g id="person" fill="#244463" stroke="none">
+      <circle cy="-9" r="8"/><path d="M-17 16a17 14 0 0 1 34 0Z"/>
+    </g>
+    <g id="file">
+      <rect x="-13" y="-16" width="26" height="32" rx="2"/><path d="M-7-7H7M-7 0H7M-7 7H2"/>
+    </g>
+    <g id="check" stroke="#08794e">
+      <circle r="16"/><path d="M-8 0L-2 6L9-6"/>
+    </g>
+    <g id="search">
+      <circle cx="-4" cy="-4" r="12"/><path d="M5 5L16 16"/>
+    </g>
+    <g id="monitor">
+      <rect x="-18" y="-14" width="36" height="24" rx="2"/><path d="M0 10V16M-9 16H9M-17-6H17"/>
+    </g>
+    <g id="chat">
+      <path d="M-17-14H17V8H-4L-13 16V8H-17Z"/><path d="M-9-3H-8M0-3H1M9-3H10"/>
+    </g>
+    <g id="chart">
+      <path d="M-17-16V15H18M-8 7V0M2 7V-12M12 7V-6"/>
+    </g>
+  </defs>
+  <rect width="1280" height="940" fill="#fff"/>
+  <use xlink:href="#row" y="10"/>
+  <use xlink:href="#row" y="244"/>
+  <use xlink:href="#row" y="478"/>
+  <use xlink:href="#row" y="712"/>
+  <g font-size="25" font-weight="bold" fill="#0067b8">
+    <text x="34" y="50">01　자동 추천과 논문 탐색</text>
+    <text x="34" y="284">02　논문 선택과 요청 → 03　사전 조사</text>
+    <text x="34" y="518">04　계획 승인 → 05　본 분석</text>
+    <text x="34" y="752">06　결과 검토 → 07　연구 결과 확인</text>
   </g>
-  <g fill="#00745c">
-    <circle cx="167" cy="200" r="9"/><circle cx="167" cy="372" r="9"/><circle cx="167" cy="544" r="9"/>
+  <g text-anchor="end" fill="#365675">
+    <text x="1244" y="49">실행 권한이 있으면 구축 직후 수집 · 기본 매일 오전 9시(한국 시간)</text>
+    <text x="1244" y="283">보류 시 원 Issue에서 사유 확인과 상담 · 근거 부족 시 중단</text>
+    <text x="1244" y="517">연구자가 계획을 반영하기 전에는 분석하지 않음</text>
+    <text x="1244" y="751">코드 검사와 별도 AI 검토는 사람의 승인을 대신하지 않음</text>
   </g>
-  <text class="label" x="32" y="121">자동 추천</text>
-  <text x="204" y="121">후보 PR이 반영되면 논문 추천함을 열고 Research Atlas에서 논문을 찾습니다.</text>
-  <text class="action" x="32" y="207">GATE 1</text>
-  <text class="action" x="204" y="207">논문 한 편을 고르고 GitHub에서 분석 요청 Issue를 제출합니다.</text>
-  <text class="label" x="32" y="293">사전 조사</text>
-  <text x="204" y="293">승인 범위에서 가능한지 확인한 뒤 논문 해설을 검증하고 계획을 제안합니다.</text>
-  <text class="action" x="32" y="379">GATE 2</text>
-  <text class="action" x="204" y="379">연구자가 계획 PR을 병합하면 본 분석이 시작됩니다.</text>
-  <text class="label" x="32" y="465">본 분석</text>
-  <text x="204" y="465">승인한 조건으로 분석하고 결과 PR을 엽니다.</text>
-  <text class="action" x="32" y="551">GATE 3</text>
-  <text class="action" x="204" y="551">최신 보고서와 검사 결과, AI 의견 유무를 확인하고 공개할 때만 반영합니다.</text>
-  <text class="label" x="32" y="637">연구 결과</text>
-  <text x="204" y="637">Atlas에서 결과를 보거나 원 Issue에서 최종 파일을 받아 index.html을 엽니다.</text>
+  <g fill="none" stroke="#0078d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(0 102)">
+      <use xlink:href="#monitor" x="169"/><use xlink:href="#search" x="483"/>
+      <use xlink:href="#file" x="797"/><use xlink:href="#monitor" x="1111"/>
+    </g>
+    <g transform="translate(0 336)">
+      <use xlink:href="#person" x="169"/><use xlink:href="#chat" x="483"/>
+      <use xlink:href="#search" x="797"/><use xlink:href="#file" x="1111"/>
+    </g>
+    <g transform="translate(0 570)">
+      <use xlink:href="#file" x="169"/><use xlink:href="#person" x="483"/>
+      <use xlink:href="#chart" x="797"/><use xlink:href="#file" x="1111"/>
+    </g>
+    <g transform="translate(0 804)">
+      <use xlink:href="#check" x="169"/><use xlink:href="#chat" x="483"/>
+      <use xlink:href="#person" x="797"/><use xlink:href="#monitor" x="1111"/>
+    </g>
+  </g>
+  <g text-anchor="middle">
+    <g font-weight="bold" font-size="22">
+      <text x="169" y="150">구축을 마친 복사본</text>
+      <text x="483" y="150">공개 논문 수집</text>
+      <text x="797" y="150">후보 PR</text>
+      <text x="1111" y="150">논문 추천함</text>
+      <text x="169" y="384">논문 한 편 선택</text>
+      <text x="483" y="384">분석 요청 · GATE 1</text>
+      <text x="797" y="384">사전 조사</text>
+      <text x="1111" y="384">공개 논문 해설</text>
+      <text x="169" y="618">계획 PR 검토</text>
+      <text x="483" y="618">계획 승인 · GATE 2</text>
+      <text x="797" y="618">본 분석</text>
+      <text x="1111" y="618">결과 PR</text>
+      <text x="169" y="852">최신 보고서 확인</text>
+      <text x="483" y="852">별도 AI 검토</text>
+      <text x="797" y="852">공개 승인 · GATE 3</text>
+      <text x="1111" y="852">웹 결과 · Pages</text>
+    </g>
+    <text x="169" y="182">승인한 데모와 연구 조건</text>
+    <text x="483" y="182">AI 사전 검토 시도</text>
+    <text x="797" y="182">검사 후 자동 반영 시도</text>
+    <text x="1111" y="182">반영 후 Atlas 게시</text>
+    <text x="169" y="416">초록과 적합성 확인</text>
+    <text x="483" y="416">연구자가 Issue 제출</text>
+    <text x="797" y="416">승인 범위와 대조</text>
+    <text x="1111" y="416">통과 후 근거 검증</text>
+    <text x="169" y="650">가능한 비교와 한계 확인</text>
+    <text x="483" y="650">연구자가 계획 PR 반영</text>
+    <text x="797" y="650">승인된 집계와 모델 평가</text>
+    <text x="1111" y="650">딥리서치 후 보고서 갱신</text>
+    <text x="169" y="884">코드 검사와 수치 대조</text>
+    <text x="483" y="884">이번 분석의 의견 확인</text>
+    <text x="797" y="884">연구자가 결과 PR 반영</text>
+    <text x="1111" y="884">대안: 원 Issue의 Artifact</text>
+  </g>
 </svg>
