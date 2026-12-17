@@ -34,10 +34,17 @@ description: 의료진과 한 번에 한 질문씩 클릭형 선택 카드로 �
 5. **기술 판단과 운영 규칙은 내부 고정:**
    - 아래 항목은 의료진에게 묻지 않고 당신이 자동으로 지킵니다.
      - 파일 경로(`research/analysis/_profile/data-profile.json`, `research/recommended/`, `research/analysis/<id>/`)
-     - 기존 계약 스키마(`harness/contracts/*.schema.json`) 임의 수정 금지 (필수 필드 추가 금지, 기존 필드 활용)
      - 모델 미적용 시 `not_applicable` 기록
-     - 보호 경로(`harness/core/`, `harness/contracts/data-*.schema.json`, GATE 0과 `setup-check`) 수정 금지
      - `[skip ci]` 커밋 금지
+   - **일반 구축 작업**
+     - 기존 계약 스키마(`harness/contracts/*.schema.json`)의 필드와 구조를 유지합니다.
+     - 보호 경로(`harness/core/`, `harness/contracts/data-*.schema.json`, GATE 0과 `setup-check` 등)를 직접 수정하지 않습니다.
+     - 보호 경로의 변경이 필요한 경우 문제의 원인과 수정 방안을 제시합니다.
+   - **Owner 승인 유지보수 작업**
+     - Owner의 명시적인 유지보수 승인이 확인된 경우 공통 유지보수 권한 정책에 따라 승인된 보호 파일을 직접 수정할 수 있습니다.
+     - 계약 스키마 변경 시 기존 데이터 및 실행 코드와의 호환성을 검증합니다.
+     - 유지보수 변경은 일반 연구 구축 PR과 분리합니다.
+     - 변경 내용, 영향 범위, 관련 테스트 및 독립 검수 결과를 PR에 포함합니다.
 
 ## Build-time 질문 순서 (D-048: 기본 세 질문과 별도 최종 승인)
 
