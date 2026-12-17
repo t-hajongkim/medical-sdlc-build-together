@@ -31,6 +31,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   8. **실패 처리 (D-028):** 논문 조회는 일시적 오류에 대비해 30초 뒤 1회 자동 재시도한다. 정기 수집이나 수동 실행이 실패하면 `collect-failure` 라벨 이슈를 만들고, 이미 열려 있으면 그 이슈에 댓글을 단다. 권한에 `issues: write`가 필요하다.
 
 ## 3. `.github/workflows/research-plan.yml` (STEP 03 연구 계획 PR -> GATE 2)
+- **최초 배정:** 개인 Public 제공 데모의 새 요청에서만 별도 사용자 인증으로 Copilot을 담당자에 추가한다. 배정 결과를 확인한 후 시작 댓글을 작성한다. 배정 전용 검토 PR을 계획으로 사용하지 않는다. 상담과 승인에는 배정 인증을 사용하지 않는다.
+- **하위 실행 확인:** 사전 조사, 공개 해설, 상담을 각각 한 번 요청한다. 초기 404와 일시적인 429, 5xx만 같은 실행 번호로 5초 간격, 최대 60초 재조회한다. 조회 실패와 하위 실행 종료를 구분하고 검증 전에는 진행하지 않는다.
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry`, `/resume-approved` 또는 `@copilot `으로 시작하는 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
 - **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.

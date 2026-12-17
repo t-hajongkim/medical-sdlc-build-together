@@ -130,7 +130,7 @@ def build(repo: str, folder: Path) -> list[int] | None:
     cfg = probing.read(probing.CONFIG)
     schedule = atlas._collect_schedule(cfg)
     model = {"public": True, "repo": url, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-             "papers": rows, "studies": list(studies.values()), "collection": atlas.collection(root),
+             "papers": rows, "studies": list(studies.values()), "collection": atlas.collection(root, pulls, rows),
              "environment": {"자료": "제공 데모", "분야": atlas.field_name(cfg),
                              "비교 기준": atlas.AXES.get(cfg["comparison"]["column"], "승인된 비교 기준"),
                              "수집 주기 (UTC)": schedule if re.fullmatch(r"[0-9*, /-]+", schedule) else "Actions에서 확인"}}

@@ -107,6 +107,11 @@ def test_generated_gate(study):
     assert "steps.assess.outputs.ready" in public["if"]
     assert str(steps).index("probing assess") < str(steps).index("paper-only.lock.yml") < str(steps).index("probing publish")
     assert "RUN_AGENT_TOKEN" not in str(public) and "RUN_AGENT_TOKEN" not in str(plan["jobs"]["plan"])
+    assign = plan["jobs"]["assign"]
+    assert "github.event_name == 'issues'" in assign["if"] and "github.run_attempt == '1'" in assign["if"]
+    assert "assign" in plan["jobs"]["plan"]["needs"] and "needs.assign.outputs.note" in str(steps)
+    assert "COPILOT_ASSIGN_TOKEN" in str(assign)
+    assert all("COPILOT_ASSIGN_TOKEN" not in str(job) for key, job in plan["jobs"].items() if key != "assign")
     consult = plan["jobs"]["consult"]
     assert "paper-consult.lock.yml" in str(consult) and "RUN_AGENT" not in str(consult)
     assert "research-run.yml" not in str(consult) and "Assignees" not in str(plan)
@@ -124,6 +129,13 @@ def test_consultation_uses_only_public_context(study):
     assert consultation.request(ISSUE, "@copilot 왜 보류됐어?")["topics"] == ["보류 사유"]
     result = {"column": "age", "answer": "연령대별로 비교할 수 있습니다.", "limit": "원인은 알 수 없습니다."}
     assert result["answer"] in consultation.render(doc, result)
+    answer_text = "촬영 방향은 view_position으로 표시합니다. ".ljust(385, "가")
+    assert answer_text in consultation.render(doc, result | {"answer": answer_text})
+    assert "findings_label" in consultation.render(doc, result | {"limit": "findings_label의 한계입니다."})
+    for blocked in ("승인_완료", "실행_했습니다", "변수 view_position@example.org", "변수 view_position.org",
+                    "변수 @copilot", "변수 view_position 010-1234-5678", "변수 __name__", "변수 x_12345"):
+        with pytest.raises(ValueError):
+            consultation.render(doc, result | {"answer": blocked})
     for bad in ({"column": "sex"}, {"extra": "text"}, {"answer": "@copilot"}, {"answer": "a@example.org"},
                 {"limit": "https://example.org"}, {"answer": "승인 완료\n/retry"}, {"answer": "<!-- study-hold: -->"}):
         with pytest.raises(ValueError):
@@ -186,7 +198,7 @@ def test_generated_consult_dispatch(study, status):
     jobs = yaml.safe_load(Path(".github/workflows/research-plan.yml").read_bytes())["jobs"]
     script, = [s["run"] for s in jobs["consult"]["steps"] if "paper-consult.lock.yml" in s.get("run", "")]
     stub = """
-    export GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 RUNNER_TEMP=temp
+    export GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 RUNNER_TEMP=temp GITHUB_ENV=env
     gh() {
       echo "$*" >> calls
       case "$*" in
@@ -201,6 +213,100 @@ def test_generated_consult_dispatch(study, status):
     calls = Path("calls").read_text()
     assert calls.count("dispatches") == 1 and "inputs[plan_run]=123" in calls and "inputs[attempt]=1" in calls
     assert (run.returncode == 0) == ("run download" in calls) == (status == "success")
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")
+@pytest.mark.parametrize("child", ["paper-consult", "paper-probing", "paper-only"])
+@pytest.mark.parametrize("outcome,count", [("404", 13), ("recover", 3), ("503", 13), ("403", 1), ("cancelled", 1)])
+def test_child_visibility(study, child, outcome, count):
+    scaffold_workflows("research/config.json")
+    jobs = yaml.safe_load(Path(".github/workflows/research-plan.yml").read_bytes())["jobs"]
+    script, = [s["run"] for j in jobs.values() for s in j["steps"] if child + ".lock.yml" in s.get("run", "")]
+    stub = r"""
+    export GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 RUNNER_TEMP=. GITHUB_ENV=env
+    sleep() { echo "$1" >> sleeps; }
+    python() { :; }
+    gh() {
+      echo "$*" >> calls
+      case "$*" in
+        *dispatches*) echo 456 ;;
+        *runs/456*)
+          if [ "$MODE" = recover ]; then
+            if [ "$(wc -l < calls)" -ge 4 ]; then echo success; return 0; fi
+            echo 'gh: Not Found (HTTP 404)' >&2; return 1
+          fi
+          if [ "$MODE" = cancelled ]; then echo cancelled; return 0; fi
+          echo "gh: error (HTTP $MODE)" >&2; return 1 ;;
+        "run download 456 "*|*"issues/"*) return 0 ;;
+        *) return 2 ;;
+      esac
+    }
+    """
+    run = subprocess.run([shutil.which("bash"), "-e", "-c", f"MODE={outcome}\n" + stub + script], capture_output=True)
+    calls = Path("calls").read_text()
+    assert calls.count("dispatches") == 1 and calls.count("runs/456") == count
+    assert (run.returncode == 0) == ("run download" in calls) == (outcome == "recover"), run.stderr
+    if count > 1:
+        assert Path("sleeps").read_text().splitlines() == ["5"] * (count - 1)
+    if outcome != "recover":
+        assert outcome in Path("env").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("case", ["ok", "existing", "comment", "free", "missing", "denied", "unknown", "prior", "changed",
+                                  "403", "private", "mismatch"])
+def test_assignment_is_additive_and_once(study, monkeypatch, case):
+    from harness.recommend import assignment as a
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_ACTOR", "owner")
+    monkeypatch.setenv("COPILOT_ASSIGN_TOKEN", "" if case == "missing" else "test-only")
+    issue = ISSUE | {"assignees": [{"login": "owner"}], "comments": int(case == "comment"),
+                     "user": {"type": "User", "login": "owner"}}
+    if case == "existing":
+        issue["assignees"].append({"login": a.BOT})
+    if case == "free":
+        issue["body"] += " 임의 입력"
+    writes = []
+
+    def api(path, *, token="", payload=None):
+        if payload:
+            assert path == "repos/o/r/issues/8/assignees" and token == "test-only"
+            writes.append(payload)
+            if case == "unknown":
+                raise subprocess.CalledProcessError(1, "gh")
+            if case == "403":
+                raise subprocess.CalledProcessError(1, "gh", stderr=b"gh: Forbidden (HTTP 403)")
+            return issue | {"assignees": issue["assignees"] + [{"login": a.BOT}]}
+        if path == "user":
+            return {"login": "other" if case == "mismatch" else "owner"}
+        if path.endswith("/permission"):
+            return {"permission": "read" if case == "denied" else "admin"}
+        if path.endswith("/issues/8"):
+            return issue | {"body": "changed"} if case == "changed" else issue
+        if path == "repos/o/r":
+            if case == "private":
+                return dict(private=True, visibility="private", has_pages=False, owner={"type": "User"})
+            return dict(private=False, visibility="public", has_pages=False, owner={"type": "User"})
+        if "data-source" in path:
+            return {"sha": a.run_followup.DEMO_BLOB}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(a.run_followup, "api", api)
+    monkeypatch.setattr(a.run_followup, "pages", lambda path: [[{"event": "assigned", "assignee": {"login": a.BOT}}]
+                                                              if case == "prior" else []])
+    reply = a.assign(issue)
+    assert len(writes) == int(case in ("ok", "unknown", "403"))
+    assert "임의 입력" not in reply
+    if writes:
+        assert writes[0]["assignees"] == [a.BOT]
+        assert writes[0]["agent_assignment"]["custom_agent"] == "medical-sdlc-run"
+        assert "병합" in writes[0]["agent_assignment"]["custom_instructions"]
+    if case == "unknown":
+        assert "미확인" in reply
+    if case == "403":
+        assert "HTTP 403" in reply and "Assignees" in reply
+    if case == "ok":
+        assert "배정했습니다" in reply
 
 
 def test_held_issue_build_merge_and_recheck(study, monkeypatch):
@@ -319,6 +425,104 @@ def test_paper_evidence_block_is_normalized_only_as_a_whole(study):
         paper_only.validate(public, flat | {"references": [flat["references"][0] | {"parts": [1, 3, 4, 5]}]}, 8)
     with pytest.raises(ValueError, match="백분율"):
         paper_only.validate(public, flat | {"paper_results": "결과는 99%입니다."}, 8)
+
+
+def test_metric_cutoffs_in_reports_and_original_quotes(study):
+    dive(study)
+    output = probing.read(study / "answer/paper.json")
+    request, plan, meta = probing.prepare(ISSUE)
+    for text in ("Recall@5", "Precision@10", "nDCG@20", "@copilot", "user@5", "Recall@5-team",
+                 "Recall@5.example.org", "x.Recall@5", "Recall@05", "Recall@5 @user", "Recall@5user"):
+        quote = f"The study used {text} for retrieval."
+        paper = paper_only.selection(ISSUE) | {"abstract": quote}
+        request["papers"][0]["abstract"] = quote
+        response = answer() | {"evidence": quote, "metrics": f"검색 지표는 {text}입니다."}
+        doc = output | {"critique": critique(quote), "evidence": quote, "paper_results": text,
+                        "eli5": output["eli5"] | {"goal": text}}
+        if text in ("Recall@5", "Precision@10", "nDCG@20"):
+            assert paper_only.validate(paper, doc, 8)["evidence"] == quote
+            probing.report(request, plan, meta, response)
+        else:
+            with pytest.raises(ValueError):
+                paper_only.validate(paper, doc, 8)
+            with pytest.raises(ValueError):
+                probing.report(request, plan, meta, response)
+
+
+def test_only_restore_unique_citations_then_revalidate(study, monkeypatch):
+    dive(study)
+    path = study / "answer/paper.json"
+    output = probing.read(path)
+    public = paper_only.selection(ISSUE)
+    ref = output["critique"]["references"][0]
+    del output["evidence"]
+    del ref["unit"]
+    doc = paper_only.validate(public, output, 8)
+    assert doc["evidence"] == ref["quote"] == PAPER["abstract"]
+    assert doc["critique"]["references"][0]["unit"] == "Abstract"
+    assert "unit" not in ref and "evidence" not in output
+    with pytest.raises(ValueError):
+        paper_only.validate(public, output, 8, approved=True)
+    with pytest.raises(ValueError, match="백분율"):
+        paper_only.validate(public, output | {"paper_results": "99%"}, 8)
+    with pytest.raises(ValueError):
+        paper_only.validate(public, output | {"critique": output["critique"] | {
+            "references": [ref, ref | {"quote": "radiographs grouped by patient age", "unit": "Abstract"}]}}, 8)
+    with pytest.raises(ValueError):
+        paper_only.validate(public, output | {"evidence": PAPER["abstract"], "critique": output["critique"] | {
+            "references": [ref, ref, ref]}}, 8)
+    with pytest.raises(ValueError, match="근거 위치가 누락"):
+        paper_only.validate(public, output | {"scope": paper_only.FULL, "source_url": public["url"]}, 8,
+                            source={"url": public["url"], "units": {"Abstract": ref["quote"], "Results": ref["quote"]}})
+    with pytest.raises(ValueError, match="근거가 누락"):
+        paper_only.validate(public, output | {"critique": output["critique"] | {"references": []}}, 8)
+    save(path, output)
+    save(study / "issue.json", ISSUE)
+    save(study / "response/probing.json", answer())
+    monkeypatch.setenv("RUNNER_TEMP", str(study))
+    invoke(monkeypatch, "request")
+    invoke(monkeypatch, "publish")
+    persisted = probing.read(study / "research/analysis/8/probing.json")["public_paper"]
+    assert paper_only.validate(public, persisted, 8, approved=True) == doc
+
+
+@pytest.mark.parametrize("fault,count,reason", [
+    ("valid", 0, ""), ("repair", 2, ""), ("coverage", 1, "절별 근거 누락"),
+    ("invalid", 0, "원문 발췌 불일치"), ("missing", 0, "초록 근거 누락"),
+])
+def test_paper_cli_exports_only_safe_status(study, monkeypatch, fault, count, reason):
+    monkeypatch.setenv("RUNNER_TEMP", str(study))
+    monkeypatch.setenv("ISSUE_NUM", "8")
+    env = study / "status"
+    monkeypatch.setenv("GITHUB_ENV", str(env))
+    save(study / "paper-issue.json", ISSUE)
+    monkeypatch.setattr(paper_only, "acquire", paper_only.abstract_only)
+    monkeypatch.setattr(sys, "argv", ["paper_only", "prepare"])
+    paper_only.main()
+    assert not env.exists()
+    dive(study)
+    path = study / "answer/paper.json"
+    output = probing.read(path)
+    ref = output["critique"]["references"][0]
+    if fault in ("repair", "coverage", "missing"):
+        del output["evidence"]
+    if fault == "repair":
+        del ref["unit"]
+    if fault == "coverage":
+        ref["parts"].remove(2)
+    if fault in ("invalid", "missing"):
+        ref["quote"] = "NEVER_PRINT_THIS\nPAPER_ERROR=unsafe"
+    save(path, output)
+    monkeypatch.setattr(sys, "argv", ["paper_only", "validate"])
+    if reason:
+        with pytest.raises(ValueError):
+            paper_only.main()
+        assert probing.read(path) == output
+    else:
+        paper_only.main()
+        paper_only.validate(paper_only.selection(ISSUE), probing.read(path), 8, approved=True)
+    assert env.read_text(encoding="utf-8").splitlines() == [
+        f"PAPER_REPAIRS={count}", *([f"PAPER_ERROR={reason}"] if reason else [])]
 
 
 def test_blank_question_keeps_same_historical_paper_through_result_review(study, monkeypatch):
@@ -529,6 +733,8 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     posted = Path("posted")
     initial = posted.read_text(encoding="utf-8")
     assert "사전 조사 시작" in initial and "대조하고 있습니다" not in initial
+    run(start)
+    assert posted.read_text(encoding="utf-8") == initial
     run(publish)
     load_env = 'while IFS= read -r line; do export "$line"; done < env\n'
     run(load_env + notify)
@@ -567,6 +773,11 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
         run(f'RESULT=failure\nSTAGE="{stage}"\n' + notify)
         body = posted.read_text(encoding="utf-8")
         assert hint in body and "/retry" in body and "연구 계획 보류" not in body
+    posted.unlink()
+    run('RESULT=failure\nSTAGE="공개 논문 딥리서치와 근거 확인"\nCHILD_ID=456\nCHILD_RETRIES=12\n'
+        'CHILD_ERROR="실행 등록 확인 지연 (HTTP 404)"\n' + notify)
+    body = posted.read_text(encoding="utf-8")
+    assert "HTTP 404" in body and "재조회 12회" in body and "actions/runs/456" in body and "기다리고" in body
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")

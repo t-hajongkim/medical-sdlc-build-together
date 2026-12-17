@@ -12,6 +12,24 @@ LIMITED = "초록 기반 제한 분석"
 NOTES = {"background": "연구 배경과 기존 접근의 문제", "observation": "연구진의 관찰",
          "contribution": "핵심 기여", "example": "작동 사례", "interpretation": "AI 해석",
          "risk": "AI의 리뷰어 관점과 혼란변수", "experiment": "추가 검증 제안", "assessment": "종합 평가"}
+METRIC = re.compile(r"(?<![\w.%+@-])(?:Recall|Precision|NDCG|MAP|MRR|HitRate|Hits)@[1-9][0-9]{0,3}"
+                    r"(?![a-z0-9_@-]|\.[a-z0-9])", re.I | re.ASCII)
+
+
+def has_mention(text: str) -> bool:
+    return "@" in METRIC.sub("", text)
+
+
+class CitationError(ValueError):
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
+class MissingUnit(CitationError):
+    def __init__(self, index: int):
+        super().__init__("원문 근거 위치 누락", "원문 발췌의 근거 위치가 누락되었습니다.")
+        self.index = index
 
 
 def contains_number(text, value):
@@ -29,12 +47,14 @@ def check_critique(doc, source):
     full = doc["scope"] == FULL
     if source and (len(doc["sources"]) != 1 or doc["sources"][0]["url"] != source["url"] or
                    full != (len(source["units"]) > 1)):
-        raise ValueError("열람한 자료와 출처 또는 근거 범위가 다릅니다.")
+        raise CitationError("논문 출처 또는 범위 불일치", "열람한 자료와 출처 또는 근거 범위가 다릅니다.")
     refs, rows = c["references"], c["comparisons"]
     if not isinstance(refs, list) or not 1 <= len(refs) <= 30 or not isinstance(rows, list) or len(rows) > 30:
-        raise ValueError("근거와 비교표 배열을 확인하세요.")
+        raise CitationError("근거 또는 비교표 형식 오류", "근거와 비교표 배열을 확인하세요.")
     covered, units = set(), set()
-    for ref in refs:
+    for index, ref in enumerate(refs):
+        if isinstance(ref, dict) and set(ref) == {"quote", "parts"}:
+            raise MissingUnit(index)
         if (not isinstance(ref, dict) or set(ref) != {"unit", "quote", "parts"}
                 or not isinstance(ref["unit"], str) or not ref["unit"].strip()
                 or not isinstance(ref["quote"], str) or not 12 <= len(ref["quote"].strip()) <= 180
@@ -43,17 +63,18 @@ def check_critique(doc, source):
                 or (not full and ref["unit"] != "Abstract")
                 or (source and not re.search(r"(?<!\d)" + re.escape(ref["quote"]) + r"(?!\d)",
                                              source["units"].get(ref["unit"], "")))):
-            raise ValueError("근거 위치와 해당 위치의 원문 발췌를 대조하세요.")
+            raise CitationError("원문 발췌 불일치", "근거 위치와 해당 위치의 원문 발췌를 대조하세요.")
         covered.update(ref["parts"])
         units.add(ref["unit"])
     if covered != set(range(1, 6)) or (full and len(units - {"Abstract"}) < 2):
-        raise ValueError("각 절의 근거와 원문 내 서로 다른 근거 위치를 확인하세요.")
+        reason = "절별 근거 누락" if covered != set(range(1, 6)) else "서로 다른 원문 근거 위치 부족"
+        raise CitationError(reason, "각 절의 근거와 원문 내 서로 다른 근거 위치를 확인하세요.")
     if not isinstance(c["unavailable"], str) or bool(rows) == bool(c["unavailable"].strip()):
         raise ValueError("결과표 또는 수치가 없는 이유 중 하나가 필요합니다.")
     evidence = "\n".join(r["quote"] for r in refs if 5 in r["parts"])
     for value in re.findall(r"(?<![\w.])(?:\d+(?:[.,]\d+)+%?|\d+%)", doc["paper_results"]):
         if not contains_number(evidence, value):
-            raise ValueError("논문 결과의 소수와 백분율은 결과 발췌로 확인할 수 있어야 합니다.")
+            raise CitationError("결과 수치 근거 불일치", "논문 결과의 소수와 백분율은 결과 발췌로 확인할 수 있어야 합니다.")
     for row in rows:
         if (not isinstance(row, dict) or set(row) != {"condition", "metric", "baseline", "result", "ref"}
                 or any(not isinstance(row[k], str) or not row[k].strip() for k in row if k != "ref")
@@ -67,14 +88,14 @@ def check_critique(doc, source):
             if key == "baseline" and value == "미보고":
                 continue
             if not re.fullmatch(r"[−+-]?\d+(?:[.,]\d+)*%?", value) or not contains_number(ref["quote"], value):
-                raise ValueError("비교표 수치가 인용한 원문과 다릅니다.")
+                raise CitationError("비교표 수치 근거 불일치", "비교표 수치가 인용한 원문과 다릅니다.")
     detail = doc["eli5"]
     if (doc["overview5"] == detail["summary5"] or any(s["kid"] == s["expert"] for s in detail["steps"])
             or (full and (len(detail["steps"]) < 2 or len(detail["why"]) < 2))):
         raise ValueError("도입과 결론, 설명 난이도, 대안별 비교를 구별하세요.")
     text = json.dumps(c, ensure_ascii=False)
-    if scan_for_identifiers(text) or re.search(r"@|https?://|[<>]", text):
-        raise ValueError("해설과 근거에는 식별 정보, 링크, 태그를 넣지 마세요.")
+    if scan_for_identifiers(text) or has_mention(text) or re.search(r"https?://|[<>]", text, re.I):
+        raise CitationError("해설에 허용되지 않는 정보 포함", "해설과 근거에는 식별 정보, 링크, 태그를 넣지 마세요.")
 
 
 def validate_sections(doc: dict, source=None) -> None:
@@ -93,9 +114,10 @@ def validate_sections(doc: dict, source=None) -> None:
         url = urlsplit(item["url"])
         if url.scheme != "https" or not url.hostname or url.username or not item["label"].strip():
             raise ValueError("공개 근거 링크가 필요합니다.")
-    text = json.dumps([doc["overview5"], detail, doc["paper_results"]], ensure_ascii=False)
-    if scan_for_identifiers(text) or re.search(r"@|https?://|[<>]", text):
-        raise ValueError("해설에 허용되지 않은 정보가 있습니다.")
+    text = json.dumps([doc["overview5"], detail, doc["paper_results"], doc.get("summary"),
+                       doc.get("diffs"), doc.get("requirements")], ensure_ascii=False)
+    if scan_for_identifiers(text) or has_mention(text) or re.search(r"https?://|[<>]", text, re.I):
+        raise CitationError("해설에 허용되지 않는 정보 포함", "해설에 허용되지 않은 정보가 있습니다.")
     if source is not None or "critique" in doc:
         check_critique(doc, source)
 

@@ -144,6 +144,20 @@ def test_collection_status_from_actual_steps(monkeypatch, step, status, expected
     assert info["run"] == 51 and expected in info["message"]
 
 
+@pytest.mark.parametrize("ref,merged,number", [
+    ("research/candidates-51-1", True, 5),
+    ("research/candidates-510-2", True, 5),
+    ("research/candidates-51-2", False, 5),
+    ("research/candidates-51-2", True, 6),
+])
+def test_unrelated_papers_do_not_resolve_failed_collection(monkeypatch, ref, merged, number):
+    run = {"id": 51, "run_attempt": 2, "conclusion": "failure"}
+    monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [run]} if "workflows/" in path else {"jobs": []})
+    pr = {"number": number, "head": {"ref": ref}, "merged_at": merged, "user": {"login": atlas.BOT}}
+    info = atlas.collection("repos/example/demo", [pr], atlas.candidates(sample(), "https://github.com/example/demo"))
+    assert "미완료" in info["message"] and "published" not in info
+
+
 def test_atlas_preserves_daily_history_and_deduplicates_sources():
     history = sample()
     extra = dict(history[0][2]["candidates"][0], id="pubmed:99", title="New study",
@@ -377,14 +391,23 @@ def test_first_atlas_requires_merged_candidates(tmp_path, monkeypatch):
     assert public_site.build("example/demo", folder) is None and not folder.exists()
     history.extend(sample())
     monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
-    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], []))
-    monkeypatch.setattr(atlas, "collection", lambda root: {"run": 42, "message": "수집 진행 중"})
+    history[0][2]["candidates"][0]["abstract"] = " "
+    extra = dict(history[0][2]["candidates"][0], id="pubmed:99", title="New study",
+                 url="https://pubmed.ncbi.nlm.nih.gov/99/")
+    history.append((6, "2026-12-16", {"candidates": [extra]}))
+    pr = {"number": 6, "head": {"ref": "research/candidates-42-1"}, "merged_at": True,
+          "user": {"login": atlas.BOT}}
+    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], [pr]))
+    run = {"id": 42, "run_attempt": 1, "conclusion": "failure"}
+    monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [run]} if "workflows/" in path else {"jobs": []})
     atlas.probing.CONFIG.parent.mkdir()
     atlas.probing.save(atlas.probing.CONFIG, {"comparison": {"column": "age"}, "research_question": "HIDDEN"})
     assert public_site.build("example/demo", folder) == []
     html = (folder / "index.html").read_text(encoding="utf-8")
     model = json.loads(html.split('id="data">')[1].split('</script>')[0])
     assert len(model["papers"]) == 20 and not model["studies"] and "HIDDEN" not in html
+    assert model["collection"]["published"] == "해당 수집분 게시 완료 · 분석 요청 가능 0편, 참고용 1편"
+    assert "실패" in model["collection"]["message"] and "미완료" not in model["collection"]["message"]
 
 
 def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):

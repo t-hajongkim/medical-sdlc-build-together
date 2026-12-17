@@ -80,13 +80,28 @@ def resumed_merge(repo, run, attempt):
                for job in jobs if job["name"] == "resume" for step in job.get("steps", []))
 
 
-def collection(root):
+def request_counts(rows: list[dict]) -> str:
+    available = sum(bool(row["request"]) for row in rows)
+    return f"분석 요청 가능 {available}편, 참고용 {len(rows) - available}편"
+
+
+def collection(root, pulls=(), rows=()):
     runs = api(f"{root}/actions/workflows/research-collect.yml/runs?branch=main&per_page=1")["workflow_runs"]
     if not runs:
         return {"run": None, "message": "첫 수집 대기 · 구축 설정이 반영됐는지 확인하세요."}
     run = runs[0]
     info = {"run": run["id"], "message": "수집 진행 중 · 실행이 끝날 때까지 기다리세요."}
     if not run["conclusion"]:
+        return info
+    # progress가 조회한 동일 저장소 main PR과 실제 표시되는 후보를 실행 회차까지 대조한다.
+    branch = f"research/candidates-{run['id']}-{run.get('run_attempt')}"
+    merged = {p["number"] for p in pulls if p["head"]["ref"] == branch
+              and p["merged_at"] and p["user"]["login"] == BOT}
+    published = [row for row in rows if row["pr"] in merged]
+    if published:
+        info["published"] = f"해당 수집분 게시 완료 · {request_counts(published)}"
+        info["message"] = {"success": "수집 실행 완료", "failure": "당시 수집 실행 실패",
+                           "cancelled": "당시 수집 실행 취소"}.get(run["conclusion"], "당시 수집 실행 미완료")
         return info
     jobs = api(f"{root}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
     steps = {step["name"]: step["conclusion"] for job in jobs for step in job.get("steps", [])}
@@ -262,8 +277,9 @@ def snapshot(repo):
                     study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.",
                                  result=reviewed_result(root, n, pr))
                 break
+    rows = candidates(inbox.batches(), url)
     return {"repo": url, "restricted": restricted, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-            "papers": candidates(inbox.batches(), url), "studies": studies, "collection": collection(root),
+            "papers": rows, "studies": studies, "collection": collection(root, pulls, rows),
             "environment": {"자료": "제공 데모" if demo else "비공개 자료 · 외부 게시 금지",
                             "분야": cfg.get("specialty") or cfg.get("preset") or "미확인",
                             "비교 기준": AXES.get(cfg["comparison"]["column"], "승인된 비교 기준"),

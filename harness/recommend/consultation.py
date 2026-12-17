@@ -8,6 +8,7 @@ from harness.core.bundle import scan_for_identifiers
 from harness.recommend import probing, run_followup
 
 
+VARIABLE = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+(?![A-Za-z0-9_])")
 TOPICS = (*probing.GROUPS.values(),
           ("보류 사유", r"보류|중단|왜|이유|안 되"),
           ("가능한 분석", r"가능|대안|대신|어떤 분석"),
@@ -44,7 +45,8 @@ def render(doc, result):
             or result["column"] != doc["comparison_column"]):
         raise ValueError("상담 응답과 승인 기준이 일치하지 않습니다.")
     for text in (result["answer"], result["limit"]):
-        if (not isinstance(text, str) or not re.fullmatch(r"[가-힣A-Za-z0-9 ,().%~?!-]{1,600}", text)
+        if (not isinstance(text, str) or not re.fullmatch(r"[가-힣A-Za-z0-9_ ,().%~?!-]{1,600}", text)
+                or "_" in VARIABLE.sub("", text)
                 or not re.search("[가-힣]", text) or scan_for_identifiers(text)
                 or re.search(r"[a-z0-9-]+\.[a-z]|[0-9]{5}|승인\s*완료|실행했습니다|시작했습니다", text, re.I)):
             raise ValueError("상담 응답에 허용하지 않는 문구가 있습니다.")
@@ -80,8 +82,13 @@ def main():
         if issue["body"] != event["issue"]["body"]:
             raise ValueError("상담 중 연구 요청이 변경되었습니다.")
         reply = render(probing.read(temp / "consult-input.json"), probing.read(temp / "response/consult.json"))
+        if os.environ.get("CHILD_RETRIES"):
+            reply += f"\n\n상담 실행 상태를 {os.environ['CHILD_RETRIES']}회 재조회했습니다. 질문을 다시 보내지 않았습니다."
     elif phase == "failed":
-        reply = "상담 답변을 확인하지 못했습니다. Research plan 실행 기록을 확인하세요. 분석이나 변경은 실행하지 않았습니다."
+        reason = os.environ.get("CHILD_ERROR", "상담 요청, 답변 수신 또는 검증 실패")
+        retries = os.environ.get("CHILD_RETRIES", "0")
+        reply = (f"상담 중단: {reason}. 실행 상태 재조회 {retries}회. Research plan 실행 기록을 확인하고 "
+                 "진행 중인 작업이 없다면 원인을 해결한 뒤 새 댓글로 질문하세요. 분석이나 변경은 실행하지 않았습니다.")
     else:
         raise ValueError("알 수 없는 상담 단계입니다.")
     run_followup.api(endpoint, payload={"body": marker + "\n" + reply})

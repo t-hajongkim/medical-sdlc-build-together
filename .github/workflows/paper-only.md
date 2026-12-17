@@ -84,7 +84,7 @@ scope(초록 기반 제한 분석 또는 공개 초록과 원문), evidence(입�
 원문을 확보한 경우만 source_url 키에 입력 source.url을 그대로 복사한다.
 `critique` 안에만 `background`, `observation`, `contribution`, `example`, `interpretation`, `risk`, `experiment`, `assessment`, `references`, `comparisons`, `unavailable` 11개 키를 정확히 한 번씩 넣는다. 마지막 세 키도 최상위에 쓰지 않는다.
 다음 순서로 구성한다. `critique.comparisons` 외의 배열은 최소 한 항목이다. 근거가 없으면 추측하지 말고 ‘확인하지 못함’으로 쓴다.
-모든 수치는 해당 근거로 추적 가능해야 한다. 설명과 발췌에는 주소나 멘션을 넣지 않고 지표명이라도 `@`, `<`, `>`를 쓰지 않는다. 설명은 한국어로 풀어 쓰고 발췌는 금지 문자가 없는 연속 구절을 그대로 고른다.
+모든 수치는 해당 근거로 추적 가능해야 한다. 설명과 발췌에는 주소, 식별 정보, 멘션, `<`, `>`를 넣지 않는다. `@`는 Recall@5, Precision@10, nDCG@20처럼 Recall, Precision, NDCG, MAP, MRR, HitRate, Hits 바로 뒤에 양의 정수(1~4자리)를 붙이는 지표에만 허용한다. 설명은 한국어로 풀어 쓰고 발췌는 허용된 연속 구절을 그대로 고른다.
 
 - [0] 전체 요약 5줄: overview5, 한 줄씩 정확히 다섯 문자열
 - [1] 논문의 핵심 목표: eli5.goal

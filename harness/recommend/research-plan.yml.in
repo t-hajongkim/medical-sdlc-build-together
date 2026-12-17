@@ -100,16 +100,8 @@ jobs:
             "repos/$GITHUB_REPOSITORY/actions/workflows/paper-consult.lock.yml/dispatches" \
             -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
             --jq '.workflow_run_id')"
-          [[ "$ID" =~ ^[1-9][0-9]*$ ]]
-          for _ in {1..80}; do
-            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID" --jq '.conclusion // "pending"')"
-            case "$RESULT" in
-              success) break ;;
-              pending) sleep 15 ;;
-              *) exit 1 ;;
-            esac
-          done
-          test "$RESULT" = success
+          POLLS=80
+          __WAIT_CHILD__
           gh run download "$ID" -n consult.json -D "$RUNNER_TEMP/response"
       - name: 원 댓글과 답변 확인 후 게시
         if: steps.question.outputs.ready == 'true'
@@ -145,9 +137,40 @@ jobs:
           RUN_AGENT_TOKEN: ${{ vars.RUN_AGENT_USER == github.actor && secrets.RUN_AGENT_TOKEN || '' }}
         run: python -m harness.recommend.run_followup
 
-  plan:
+  assign:
     needs: classify
-    if: contains(fromJSON('["start","resume","retry","build"]'), needs.classify.outputs.action)
+    if: github.event_name == 'issues' && needs.classify.outputs.action == 'start' && github.run_attempt == '1'
+    concurrency:
+      group: research-assignment-${{ needs.classify.outputs.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+      issues: read
+    timeout-minutes: 4
+    outputs:
+      note: ${{ steps.assign.outputs.note }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - id: assign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COPILOT_ASSIGN_TOKEN: ${{ github.actor == vars.COPILOT_ASSIGN_USER && secrets.COPILOT_ASSIGN_TOKEN || '' }}
+        run: python -m harness.recommend.assignment
+
+  plan:
+    needs: [classify, assign]
+    if: >-
+      !cancelled() && needs.classify.result == 'success' &&
+      contains(fromJSON('["start","resume","retry","build"]'), needs.classify.outputs.action)
     concurrency:
       group: research-plan-${{ needs.classify.outputs.number }}
       cancel-in-progress: false
@@ -211,14 +234,23 @@ jobs:
           fi
       - name: 사전 조사 시작 안내
         if: steps.retry.outputs.start == 'true'
+        env:
+          ASSIGN_NOTE: ${{ needs.assign.outputs.note }}
+          ASSIGN_RESULT: ${{ needs.assign.result }}
         run: |
           RESTART=""
           if [ -n "$RESUME_COMMENT" ]; then RESTART="기존 조건 재개 요청: 댓글 $RESUME_COMMENT — "; fi
           if [ -n "$BUILD_PR" ]; then RESTART="변경 PR #$BUILD_PR 반영 후 재개 요청 — "; fi
           if [ "$ACTION" = retry ]; then RESTART="재시도 — "; fi
-          MSG="<!-- research-plan-start:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->
+          if [ "$ASSIGN_RESULT" = failure ]; then ASSIGN_NOTE="배정 상태 미확인: Actions의 assign 기록과 기존 담당자, 연결된 PR을 먼저 확인하세요."; fi
+          MARKER="<!-- research-plan-start:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"
+          POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
+          if grep -Fxq "$MARKER" <<< "$POSTED"; then exit 0; fi
+          MSG="$MARKER
           ${RESTART}**사전 조사 시작** — 선택한 논문과 승인 요약표의 대조를 시작했습니다. 본 분석은 아직 시작하지 않았습니다.
 
+          ${ASSIGN_NOTE:-}
           [진행 기록]($RUN_URL)"
           gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MSG"
       - uses: actions/setup-python@v5
@@ -249,17 +281,9 @@ jobs:
             "repos/$GITHUB_REPOSITORY/actions/workflows/paper-probing.lock.yml/dispatches" \
             -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
             --jq '.workflow_run_id')"
-          [[ "$ID" =~ ^[0-9]+$ ]]
-          echo "STAGE=Copilot 사전 조사 실패 또는 시간 초과" >> "$GITHUB_ENV"
-          for _ in {1..80}; do
-            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID" --jq '.conclusion // "pending"')"
-            case "$RESULT" in
-              success) break ;;
-              pending) sleep 15 ;;
-              *) exit 1 ;;
-            esac
-          done
-          test "$RESULT" = success
+          echo "STAGE=Copilot 사전 조사" >> "$GITHUB_ENV"
+          POLLS=80
+          __WAIT_CHILD__
           echo "STAGE=응답 파일 수신과 출처·형식 및 요청 변경 확인" >> "$GITHUB_ENV"
           gh run download "$ID" -n probing.json -D "$RUNNER_TEMP/response"
       - name: 근거 및 수행 가능성 대조
@@ -273,7 +297,15 @@ jobs:
           python -m harness.recommend.probing assess "$ISSUE_NUM"
           if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
           echo "STAGE=공개 논문 딥리서치와 근거 확인" >> "$GITHUB_ENV"
-          gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "사전 조사 통과 — 공개 논문 딥리서치를 시작합니다. [실행 기록]($RUN_URL)"
+          MARKER="<!-- research-paper-start:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"
+          POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
+          if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
+            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
+          사전 조사 통과 — 공개 논문 딥리서치를 시작합니다. ${CHILD_RETRIES:+사전 조사 상태 재조회 ${CHILD_RETRIES}회 후 확인했습니다. }[실행 기록]($RUN_URL)"
+          fi
+          echo "CHILD_RETRIES=" >> "$GITHUB_ENV"
+          echo "CHILD_ID=" >> "$GITHUB_ENV"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: 공개 서지 정보만 추출
         if: steps.assess.outputs.ready == 'true'
@@ -294,22 +326,18 @@ jobs:
         if: steps.assess.outputs.ready == 'true'
         timeout-minutes: 26
         run: |
+          echo "STAGE=공개 논문 딥리서치 요청 전송 또는 실행 번호 수신" >> "$GITHUB_ENV"
           ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
             "repos/$GITHUB_REPOSITORY/actions/workflows/paper-only.lock.yml/dispatches" \
             -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
             --jq '.workflow_run_id')"
-          [[ "$ID" =~ ^[1-9][0-9]*$ ]]
-          for _ in {1..96}; do
-            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID" --jq '.conclusion // "pending"')"
-            case "$RESULT" in
-              success) break ;;
-              pending) sleep 15 ;;
-              *) exit 1 ;;
-            esac
-          done
-          test "$RESULT" = success
+          echo "STAGE=공개 논문 딥리서치와 근거 확인" >> "$GITHUB_ENV"
+          POLLS=96
+          __WAIT_CHILD__
+          echo "STAGE=공개 논문 딥리서치와 근거 확인: 해설 파일 수신" >> "$GITHUB_ENV"
           gh run download "$ID" -n paper.json -D "$RUNNER_TEMP/answer"
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/paper-issue.json"
+          echo "STAGE=공개 논문 딥리서치와 근거 확인: 선택 논문과 해설 검증" >> "$GITHUB_ENV"
           python -m harness.recommend.paper_only validate
       - name: 근거 대조 후 GATE 2 검토 요청
         if: steps.assess.outputs.ready == 'true'
@@ -321,7 +349,13 @@ jobs:
           python -m harness.recommend.probing publish "$ISSUE_NUM"
           if [ -s "$RUNNER_TEMP/hold.md" ]; then exit 0; fi
           echo "STAGE=계획 게시 및 PR 생성 권한 확인" >> "$GITHUB_ENV"
-          gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "공개 논문 딥리서치 완료 — 계획 PR의 근거와 논문 해설을 확인하세요."
+          MARKER="<!-- research-paper-done:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"
+          POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
+          if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
+            gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
+          공개 논문 딥리서치 완료 — 계획 PR의 근거와 논문 해설을 확인하세요. ${CHILD_RETRIES:+같은 실행의 상태를 ${CHILD_RETRIES}회 재조회했습니다. }근거 보완 ${PAPER_REPAIRS:-0}회."
+          fi
           BRANCH="research/plan-$ISSUE_NUM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -346,11 +380,17 @@ jobs:
           [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ ]]
           KEY="attempt:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT"
           if [ "$RESULT" != success ]; then
-            case "$STAGE" in
-              "PR 생성 권한 없음") MESSAGE="중단: PR 생성 권한 없음. 관리자가 [Actions 권한]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/actions)을 확인한 뒤 이 Issue에서 /retry 하세요." ;;
-              "공개 논문 딥리서치와 근거 확인") MESSAGE="중단: 공개 논문 딥리서치와 근거 확인 실패. 실행 기록에서 공개 초록, 해설 응답과 권한을 확인하고 원인을 해결한 뒤 /retry 하세요." ;;
-              *) MESSAGE="중단: ${STAGE:-저장소 정책 또는 요청 Issue 확인}. 실행 기록에서 자료와 권한을 확인하고 수정한 뒤 이 이슈에 /retry 댓글을 남겨 주세요." ;;
-            esac
+            if [ -n "$PAPER_ERROR" ]; then
+              MESSAGE="중단: 공개 논문 딥리서치와 근거 확인 — $PAPER_ERROR. 근거 보완 ${PAPER_REPAIRS:-0}회. 실행 기록에서 공개 원문과 해설을 대조한 뒤 원인이 해결된 경우에만 /retry 하세요."
+            elif [ -n "$CHILD_ERROR" ]; then
+              MESSAGE="중단: $STAGE — $CHILD_ERROR. 상태 재조회 ${CHILD_RETRIES:-0}회. [하위 실행]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CHILD_ID)을 먼저 확인하세요. 진행 중이면 기다리고, 종료 후 원인을 해결한 뒤에만 /retry 하세요."
+            else
+              case "$STAGE" in
+                "PR 생성 권한 없음") MESSAGE="중단: PR 생성 권한 없음. 관리자가 [Actions 권한]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/actions)을 확인한 뒤 이 Issue에서 /retry 하세요." ;;
+                "공개 논문 딥리서치와 근거 확인"*) MESSAGE="중단: $STAGE 실패. 실행 기록에서 공개 초록, 해설 응답과 권한을 확인하고 원인을 해결한 뒤 /retry 하세요." ;;
+                *) MESSAGE="중단: ${STAGE:-저장소 정책 또는 요청 Issue 확인}. 실행 기록에서 자료와 권한을 확인하고 수정한 뒤 이 이슈에 /retry 댓글을 남겨 주세요." ;;
+              esac
+            fi
           elif [ -s "$RUNNER_TEMP/hold.md" ]; then
             HOLD="$(cat "$RUNNER_TEMP/hold.md")"
             MESSAGE="**사전 조사 완료 — 연구 계획 보류**

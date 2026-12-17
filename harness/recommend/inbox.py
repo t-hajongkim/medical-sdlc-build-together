@@ -99,12 +99,11 @@ def sync(site: str = "", *, failed: bool = False) -> None:
               "논문을 골라 별도 요청을 제출하세요. 임상 질문을 비워도 사전 조사를 요청할 수 있습니다. "
               "지난 추천은 아래 날짜별 댓글에서 확인하세요.\n\n")
     if site:
-        from harness.recommend.atlas import candidates
+        from harness.recommend.atlas import candidates, request_counts
         rows = candidates(history, repo)
         today = [r for r in rows if r["date"] == day]
-        available = sum(bool(r["request"]) for r in today)
         header = (f"{MARKER}\n{published}\n**{day} 게시 완료** · {len(today)}편 "
-                  f"(요청 가능 {available}편, 참고 {len(today) - available}편)\n\n"
+                  f"({request_counts(today)})\n\n"
                   f"[Research Atlas에서 논문 탐색]({site}#papers) · [후보 PR]({repo}/pull/{pr}) · "
                   f"[게시 기록]({repo}/actions/workflows/research-atlas.yml)\n\n")
         report = "논문을 선택하고 GitHub Issue에서 요청을 확인한 뒤 제출하세요. 상담과 승인은 Issue와 PR에서 진행합니다."

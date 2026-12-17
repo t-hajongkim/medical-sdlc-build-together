@@ -52,7 +52,8 @@ def check_delta(pr, repo, sha, number, cid, axis, before, after, files):
 
 def api_version(path: str) -> str:
     # 2026-03-10 omits merge_commit_sha from pull request responses.
-    version = "2022-11-28" if "pulls" in path.partition("?")[0].split("/") else "2026-03-10"
+    legacy = "pulls" in path.partition("?")[0].split("/") or path.endswith("/assignees")
+    version = "2022-11-28" if legacy else "2026-03-10"
     return f"X-GitHub-Api-Version: {version}"
 
 
@@ -165,6 +166,9 @@ def api(path: str, *, token: str = "", payload: dict | None = None) -> dict:
     args = ["gh", "api", "-H", api_version(path), path]
     if payload is not None:
         args.extend(["--method", "POST", "--input", "-"])
+    if path.endswith("/assignees"):
+        return json.loads(subprocess.check_output(args, env=env, input=json.dumps(payload).encode(),
+                                                  stderr=subprocess.PIPE, timeout=30))
     return json.loads(subprocess.check_output(args, env=env, input=json.dumps(payload).encode() if payload else None))
 
 

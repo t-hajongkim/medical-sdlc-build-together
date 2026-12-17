@@ -15,6 +15,7 @@ from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
+from harness.recommend.dive import has_mention
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.foundry import require_executable
@@ -280,6 +281,7 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
             or answer["id"] != paper["id"] or answer["url"] != paper["url"]
             or answer["column"] != request["comparison_column"] or not isinstance(answer["evidence"], str)
             or not 12 <= len(answer["evidence"].strip()) <= 140 or answer["evidence"] not in paper["abstract"]
+            or has_mention(answer["evidence"])
             or answer["feasibility"] not in ("수행 가능", "부분 가능", "추가 준비", "판단 불가")
             or answer["scope"] not in ("범위 내", "범위 밖", "미확인")
             or (answer["scope"] != "범위 내" and answer["feasibility"] in ("수행 가능", "부분 가능"))
@@ -288,7 +290,7 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
     for key in TEXT:
         value = answer[key]
         if (not isinstance(value, str) or not 5 <= len(value) <= 240 or not re.search("[가-힣]", value)
-                or re.search(r"[\x00-\x1f<>@#`|]|https?://|\]\(", value, re.I)):
+                or has_mention(value) or re.search(r"[\x00-\x1f<>#`|]|https?://|\]\(", value, re.I)):
             raise ValueError("한국어 설명을 검증하지 못했습니다.")
     comp = plan["comparisons"][0]
     model = plan["planned_model"]
@@ -460,16 +462,15 @@ def main() -> None:
         return
     if mode == "assess":
         return
-    from harness.recommend.paper_only import normalize_output
+    from harness.recommend.paper_only import public_output
 
-    output = normalize_output(read(temp / "answer/paper.json"))
-    dive = validated_dive(issue, output)
+    dive = validated_dive(issue, read(temp / "answer/paper.json"))
     body += (f"\n### 공개 논문 딥리서치 · {dive['scope']}\n\n{_plain(dive['eli5']['goal'])}\n\n"
              f"초록 근거: {_plain(dive['evidence'])}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"
              "전체 해설은 `probing.json`의 `public_paper`에서 확인하세요. 실행 조건은 바뀌지 않습니다.\n")
     base.mkdir(parents=True, exist_ok=True)
     save(base / "plan.json", plan)
-    save(base / "probing.json", {"basis": meta, "answer": answer, "public_paper": output})
+    save(base / "probing.json", {"basis": meta, "answer": answer, "public_paper": public_output(dive)})
     (temp / "pr.md").write_text(body, encoding="utf-8")
 
 

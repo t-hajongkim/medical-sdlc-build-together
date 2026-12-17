@@ -124,7 +124,7 @@ def test_sync_reuses_closed_issue_and_history(monkeypatch, capsys, tmp_path):
     assert "2026-12-15" in comments[-1]["body"]
     inbox.sync("https://o.github.io/r/")
     published = issues[-1]["body"]
-    assert "https://o.github.io/r/#papers" in published and "요청 가능 2편" in published
+    assert "https://o.github.io/r/#papers" in published and "분석 요청 가능 2편, 참고용 0편" in published
     assert "paper-analysis.yml" not in published
     inbox.sync()
     assert issues[-1]["body"] == published and len(comments) == 3

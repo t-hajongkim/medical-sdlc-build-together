@@ -3,6 +3,7 @@ import argparse
 import json
 from itertools import zip_longest
 from pathlib import Path
+from textwrap import indent
 
 from harness.core.query import QueryError, load_query
 from harness.core.scaffold import _collect_schedule, _research_run_workflow, scaffold_workflows as base_scaffold
@@ -198,8 +199,10 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     atlas.write_bytes(Path(__file__).with_name("research-atlas.yml.in").read_bytes())
     created.append(".github/workflows/research-atlas.yml")
     workflow.write_text(template.replace("__SCHEDULE__", _collect_schedule(config)), encoding="utf-8")
+    plan = Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8")
+    wait = Path(__file__).with_name("wait-child.sh").read_text(encoding="utf-8").strip()
     workflow.with_name("research-plan.yml").write_text(
-        Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8"), encoding="utf-8")
+        plan.replace("          __WAIT_CHILD__", indent(wait, "          ")), encoding="utf-8")
     (Path(root) / RUN).write_text(standard_run(config), encoding="utf-8")
     report = workflow.with_name("research-report.yml")
     report.write_text(_report_workflow(report.read_text(encoding="utf-8")), encoding="utf-8")
