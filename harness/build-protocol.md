@@ -126,7 +126,7 @@ Builder는 `ask_user` 또는 동등한 질문 도구를 호출해 한 번에 단
 
 - **의료진 선택 대기:** Builder가 제시한 A/B/C/D 선택지에 의료진이 답할 차례
 - **Builder 도구 권한 대기 (`Approve once`):** 공개 문헌 검색이나 파일 추가 등 개별 도구 실행을 작업 운영자가 확인
-- **Actions 실행 승인 대기 (`Approve workflows to run`):** PR의 자동 안전 검사(CI) 실행을 저장소 소유자가 허용
+- **Actions 실행 승인 대기 (`Approve workflows to run`):** CI가 `action_required`이면 테스트 실패로 기록하지 않고 필요한 조치를 확인합니다. 실행 승인 대기라면 저장소 소유자가 허용합니다.
 - **머지 대기 (`Merge pull request`):** 검수와 CI 통과 후 의료진이 최종 반영
 - **연구 실행 승인 대기 (GATE 1~3):** 구축 PR 머지 후 실제 연구 실행 시 단계별 승인
 

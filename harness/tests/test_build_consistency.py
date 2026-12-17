@@ -153,6 +153,17 @@ def test_build_reuses_sources_without_browsing():
             assert rule in text, (path, rule)
 
 
+def test_builder_creates_one_draft_with_structured_github_fields_after_approval():
+    builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
+    assembly = builder.split("## 최종 승인 후에만 실행", 1)[1].split("2. **완료 직전", 1)[0]
+    assert assembly.index("열린 PR과 닫힌 PR") < assembly.index("create_pull_request")
+    for rule in ("열린 PR은 재사용", "첫 시도부터", "GitHub PR 전용 도구", "한 번만 생성",
+                 "draft=true", "`title`", "`body`", ".github/pull_request_template.md",
+                 "셸 명령을 사용하지 않습니다", "전용 도구 미지원", "생성을 재시도하지"):
+        assert rule in assembly, rule
+    assert "action_required" in builder and "테스트 실패가 아닙니다" in builder
+
+
 def test_builder_prefers_interactive_choices_without_implicit_consent():
     for path in (".github/agents/medical-sdlc-builder.agent.md", ".github/copilot-instructions.md",
                  ".github/skills/explain-plainly/SKILL.md", "harness/build-protocol.md"):
