@@ -95,7 +95,7 @@ def test_schema_is_valid():
 
 @pytest.mark.parametrize("fault", [
     "wrong_issue", "wrong_branch", "placeholder", "missing", "extra", "rejected",
-    "unexpected_diff", "stale", "diverged", "lagging", "ok",
+    "unexpected_diff", "stale", "diverged", "lagging", "ok", "source_id", "wrong_source", "truncated",
 ])
 def test_publish_only_existing_dive_before_report(fault, monkeypatch):
     from base64 import b64encode, b64decode
@@ -131,6 +131,10 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
             return {"state": "open", "title": "[연구 결과와 검증] 데모 (#3)", "user": {"login": "github-actions[bot]"},
                     "head": {"ref": branch, "sha": latest, "repo": {"full_name": "o/r"}},
                     "base": {"ref": "main"}}
+        if endpoint == "git/ref/heads/main" and fault == "truncated":
+            return {"object": {"sha": "main-sha"}}
+        if endpoint == f"git/ref/heads/{branch}" and fault == "truncated":
+            return {"object": {"sha": "old"}}
         if endpoint == f"git/ref/heads/{branch}":
             return {"object": {"sha": "new"}}
         if endpoint == "commits/new":
@@ -142,11 +146,28 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
             raise RuntimeError("missing file")
         return {"type": "file", "sha": "blob", "content": b64encode(json.dumps(original).encode()).decode()}
 
+    if fault in ("source_id", "wrong_source"):
+        from harness.recommend.public_text import source_id
+        fields["sources"] = [{"label": "초록", "source_id": source_id(doc["url"]) if fault == "source_id" else "wrong"}]
     items = [{"type": "publish_dive", "document": json.dumps(fields)}]
     if fault == "extra":
         items.append({"type": "publish_dive", "document": "{}"})
     args = (api, "o/r", "main", "3", "8", "research/result-4-456" if fault == "wrong_branch" else branch, items)
-    if fault not in {"ok", "lagging"}:
+    if fault == "truncated":
+        monkeypatch.setenv("GITHUB_SHA", "main-sha")
+        items[0]["document"] = '{"sources":[{"url":"(redacted)'
+        with pytest.raises(ValueError, match="한 번 요청"):
+            publish(*args, allow_retry=True)
+        assert writes == [("actions/workflows/research-deep-dive.lock.yml/dispatches",
+                           {"ref": "main", "inputs": {"issue_number": "3", "pr_number": "8",
+                                                       "pr_branch": branch, "retry_sha": "old"}})]
+        writes.clear()
+        for retry in ({"allow_retry": True, "retry_sha": "old"}, {}, {"retry_sha": "changed"}):
+            with pytest.raises(ValueError):
+                publish(*args, **retry)
+        assert not writes
+        return
+    if fault not in {"ok", "lagging", "source_id"}:
         with pytest.raises((ValueError, RuntimeError)):
             publish(*args)
         assert len(writes) == int(fault in {"rejected", "unexpected_diff", "stale", "diverged"})

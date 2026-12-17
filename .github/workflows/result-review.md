@@ -89,11 +89,11 @@ steps:
 - limitations: 작은 표본, 반복 측정 가능성, 라벨과 분모의 한계, 초록만으로 확인할 수 없는 사항을 구체적으로 쓴다.
 
 `/tmp/gh-aw/result/output/ai-verification.json`에 다음 필드만 담은 JSON 객체를 쓴다.
-fingerprint, counts, conditions는 입력 그대로 복사한다. id, url은 paper에서 그대로 복사한다.
+최상위 키는 fingerprint, counts, conditions, id, url, quote, findings 일곱 개다. fingerprint, counts, conditions는 입력 그대로 복사한다. id, url은 paper에서 그대로 복사하되 paper 객체를 추가하지 않는다.
 quote는 paper.abstract에서 출처 판단의 근거인 연속된 12~160자 원문이다.
 findings는 numbers, sources, interpretation, limitations 네 키의 객체다.
 각 값은 `{"status":"concern","reason":"구체적인 한국어 근거 한 문장"}` 형식이다.
 status는 모순이나 수정 필요 시 concern, 근거 부족 시 uncertain, 근거와 일치할 때만 consistent다.
-reason은 항목별로 근거 위치나 해당 그룹을 명시한 한국어 10~240자 한 줄이며 마크다운, 링크, 승인 문구는 쓰지 않는다.
+reason은 항목별로 근거 위치나 해당 그룹을 명시한 한국어 10~240자 한 줄이다. ‘승인 조회’처럼 근거를 가리킬 수 있지만 마크다운, 링크, 승인·통과·병합 선언은 쓰지 않는다.
 원자료를 재검산했다고 주장하지 않는다. `safeoutputs --help`에서 `upload_artifact`를 찾아
 `{"path":"ai-verification.json"}`만 한 번 제출한다.

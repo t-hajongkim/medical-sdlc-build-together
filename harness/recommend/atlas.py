@@ -136,12 +136,19 @@ def execution(issue, plan, runs):
     return latest(matches)
 
 
+def review_retry(pr: dict, run: dict) -> bool:
+    match = re.fullmatch(r"research/result-([1-9]\d*)-\d+", pr["head"]["ref"])
+    return bool(match and run.get("event") == "workflow_dispatch"
+                and run.get("display_title") == f"Research review #{match[1]} PR #{pr['number']}"
+                and run["created_at"] >= pr["created_at"])
+
+
 def review_state(root: str, pr: dict, run: dict | None) -> str:
     missing = "AI 미검토"
     if not run:
         return missing
-    branch = re.fullmatch(rf"research/result-([1-9]\d*)-{run['id']}", pr["head"]["ref"])
-    if not branch:
+    branch = re.fullmatch(r"research/result-([1-9]\d*)-(\d+)", pr["head"]["ref"])
+    if not branch or (branch[2] != str(run["id"]) and not review_retry(pr, run)):
         return missing
     attempt = f"actions/runs/{run['id']}/attempts/{run['run_attempt']}"
     jobs = [j for page in pages(f"{root}/{attempt}/jobs?per_page=100") for j in page["jobs"]
@@ -436,7 +443,12 @@ def progress(root, repo, *, require_demo=True):
                        and (p["state"] == "open" or p["merged_at"])]
             if results:
                 result_pr = max(results, key=lambda p: p["merged_at"] or "")
-                study["aiReview"] = review_state(root, result_pr, run if plans else None)
+                review_run = None
+                if plans:
+                    review_run = latest(r for r in history("run") if r is run or review_retry(result_pr, r))
+                    if review_run and review_run is not run:
+                        study["reviewRun"] = review_run["id"]
+                study["aiReview"] = review_state(root, result_pr, review_run)
             elif (not active and issue["state"] == "open" and run and run["status"] == "completed"
                   and run["conclusion"] == "failure" and status in
                   ("중단", "딥리서치 실패", "권한 부족", "실행 실패", "분석 완료 후 검증 보류")

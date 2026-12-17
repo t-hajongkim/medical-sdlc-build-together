@@ -52,7 +52,17 @@ def _report_workflow(text: str) -> str:
 def _guard_run(text: str) -> str:
     text = _label_results(text)
     text = _replace_once(text, "name: Research run\n",
-                         "name: Research run\nrun-name: 'Research run #${{ inputs.issue_number || github.sha }}'\n")
+                         """name: Research run
+run-name: >-
+  ${{ inputs.review_pr != '' && format('Research review #{0} PR #{1}', inputs.issue_number, inputs.review_pr) ||
+      format('Research run #{0}', inputs.issue_number || github.sha) }}
+""")
+    text = _replace_once(text, "      issue_number:\n", """      review_pr:
+        description: "독립 AI 검토만 재시도할 결과 PR 번호 (비우면 본 분석 실행)"
+        required: false
+        type: string
+      issue_number:
+""")
     text = _replace_once(text, "      issue_num: ${{ steps.num.outputs.issue_num }}",
                          "      issue_num: ${{ steps.num.outputs.issue_num }}\n"
                          "      approved_inputs: ${{ steps.num.outputs.approved_inputs }}")
@@ -83,6 +93,7 @@ def _guard_run(text: str) -> str:
     upload_failure = next(line for line in text.splitlines() if "steps.upload.outcome" in line)
     text = _replace_once(text, upload_failure + "\n", "")
     text = _replace_once(text, "  resolve:\n    runs-on:", """  resolve:
+    if: inputs.review_pr == ''
     permissions:
       contents: read
       issues: write
@@ -221,8 +232,8 @@ def _result_jobs(text: str, demo: bool) -> str:
           if [ "${{ steps.report.outcome }}" = failure ]; then STAGE="공개 근거 확인 및 결과 PR 게시"; fi
 """ + failure
         review = review.replace("needs: [resolve, run]", "needs: [resolve, run, publish]")
-        review = review.replace("if: github.ref ==", "if: >-\n      !cancelled() && needs.run.result == 'success' && "
-                                "(needs.publish.result == 'success' || needs.publish.result == 'skipped') && github.ref ==")
+        review = _replace_once(review, "needs.run.result == 'success'", "needs.run.result == 'success' && "
+                               "(needs.publish.result == 'success' || needs.publish.result == 'skipped')")
         for field in ("pr_number", "result_sha"):
             review = review.replace(f"needs.run.outputs.{field}", f"(needs.publish.outputs.{field} || needs.run.outputs.{field})")
     return text + "\n\n  result_review:\n" + review

@@ -8,7 +8,8 @@ const notice=(collection.published?`<strong>${esc(collection.published)}</strong
   `<p class="copy">${esc(collection.message)}　${link(repo+'/actions/'+(collection.run?'runs/'+collection.run:'workflows/research-collect.yml'),'수집 기록 ↗')}</p>`;
 const options=key=>[...new Set(papers.map(p=>p[key]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');
 const refs=s=>`<div class="tools">${link(`${repo}/issues/${s.number}`,`Issue #${s.number}`)} ${s.prs.map(n=>link(`${repo}/pull/${n}`,`${n===s.planPr?'계획 승인 ':''}PR #${n}`)).join(' ')}
-  ${s.run?link(`${repo}/actions/runs/${s.run}`,'실행 기록'):''}</div>`;
+  ${s.run?link(`${repo}/actions/runs/${s.run}`,'실행 기록'):''}
+  ${s.reviewRun?link(`${repo}/actions/runs/${s.reviewRun}`,'독립 AI 검토 재시도 기록'):''}</div>`;
 const retry=s=>`<p class="copy">원인을 해결한 뒤에만 요청하세요. ${s.planPr?'승인 확인과 분석부터 다시 실행합니다.':'계획 준비부터 다시 시작합니다.'}
   <button class="text" data-retry="${s.number}">재시도 요청 →</button>
   <span role="status">/retry를 복사하고 원 Issue로 이동합니다. 댓글에 붙여넣고 직접 전송하세요. 복사되지 않으면 /retry를 입력하세요.</span></p>`;

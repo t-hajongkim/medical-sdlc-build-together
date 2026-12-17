@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from harness.core.bundle import scan_for_identifiers
@@ -125,17 +126,47 @@ def evidence(plan: dict, paper: dict, analysis: dict, execution: dict) -> dict:
     return result
 
 
+class ReviewError(ValueError):
+    """외부 응답을 포함하지 않는 검토 안내."""
+
+
+def unique_fields(items: list) -> dict:
+    if len(dict(items)) != len(items):
+        raise ReviewError("응답에 중복 키가 있습니다. 각 항목을 한 번만 작성해 검토를 다시 요청하세요.")
+    return dict(items)
+
+
+def unsafe_reason(reason: str) -> bool:
+    text = unicodedata.normalize("NFKC", reason)
+    if (scan_for_identifiers(text) or any(unicodedata.category(c) in {"Cc", "Cf"} for c in text)
+            or re.search(r"[<>@#`|\[\]\\]|https?:", text, re.I)):
+        return True
+    # 승인 범위를 가리키는 명사구만 제외하고 별도의 승인·병합 선언은 차단한다.
+    text = re.sub(r"(?<!\w)승인(?:된)? (?:조회|집계|계획|범위|조건|모델)(?=$|[^\w]|[은는이가을를의과와에로만뿐도])", "", text)
+    return bool(re.search(r"승인|통과|병합|merge|approv", re.sub(r"\s+", "", text), re.I))
+
+
 def render(request: dict, answer: dict, sha: str) -> str:
     paper = request["paper"]
-    if (not isinstance(answer, dict) or set(answer) != {"id", "url", "quote", "counts", "conditions", "fingerprint", "findings"}
-            or any(answer[k] != paper[k] for k in ("id", "url"))
-            or answer["fingerprint"] != request["fingerprint"]
-            or any(json.dumps(answer[k], sort_keys=True) != json.dumps(request[k], sort_keys=True)
-                   for k in ("counts", "conditions"))
-            or not isinstance(answer["quote"], str) or not 12 <= len(answer["quote"].strip()) <= 160
-            or answer["quote"] not in paper["abstract"] or not isinstance(answer["findings"], dict)
-            or set(answer["findings"]) != set(TOPICS)):
-        raise ValueError("검토 대상, 표본 수, 초록 근거 또는 응답 항목이 다릅니다.")
+    common = {"quote", "counts", "conditions", "fingerprint", "findings"}
+    if isinstance(answer, dict) and set(answer) == common | {"paper"}:
+        if not isinstance(answer["paper"], dict) or set(answer["paper"]) != {"id", "url"}:
+            raise ReviewError("논문 정보는 ID와 URL만 허용합니다. 응답 형식을 확인하세요.")
+        answer = {k: answer[k] for k in common} | answer["paper"]
+    if not isinstance(answer, dict) or set(answer) != common | {"id", "url"}:
+        raise ReviewError("응답 필드가 누락되거나 중복·추가됐습니다. 검토 응답 형식을 확인하세요.")
+    if any(answer[k] != paper[k] for k in ("id", "url")):
+        raise ReviewError("논문 ID 또는 URL이 다릅니다. 계획에서 선택한 논문을 확인하세요.")
+    if answer["fingerprint"] != request["fingerprint"]:
+        raise ReviewError("이번 요청의 지문과 다릅니다. 이전 응답을 재사용하지 마세요.")
+    for key, label in (("counts", "그룹별 건수"), ("conditions", "평가 조건과 지표")):
+        if json.dumps(answer[key], sort_keys=True) != json.dumps(request[key], sort_keys=True):
+            raise ReviewError(f"{label} 불일치입니다. 승인 집계와 검토 입력을 대조하세요.")
+    if (not isinstance(answer["quote"], str) or not 12 <= len(answer["quote"].strip()) <= 160
+            or answer["quote"] not in paper["abstract"]):
+        raise ReviewError("초록 발췌가 일치하지 않습니다. 공개 초록의 연속된 원문을 확인하세요.")
+    if not isinstance(answer["findings"], dict) or set(answer["findings"]) != set(TOPICS):
+        raise ReviewError("검토 항목이 다릅니다. 수치, 출처, 해석, 한계 네 항목을 확인하세요.")
     quote = answer["quote"].replace("`", "'").replace("\n", " ").replace("\r", " ")
     lines = ["### 본 분석 독립 AI 검토 의견 (승인 아님)", "",
              f"대상 `{sha}` | 공개 초록 `{paper['id']}` | `analysis.json`, `execution-result.json`",
@@ -145,26 +176,56 @@ def render(request: dict, answer: dict, sha: str) -> str:
         finding = answer["findings"][key]
         if (not isinstance(finding, dict) or set(finding) != {"status", "reason"}
                 or not isinstance(finding["status"], str) or finding["status"] not in STATUS):
-            raise ValueError("판정 또는 이유가 없습니다.")
+            raise ReviewError(f"{title} 검토의 판정과 이유 형식을 확인하세요.")
         reason = finding["reason"]
         if (not isinstance(reason, str) or not 10 <= len(reason.strip()) <= 240 or not re.search("[가-힣]", reason)
-                or scan_for_identifiers(reason) or re.search(r"[\x00-\x1f<>@#`|\[\]\\]|https?:|승인|통과|merge", reason, re.I)):
-            raise ValueError("검토 근거 문장을 확인하세요.")
+                or unsafe_reason(reason)):
+            raise ReviewError(f"{title} 근거는 식별 정보, 링크, 승인 선언 없는 한국어 한 줄로 작성하세요.")
         lines.append(f"- **{title} ({STATUS[finding['status']]})**: {reason}")
     lines += ["", "계획, 집계, 평가 또는 코드 검사 파일이 바뀌면 이 의견은 무효입니다. 최종 판단은 연구자가 합니다."]
     return "\n".join(lines)
 
 
+def retry_source(repo: str, issue: str, number: str, branch: str) -> str:
+    match = re.fullmatch(rf"research/result-{issue}-([1-9]\d*)", branch)
+    if not match or os.environ["REVIEW_PR"] != number:
+        raise ReviewError("원 Issue에서 생성된 결과 PR 번호를 확인하세요.")
+    root = f"repos/{repo}"
+    if api(f"{root}/git/ref/heads/main")["object"]["sha"] != os.environ["GITHUB_SHA"]:
+        raise ReviewError("main이 변경됐습니다. 최신 main에서 검토만 다시 요청하세요.")
+    run = api(f"{root}/actions/runs/{match[1]}")
+    first, = api(f"{root}/pulls/{number}/commits?per_page=1")
+    sha = first["sha"]
+    if (run["path"] != ".github/workflows/research-run.yml" or run["head_branch"] != "main"
+            or run["head_repository"]["full_name"] != repo or run["status"] != "completed"
+            or run["event"] not in ("push", "workflow_dispatch")
+            or (run["event"] == "workflow_dispatch" and run["display_title"] != f"Research run #{issue}")
+            or (first.get("author") or {}).get("login") != "github-actions[bot]"
+            or [p["sha"] for p in first["parents"]] != [run["head_sha"]]
+            or not re.fullmatch("[a-f0-9]{40}", sha)):
+        raise ReviewError("원 실행과 자동 생성된 결과 커밋의 출처를 확인하세요.")
+    expected = {f"research/analysis/{issue}/{name}.json" for name in
+                ("analysis", "execution-result", "verification", "paper-dive")}
+    files = api(f"{root}/commits/{sha}")["files"]
+    if {f["filename"] for f in files} != expected or any(f["status"] != "added" for f in files):
+        raise ReviewError("원 결과 커밋이 표준 결과 파일 네 개와 다릅니다.")
+    return sha
+
+
 def snapshot(issue: str, number: str, sha: str) -> tuple[dict, str]:
     repo = os.environ["GITHUB_REPOSITORY"]
-    if not re.fullmatch("[1-9][0-9]*", issue) or not re.fullmatch("[1-9][0-9]*", number) or not re.fullmatch("[0-9a-f]{40}", sha):
+    if not re.fullmatch("[1-9][0-9]*", issue) or not re.fullmatch("[1-9][0-9]*", number):
         raise ValueError("결과 PR과 실행 버전을 확인하세요.")
     pr = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/pulls/{number}"]))
     head = pr["head"]
     if (pr["state"] != "open" or pr["base"]["ref"] != "main" or head["repo"]["full_name"] != repo
-            or head["ref"] != f"research/result-{issue}-{os.environ['GITHUB_RUN_ID']}"
             or pr["user"]["login"] != "github-actions[bot]"):
         raise ValueError("이번 실행의 열린 결과 PR이 아닙니다.")
+    if os.environ.get("REVIEW_PR"):
+        sha = retry_source(repo, issue, number, head["ref"])
+    elif (head["ref"] != f"research/result-{issue}-{os.environ['GITHUB_RUN_ID']}"
+          or not re.fullmatch("[0-9a-f]{40}", sha)):
+        raise ReviewError("현재 실행이 만든 결과 PR과 커밋을 확인하세요.")
     subprocess.run(["git", "fetch", "--no-tags", "origin", f"refs/pull/{number}/head"], check=True)
     current = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], text=True).strip()
     base = Path("research/analysis") / issue
@@ -177,7 +238,7 @@ def snapshot(issue: str, number: str, sha: str) -> tuple[dict, str]:
     plan, probe, analysis, execution, verification = [
         json.loads(subprocess.check_output(["git", "show", f"{sha}:{path.as_posix()}"])) for path in paths]
     request = checked_evidence(issue, plan, probe, analysis, execution, verification)
-    binding = [sha, number, os.environ["GITHUB_RUN_ATTEMPT"], request]
+    binding = [sha, number, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"], request]
     request["fingerprint"] = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
     return request, current
 
@@ -240,8 +301,15 @@ def main() -> None:
         save(temp / "request.json", request)
         return
     if mode != "publish" or request != read(temp / "request.json"):
-        raise ValueError("검토 요청이 변경됐습니다.")
-    body = render(request, read(temp / "response/ai-verification.json"), current)
+        raise ReviewError("검토 입력이 바뀌었습니다. 승인 조건과 결과를 대조한 뒤 다시 요청하세요.")
+    try:
+        answer = json.loads((temp / "response/ai-verification.json").read_bytes(), object_pairs_hook=unique_fields)
+    except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
+        raise ReviewError("검토 JSON 누락 또는 형식 오류입니다. 검토 응답 파일을 다시 생성하세요.") from None
+    body = render(request, answer, current)
+    latest = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{number}")
+    if latest["state"] != "open" or latest["base"]["ref"] != "main" or latest["head"]["sha"] != current:
+        raise ReviewError("검토 직전 PR이 변경됐습니다. 최신 버전으로 검토를 다시 요청하세요.")
     body += f"\n\n[실행 기록]({os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']})"
     subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{number}/reviews",
                     "--input", "-", "--silent"], check=True,
@@ -249,4 +317,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ReviewError as error:
+        if os.environ.get("GITHUB_ENV"):
+            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
+                print(f"REVIEW_ERROR={error}", file=out)
+        raise SystemExit(str(error)) from None

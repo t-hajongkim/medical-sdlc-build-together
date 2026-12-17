@@ -1,4 +1,5 @@
 """선택 논문의 공개 식별자만으로 임시 근거 단위를 만든다."""
+import hashlib
 import json
 import re
 import subprocess
@@ -122,6 +123,11 @@ def acquire(paper):
         return abstract_only(paper)
 
 
+def source_id(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()
+
+
 if __name__ == "__main__":
     doc = json.loads(Path(sys.argv[1]).read_bytes())
-    print(json.dumps(acquire(doc), ensure_ascii=False))
+    source = acquire(doc)
+    print(json.dumps(source | {"source_id": source_id(source["url"])}, ensure_ascii=False))

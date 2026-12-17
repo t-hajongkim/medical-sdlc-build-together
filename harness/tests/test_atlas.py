@@ -224,6 +224,18 @@ def test_ai_review_needs_current_attempt_and_matching_evidence(monkeypatch):
     review["body"] = review["body"].replace("attempts/1", "attempts/2")
     assert atlas.review_state(root, pr, run) == "AI 검토 완료"
     assert atlas.review_state(root, pr, run | {"id": 23}) == "AI 미검토"
+    retry = run | {"id": 23, "event": "workflow_dispatch", "display_title": "Research review #8 PR #9",
+                   "created_at": "2026-12-16"}
+    pr["created_at"] = "2026-12-15"
+    assert atlas.review_retry(pr, retry)
+    assert not atlas.review_retry(pr, retry | {"display_title": "Research review #8 PR #90"})
+    assert not atlas.review_retry(pr, retry | {"created_at": "2026-12-14"})
+    with monkeypatch.context() as m:
+        m.setattr(atlas, "pages", lambda path: [{"jobs": [job]}] if "/23/attempts/2/jobs?" in path else [[review]])
+        assert atlas.review_state(root, pr, retry) == "AI 미검토"
+        review["body"] = review["body"].replace("/runs/22/", "/runs/23/")
+        assert atlas.review_state(root, pr, retry) == "AI 검토 완료"
+        review["body"] = review["body"].replace("/runs/23/", "/runs/22/")
     pr["head"]["sha"] = "b" * 40
     diff = {"status": "ahead", "files": [{"filename": "research/analysis/8/paper-dive.json"}]}
     monkeypatch.setattr(atlas, "api", lambda path: diff)

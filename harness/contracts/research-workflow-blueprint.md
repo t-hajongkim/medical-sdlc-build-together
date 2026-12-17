@@ -47,7 +47,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
 ## 4. `.github/workflows/research-run.yml` (STEP 04~06 승인 집계와 고정 모델 평가, 코드 검사 및 사람 검토 → GATE 3)
-- **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
+- **트리거:** `push` (main의 `research/analysis/*/plan.json` 변경, 즉 계획 PR 머지) 또는 `workflow_dispatch` (`issue_number` 입력). 선택 입력 `review_pr`가 있으면 본 분석과 결과 게시를 건너뛰고 최신 main에서 독립 검토만 수행한다. `pull_request: closed`처럼 모든 PR에 깨어나는 트리거는 쓰지 않는다.
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`
 - **동작 순서:**
   0. **이슈 번호 파악 (별도 `resolve` 작업, PR 제목 사용 금지):** 이번 push에서 추가되거나 바뀐 `research/analysis/<번호>/plan.json` 경로에서 번호를 읽는다. 해당 계획이 없으면(삭제만 된 경우 등) 실패 없이 건너뛴다. 2개 이상이거나, 번호가 숫자가 아니거나, `plan.json`이 없거나, 파일 안의 `issue_number`가 경로와 다르면 중단한다. 기본값(예: 1번)으로 대신 실행하지 않는다. 수동 실행 입력도 환경 변수로만 받아 같은 검사를 한다. 실제 실행(`run` 작업)은 번호가 있을 때만 돈다.
@@ -75,6 +75,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
      - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
   8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 요청 Issue가 확인된 뒤 실패하면 해당 Issue에 단계, 다음 행동과 실행 링크를 안내한다. 번호를 확인하지 못한 경우 Actions 기록을 확인한다.
   9. **본 분석 독립 AI 검토 (D-038):** 결과 공개 뒤 별도 작업에서 `result-review.lock.yml`을 호출한다. 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
+     - 논문 식별자는 최상위 `id`, `url` 또는 `paper` 안의 같은 두 키만 허용한다. 중복·혼용은 거부한다. 검토 전용 실행은 요청과 게시 전에 계획 승인과 입력을 재검증하고 원 실행의 자동 생성 커밋부터 현재 PR까지 검토 대상 파일을 대조한다. Atlas는 본 분석과 검토 전용 실행을 구분하고 최신 회차의 작업과 의견을 연결한다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - `workflow_dispatch`는 `issue_number`, 선택 `pr_number`, 선택 `branch`를 받아 `paper-dive check`와 `bundle` 검사 후 결과 PR을 갱신한다. 이때는 다운로드를 제공하지 않는다.
@@ -88,4 +89,5 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)를 읽어 `research/analysis/<이슈>/paper-dive.json`에 [0]~[6] 해설(`overview5`, `eli5`, `paper_results`)과 근거(`sources`)를 적는다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
 - arXiv 정규 주소는 실행기가 공개 PDF 앞 30쪽까지 준비하고, 실패하면 공개 초록을 시도한다. AI는 준비된 자료와 기존 초록, 사용 가능한 경우 `web_fetch`를 참고해 `publish_dive`에 문서 하나만 제출한다. 본문과 초록을 모두 읽지 못하면 중단한다. AI에게 브랜치 쓰기나 보고서 호출 도구를 주지 않는다.
 - 기본 브랜치의 `harness/publish_dive.py`가 결과 PR과 이슈, 선택 논문, AI 형식을 검증한다. PR 전체 이력을 패치로 보내지 않고 해당 이슈의 기존 `paper-dive.json`만 교체한다. 새 커밋의 부모와 단일 변경, PR 최신 커밋이 일치해야 `research-report`를 호출한다. 미제출·거부 시 `verify_delivery`가 실패한다.
+- 전달 중 URL 가림으로 JSON이 깨지지 않도록 `sources`에는 공개 근거 URL의 SHA-256인 `source_id`와 `label`을 제출한다. 동일 출처를 재확인한 뒤 기존 URL 계약으로 검증한다. 문서 JSON 구문 오류에만 최초 시도에서 한 번 `retry_sha`로 대상 커밋을 고정해 새 문서를 요청한다. 잘린 내용을 보충하거나 게시·보고서 쓰기를 재시도하지 않는다.
 - 형식: `harness/contracts/paper-dive.schema.json`. `generated_by: ai-deep-dive`이면 `eli5`와 `sources`가 필수.

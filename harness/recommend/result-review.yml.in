@@ -1,27 +1,43 @@
   result_review:
     needs: [resolve, run]
-    if: github.ref == 'refs/heads/main' && needs.run.outputs.pr_number != ''
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.review_pr != '' &&
+        needs.resolve.result == 'skipped' && needs.run.result == 'skipped') ||
+       (needs.run.result == 'success' && needs.run.outputs.pr_number != ''))
+    concurrency:
+      group: result-review-${{ inputs.review_pr || needs.run.outputs.pr_number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: read
       contents: read
+      issues: read
       actions: write
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
-      ISSUE_NUM: ${{ needs.resolve.outputs.issue_num }}
-      PR_NUM: ${{ needs.run.outputs.pr_number }}
+      ISSUE_NUM: ${{ needs.resolve.outputs.issue_num || inputs.issue_number }}
+      PR_NUM: ${{ inputs.review_pr || needs.run.outputs.pr_number }}
+      REVIEW_PR: ${{ inputs.review_pr }}
       RESULT_SHA: ${{ needs.run.outputs.result_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
       - name: 승인된 본 분석 집계와 공개 초록만 준비
         run: |
           set -euo pipefail
           python -m harness.recommend.run_followup policy
           python -m pip install -q -r requirements.txt
+          if [ -n "$REVIEW_PR" ]; then
+            [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ && "$PR_NUM" =~ ^[1-9][0-9]*$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
+            python -m harness.recommend.probing verify "$ISSUE_NUM"
+          fi
           python -m harness.recommend.result_review request
+          echo 'REVIEW_READY=true' >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: result-input-${{ github.run_attempt }}
@@ -29,6 +45,7 @@
           if-no-files-found: error
           retention-days: 1
       - name: 별도 Copilot 검토 요청과 해당 실행 응답 수신
+        id: receive
         timeout-minutes: 22
         run: |
           set -euo pipefail
@@ -48,9 +65,22 @@
           test "$RESULT" = success
           gh run download "$ID" -n ai-verification.json -D "$RUNNER_TEMP/response"
       - name: 현재 결과와 근거를 다시 대조하고 PR 의견 남기기
-        run: python -m harness.recommend.result_review publish
+        run: |
+          if [ -n "$REVIEW_PR" ]; then
+            python -m harness.recommend.run_followup policy
+            gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
+            python -m harness.recommend.probing verify "$ISSUE_NUM"
+          fi
+          python -m harness.recommend.result_review publish
       - name: 미검토 안내
         if: failure()
         run: |
-          gh pr comment "$PR_NUM" --repo "$GITHUB_REPOSITORY" \
-            --body "본 분석 AI 미검토: 입력, 응답 또는 최신 버전을 확인하지 못했습니다. 이전 의견으로 대체하지 마세요. 결과는 열람할 수 있습니다. 실행 기록: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          if [ "$REVIEW_READY" != true ]; then
+            echo "검토 입력 준비 실패: ${REVIEW_ERROR:-열린 결과 PR 번호와 원 Issue, 계획 승인 기록 및 결과 버전을 확인하세요.}" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$REVIEW_PR" ]; then exit 0; fi
+          elif [ "${{ steps.receive.outcome }}" = failure ]; then
+            REVIEW_ERROR="검토 응답 수신 실패입니다. 본 분석 독립 AI 검토의 실행 권한, 종료 상태와 응답 파일을 확인하세요. 진행 중이면 기다리세요."
+          fi
+          MESSAGE="본 분석 AI 미검토: ${REVIEW_ERROR:-검토 실행, 응답 전달 또는 최신 버전을 확인하지 못했습니다. 실행 기록에서 실패 단계를 확인하세요.} 이전 의견으로 대체하지 마세요. Research run에서 원 Issue 번호와 검토 전용 결과 PR 번호를 모두 지정하세요. 실행 기록: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          echo "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR_NUM" --repo "$GITHUB_REPOSITORY" --body "$MESSAGE"

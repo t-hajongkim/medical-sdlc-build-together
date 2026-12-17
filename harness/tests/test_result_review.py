@@ -251,6 +251,25 @@ def test_bound_findings(inputs):
               "findings": {k: {"status": "uncertain", "reason": "초록만으로는 확인할 수 없습니다"} for k in review.TOPICS}}
     text = review.render(request, answer, "b" * 40)
     assert "판단 보류" in text and "b" * 40 in text and "통과" not in text
+    nested = dict(answer)
+    nested["paper"] = {k: nested.pop(k) for k in ("id", "url")}
+    assert review.render(request, nested, "b" * 40) == text
+    for invalid in (nested | {"id": answer["id"]}, nested | {"url": "wrong"},
+                    nested | {"paper": nested["paper"] | {"abstract": "extra"}},
+                    nested | {"paper": nested["paper"] | {"url": "wrong"}}, nested | {"paper": None}):
+        with pytest.raises(ValueError):
+            review.render(request, invalid, "b" * 40)
+    reason = nested["findings"]["sources"]
+    reason["reason"] = "수치 근거는 승인 조회뿐이다."
+    assert reason["reason"] in review.render(request, nested, "b" * 40)
+    for invalid_reason in ("승인 조회 결과를 최종 승인합니다", "검토가 끝나 승 인 완료입니다",
+                           "검증을 통과했습니다", "연구를 병합해 주세요", "승인 조회 a@example.org"):
+        reason["reason"] = invalid_reason
+        with pytest.raises(ValueError):
+            review.render(request, nested, "b" * 40)
+    with pytest.raises(review.ReviewError, match="중복"):
+        json.loads('{"paper":{"id":"x","id":"y"}}', object_pairs_hook=review.unique_fields)
+    reason["reason"] = "초록만으로는 확인할 수 없습니다"
     for change in ({"quote": "made up text here"}, {"counts": []}, {"conditions": [{}]}, {"fingerprint": "old"}, {"url": "wrong"},
                    {"findings": {}}, {"passed": True}, {"findings": answer["findings"] | {
                        "numbers": {"status": "ok", "reason": "이메일 test@example.org"}}}):
@@ -268,6 +287,9 @@ def test_generated_review_is_separate(tmp_path):
     assert "run" in job["needs"] and "result-review.lock.yml" in str(job)
     assert "fetch-data" not in str(job) and "pr merge" not in str(job)
     assert "result_review" not in str(run["run"].get("needs"))
+    assert "inputs.review_pr == ''" in run["resolve"]["if"]
+    assert "inputs.review_pr != ''" in job["if"] and "needs.resolve.result == 'skipped'" in job["if"]
+    assert "probing verify" in str(job) and "fetch-depth" in str(job)
     assert "result_review label" in str(run["run"])
     assert "result_review check-public" in str(run["run"])
     assert "result_review check-public" in (workflows / "research-report.yml").read_text(encoding="utf-8")
@@ -284,6 +306,30 @@ def test_code_check_is_not_ai_review(tmp_path):
     review.label(path)
     text = path.read_text(encoding="utf-8")
     assert "코드 검사 결과: PASS" in text and "미검토" in text and "독립 검증 결과" not in text
+
+
+def test_review_only_uses_original_bot_commit_not_current_head(monkeypatch):
+    monkeypatch.setenv("REVIEW_PR", "16")
+    monkeypatch.setenv("GITHUB_SHA", "current")
+    sha = "a" * 40
+    run = {"path": ".github/workflows/research-run.yml", "head_branch": "main",
+           "head_repository": {"full_name": "o/r"}, "status": "completed", "conclusion": "failure",
+           "event": "workflow_dispatch", "display_title": "Research run #8", "head_sha": "original"}
+    first = {"author": {"login": "github-actions[bot]"}, "sha": sha, "parents": [{"sha": "original"}]}
+    files = [{"filename": f"research/analysis/8/{name}.json", "status": "added"}
+             for name in ("analysis", "execution-result", "verification", "paper-dive")]
+    main = {"sha": "current"}
+    monkeypatch.setattr(review, "api", {"repos/o/r/actions/runs/22": run,
+                        "repos/o/r/pulls/16/commits?per_page=1": [first], "repos/o/r/git/ref/heads/main": {"object": main},
+                        f"repos/o/r/commits/{sha}": {"files": files}}.__getitem__)
+    args = ("o/r", "8", "16", "research/result-8-22")
+    assert review.retry_source(*args) == sha
+    for obj, key, value in ((main, "sha", "moved"), (first, "parents", [{"sha": "wrong"}]),
+                            (run, "display_title", "Research run #80"), (files[0], "status", "modified")):
+        with monkeypatch.context() as m:
+            m.setitem(obj, key, value)
+            with pytest.raises(review.ReviewError):
+                review.retry_source(*args)
 
 
 def test_snapshot_rejects_changed_result_but_not_paper_only_update(inputs, tmp_path, monkeypatch):

@@ -9,8 +9,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness.recommend.dive import FULL, validate_sections
-from harness.recommend.public_text import abstract_only, acquire
+from harness.recommend.dive import CitationError, FULL, validate_sections
+from harness.recommend.public_text import abstract_only, acquire, source_id
 
 
 def github(endpoint: str, payload: dict | None = None) -> dict:
@@ -23,22 +23,19 @@ def github(endpoint: str, payload: dict | None = None) -> dict:
     return json.loads(response.stdout) if response.stdout else {}
 
 
-def publish(api: Callable[..., dict], repo: str, default: str, issue: str, number: str, branch: str, items: list[dict]) -> None:
+def publish(api: Callable[..., dict], repo: str, default: str, issue: str, number: str, branch: str, items: list[dict],
+            *, retry_sha: str = "", allow_retry: bool = False) -> None:
     if not all(re.fullmatch(r"[1-9][0-9]*", n) for n in (issue, number)):
         raise ValueError("이슈와 PR 번호를 확인하세요.")
     if not re.fullmatch(rf"research/result-{issue}-[0-9]+", branch):
         raise ValueError("이슈와 결과 브랜치가 다릅니다.")
     if len(items) != 1 or items[0]["type"] != "publish_dive":
         raise ValueError("딥리서치 문서 하나만 제출해야 합니다.")
-    fields = json.loads(items[0]["document"])
-    if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
-                                                      "eli5", "diffs", "requirements", "sources", "critique"}:
-        raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
-
     pr = api(f"pulls/{number}")
     head = pr["head"]
     if (pr["state"] != "open" or pr["base"]["ref"] != default or head["repo"]["full_name"] != repo
-            or head["ref"] != branch or pr["user"]["login"] != "github-actions[bot]"
+            or head["ref"] != branch or (retry_sha and retry_sha != head["sha"])
+            or pr["user"]["login"] != "github-actions[bot]"
             or not pr["title"].startswith("[연구 결과와 검증]") or not pr["title"].endswith(f"(#{issue})")):
         raise ValueError("자동 생성된 같은 저장소의 연구 결과 PR이 아닙니다.")
 
@@ -47,10 +44,36 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
     original = json.loads(base64.b64decode(current["content"]))
     if current["type"] != "file" or original["issue_number"] != int(issue) or original["generated_by"] != "placeholder":
         raise ValueError("해당 이슈의 딥리서치 자리 표시본이 아닙니다.")
+    try:
+        fields = json.loads(items[0]["document"])
+    except json.JSONDecodeError:
+        if (allow_retry and not retry_sha and default == "main"
+                and api("git/ref/heads/main")["object"]["sha"] == os.environ["GITHUB_SHA"]
+                and api(f"git/ref/heads/{branch}")["object"]["sha"] == head["sha"]):
+            api("actions/workflows/research-deep-dive.lock.yml/dispatches", {
+                "ref": default, "inputs": {"issue_number": issue, "pr_number": number,
+                                            "pr_branch": branch, "retry_sha": head["sha"]},
+            })
+            raise ValueError("딥리서치 JSON 전달 형식 오류입니다. 게시하지 않고 같은 PR에 전체 재생성을 한 번 요청했습니다. 새 실행을 확인하세요.") from None
+        raise ValueError("딥리서치 JSON이 불완전합니다. 게시하지 않았습니다. 출처 키와 JSON 형식을 확인하고 딥리서치만 다시 요청하세요.") from None
+    if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
+                                                      "eli5", "diffs", "requirements", "sources", "critique"}:
+        raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
     doc = dict(original, **fields, generated_by="ai-deep-dive",
                generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     source = acquire(original) if doc["scope"] == FULL else abstract_only(original)
-    validate_sections(doc, source)
+    sources = doc["sources"]
+    if not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], dict):
+        raise ValueError("선택 논문의 출처 한 건만 제출하세요.")
+    item = sources[0]
+    if set(item) == {"label", "source_id"} and item["source_id"] == source_id(source["url"]):
+        doc["sources"] = [{"label": item["label"], "url": source["url"]}]
+    elif set(item) != {"label", "url"} or item["url"] != source["url"]:
+        raise ValueError("공개 출처가 일치하지 않습니다. 제공된 근거의 source_id를 확인하세요.")
+    try:
+        validate_sections(doc, source)
+    except CitationError as exc:
+        raise ValueError(f"딥리서치 게시 보류: {exc.reason}. {exc}") from None
 
     # 작업 폴더나 패치를 전송하지 않고 기존 파일의 blob SHA로 교체만 허용한다.
     content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
@@ -87,4 +110,5 @@ if __name__ == "__main__":
     inputs = event["inputs"]
     output = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_bytes())
     publish(github, os.environ["GITHUB_REPOSITORY"], event["repository"]["default_branch"],
-            inputs["issue_number"], inputs["pr_number"], inputs["pr_branch"], output["items"])
+            inputs["issue_number"], inputs["pr_number"], inputs["pr_branch"], output["items"],
+            retry_sha=inputs.get("retry_sha", ""), allow_retry=os.environ["GITHUB_RUN_ATTEMPT"] == "1")
