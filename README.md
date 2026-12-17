@@ -8,8 +8,6 @@
 
 [![Research Atlas의 연구 결과 화면. 흉부 X선 272장 중 AP 88장과 PA 184장의 분포를 보여 줍니다.](site/img/research-atlas-demo.png)](https://t-hajongkim.github.io/12172/)
 
-화면의 **32.4%와 67.6%는 촬영 방향별 영상 비중**입니다. 오류율이나 환자 비율이 아닙니다.
-
 ## 3분 소개: 촬영 방향에 따라 오류율이 다를까요?
 
 같은 사람이 여러 번 촬영한 경우를 포함해 **153명의 흉부 X선 272장**을 영상 한 장씩 셉니다.
@@ -53,7 +51,7 @@
 
 **AI**는 검색어와 비교 방법을 제안하고 논문 근거와 해석을 정리합니다. **연구자**는 연구 질문과 비교 기준을 정하고, 분석 계획과 결과 공개를 각각 승인합니다.
 
-GitHub에서 요청과 상담은 **Issue**, 변경안 검토는 **Pull Request(PR)**에서 합니다. **Merge**는 검토한 내용을 최종 반영하는 버튼입니다. 상담만으로 분석을 승인할 수는 없습니다.
+GitHub에서 요청과 상담은 **Issue**, 변경안 검토는 **Pull Request(PR)** 화면에서 합니다. **Merge**는 검토한 내용을 최종 반영하는 버튼입니다. 상담만으로 분석을 승인할 수는 없습니다.
 
 ## 내 Public 복사본에서 시작하기
 
@@ -61,7 +59,7 @@ GitHub 계정과 Copilot의 **Agents**, 자동 실행 작업(**Actions**)을 사
 
 1. **원본에서는 Actions를 켜거나 실행하지 마세요.** **Use this template → Create a new repository → Public**으로 개인 복사본을 만듭니다.
 2. 내 복사본에서 [기본 권한](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다.
-3. **Issues → New issue → Public 데모 실습 (GATE 0)**부터 [Build 안내서](instructions-build.md#data)를 따릅니다. 마무리할 때 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
+3. **Issues → New issue → Public 데모 실습 (GATE 0)** 순서로 이동해 [Build 안내서](instructions-build.md#data)를 따릅니다. 마무리할 때 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
 
 ## 참고 문서
 
