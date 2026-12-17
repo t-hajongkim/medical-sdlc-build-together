@@ -450,7 +450,20 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     scaffold_workflows(cfg, root=tmp_path)
     wf = yaml.safe_load((tmp_path / ".github/workflows/research-atlas.yml").read_bytes())
     assert "workflow_run" in wf[True] and set(wf["permissions"].values()) == {"read"}
-    assert "pull_request_target" not in wf[True]
+    assert {"pull_request", "pull_request_target"}.isdisjoint(wf[True])
+    assert {"workflow_dispatch", "issues", "issue_comment"} <= wf[True].keys()
+    assert wf[True]["push"]["branches"] == ["main"]
+    assert {"research/recommended/**", "research/analysis/**"} <= set(wf[True]["push"]["paths"])
+    snapshot = wf["jobs"]["snapshot"]
+    deploy = wf["jobs"]["deploy"]
+    assert "concurrency" not in wf and "concurrency" not in snapshot
+    assert deploy["needs"] == "snapshot"
+    assert deploy["concurrency"] == {"group": "research-atlas", "cancel-in-progress": False, "queue": "max"}
+    for job in (snapshot, deploy):
+        assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert snapshot["steps"][0]["with"]["ref"] == "main"
+    assert "resumed_merge" in str(snapshot["steps"])
+    assert "research/plan-" in snapshot["if"] and "research/result-" in snapshot["if"]
     assert wf["jobs"]["deploy"]["permissions"] == {
         "contents": "read", "pull-requests": "read", "pages": "write", "id-token": "write"}
     assert "restricted" in wf["jobs"]["deploy"]["if"]
@@ -463,7 +476,6 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert {"in_progress", "completed"} <= set(wf[True]["workflow_run"]["types"])
     assert "본 분석 독립 AI 검토" in wf[True]["workflow_run"]["workflows"]
     assert "본 분석 독립 AI 검토" in wf["jobs"]["snapshot"]["if"]
-    assert "research/recommended/**" in wf[True]["push"]["paths"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "${{ runner.temp }}/final/index.html"
