@@ -276,6 +276,19 @@ def validated_dive(issue, output, *, approved=False):
     return validate(selection(issue), output, issue["number"], approved=approved, source=source)
 
 
+def assessment_warning(answer: dict) -> str:
+    warnings = []
+    if answer["scope"] != "범위 내":
+        warnings.append(f"논문과 보유 데이터의 연관성: {answer['scope']}")
+    if answer["feasibility"] in ("추가 준비", "판단 불가"):
+        warnings.append(f"AI의 수행 가능성 평가: {answer['feasibility']}")
+    if not warnings:
+        return ""
+    return (f"**사전 조사 경고** · {' / '.join(warnings)}\n\n"
+            f"이유: {_plain(answer['reason'])}\n\n확인할 사항: {_plain(answer['requirements'])}\n\n"
+            "기존 승인 범위로만 계획을 제안합니다. 본 분석은 사람이 계획을 검토하고 반영한 뒤에만 시작합니다.")
+
+
 def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
     paper = request["papers"][0]
     if (not isinstance(answer, dict) or set(answer) - {"evidence"} != {*TEXT, "id", "url", "column", "feasibility", "scope"}
@@ -283,7 +296,6 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
             or answer["column"] != request["comparison_column"]
             or answer["feasibility"] not in ("수행 가능", "부분 가능", "추가 준비", "판단 불가")
             or answer["scope"] not in ("범위 내", "범위 밖", "미확인")
-            or (answer["scope"] != "범위 내" and answer["feasibility"] in ("수행 가능", "부분 가능"))
             or scan_for_identifiers(json.dumps(answer, ensure_ascii=False))):
         raise ValueError("응답 형식·출처·근거가 일치하지 않습니다.")
     check_public_text(answer.get("evidence"))
@@ -307,9 +319,10 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
 2. **ZeroR 평가**: {group}별 정확도·민감도·특이도는 별도 표로 제시합니다. 전체에서 가장 흔한 결과만 예측하며 영상 판독은 하지 않습니다."""
     else:
         analysis = "기존에 고정한 모델만 사용합니다. 논문 모델을 새로 실행하지 않습니다."
-    return f"""## {answer['feasibility']} · 연구 계획 검토 요청 #{plan['issue_number']}
+    warning = assessment_warning(answer)
+    return f"""## 연구 계획 검토 요청 #{plan['issue_number']} · AI 평가: {answer['feasibility']}
 
-**아직 분석하지 않았습니다.** {ai['reason']}
+{warning or "**아직 분석하지 않았습니다.** " + ai['reason']}
 
 [선택 논문: {_plain(paper['title'])}](<{paper['url']}>) · [공개 초록 기록]({meta['history']}) · [승인 요약표]({PROFILE.as_posix()})
 
@@ -335,7 +348,7 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
 
 비교 열 `{answer['column']}` 누락률: {request['columns_info'][answer['column']][1]:.1%}. 그룹별 교차 분포는 미확인입니다.
 
-추가 준비: {ai['requirements']}
+{"" if warning else "추가 준비: " + ai['requirements']}
 
 해석 한계: {ai['limitations']} {' '.join(plan['cannot_conclude'])}
 
@@ -426,8 +439,8 @@ def main() -> None:
         answer = probe["answer"]
         validated_dive(issue, probe["public_paper"], approved=True)
         report(request, plan, meta, answer)
-        if conflicting_group(request) or answer["feasibility"] not in ("수행 가능", "부분 가능"):
-            raise ValueError("승인 분석을 수행할 수 없습니다.")
+        if conflicting_group(request):
+            raise ValueError("요청한 비교 기준과 승인된 기준이 다릅니다.")
         if os.environ.get("GITHUB_OUTPUT"):
             from harness.recommend.result_gate import approval_digest
 
@@ -461,21 +474,19 @@ def main() -> None:
         raise ValueError("사전 조사 중 요청이 변경되었습니다.")
     answer = read(temp / "response" / "probing.json")
     body = report(request, plan, meta, answer)
-    conflict = conflicting_group(request)
-    if conflict or answer["feasibility"] not in ("수행 가능", "부분 가능"):
-        reason = _plain(answer["reason"])
-        if conflict and answer["feasibility"] in ("수행 가능", "부분 가능"):
-            reason = "요청한 비교 기준과 승인된 기준이 다릅니다. 기존 기준으로 진행할지 선택해 주세요."
+    if conflicting_group(request):
         (temp / "hold.md").write_text(
             f"<!-- study-hold:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->\n"
-            f"**{'비교 기준 선택 필요' if conflict else answer['feasibility']}** · 딥리서치와 계획을 보류했습니다.\n\n"
-            f"{reason}\n\n다음 준비: {_plain(answer['requirements'])}\n\n"
+            "**비교 기준 선택 필요** · 딥리서치와 계획을 보류했습니다.\n\n"
+            "요청한 비교 기준과 승인된 기준이 다릅니다. 기존 기준으로 진행할지 선택해 주세요.\n\n"
+            f"AI 의견: {_plain(answer['reason'])}\n\n다음 준비: {_plain(answer['requirements'])}\n\n"
             f"기존 승인 질문: {_plain(plan['research_question'])}\n\n"
             "기존 범위로만 다시 조사하려면 쓰기 권한자가 `/resume-approved`를 새 댓글로 남기세요. "
             "새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 변경 PR을 검토하세요. 자료를 보완했다면 `/retry`로 다시 요청하세요.",
             encoding="utf-8")
         return
     if mode == "assess":
+        (temp / "warning.md").write_text(assessment_warning(answer), encoding="utf-8")
         return
     from harness.recommend.paper_only import public_output
 

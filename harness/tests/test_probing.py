@@ -106,7 +106,8 @@ def test_historical_choice_and_frozen_plan(study):
 
 @pytest.mark.parametrize("change", [{"id": "pubmed:456"}, {"url": "https://example.org"},
                                    {"column": "sex"}, {"method": "unknown"}, {"method": "링크 https://x.org"},
-                                   {"evidence": "name@example.org"}, {"query": "new"}, {"scope": "범위 밖"}])
+                                   {"evidence": "name@example.org"}, {"query": "new"}, {"scope": "임의"},
+                                   {"feasibility": "자동 승인"}])
 def test_reject_unverified_response(study, change):
     with pytest.raises(ValueError):
         probing.report(*probing.prepare(ISSUE), answer() | change)
@@ -618,6 +619,8 @@ def test_conflicting_group_cannot_be_replaced_by_positive_ai_answer(study, monke
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
     save(study / "response/probing.json", answer())
+    invoke(monkeypatch, "assess")
+    assert "비교 기준 선택 필요" in (study / "hold.md").read_text(encoding="utf-8")
     invoke(monkeypatch, "publish")
     assert "/resume-approved" in (study / "hold.md").read_text(encoding="utf-8")
     assert not (study / "pr.md").exists()
@@ -648,7 +651,7 @@ def test_outside_comparison_waits_for_explicit_resume(study, monkeypatch):
     assert "촬영 방향별 건수" not in body
 
 
-def test_versioned_candidate_and_ct_hold(study, monkeypatch):
+def test_versioned_candidate_and_ct_warning(study, monkeypatch):
     # 전달된 D-036 서지 사항만 실제 값이다. 초록·판단은 테스트용이다.
     cid = "arxiv:2612.22637v1"
     item = PAPER | {"id": cid, "url": "https://arxiv.org/abs/2612.22637v1",
@@ -671,9 +674,15 @@ def test_versioned_candidate_and_ct_hold(study, monkeypatch):
     save(study / "response/probing.json", answer() | {"id": cid, "url": item["url"],
          "evidence": "CT requirements for chest radiographs", "scope": "미확인",
          "feasibility": "추가 준비", "requirements": "CT 보유 여부 미확인"})
+    invoke(monkeypatch, "assess")
+    assert not (study / "hold.md").exists()
+    assert "CT 보유 여부 미확인" in (study / "warning.md").read_text(encoding="utf-8")
+    dive(study)
+    path = study / "answer/paper.json"
+    save(path, probing.read(path) | {"id": cid, "url": item["url"]})
     invoke(monkeypatch, "publish")
-    assert "CT 보유 여부 미확인" in (study / "hold.md").read_text(encoding="utf-8")
-    assert not (study / "research/analysis/8/plan.json").exists() and not (study / "pr.md").exists()
+    assert "CT 보유 여부 미확인" in (study / "pr.md").read_text(encoding="utf-8")
+    assert probing.read(study / "research/analysis/8/plan.json")["reference_paper"] == cid
 
 
 def test_demo_separates_original_question_from_approved_metrics(study):
@@ -700,18 +709,49 @@ def test_demo_separates_original_question_from_approved_metrics(study):
     assert "교차 분포" in body and "AP: 4" not in body
 
 
-def test_human_merge_and_retry_recheck(study, monkeypatch):
+@pytest.mark.parametrize("scope,feasibility", [
+    ("범위 내", "부분 가능"), ("범위 밖", "부분 가능"), ("범위 내", "추가 준비"),
+    ("범위 내", "판단 불가"), ("미확인", "판단 불가"), ("범위 밖", "추가 준비"),
+])
+def test_human_merge_and_retry_recheck(study, monkeypatch, scope, feasibility):
+    cfg = probing.read(probing.CONFIG)
+    if (scope, feasibility) == ("범위 밖", "추가 준비"):
+        cfg.update(comparison={"column": "view_position", "name": "촬영 방향", "values": ["AP", "PA"]},
+                   research_question="촬영 방향별 건수를 비교합니다.")
+        save(probing.CONFIG, cfg)
+        profile = probing.read(probing.PROFILE)
+        profile["columns"][0].update(name="view_position", distribution={"AP": 6, "PA": 4})
+        save(probing.PROFILE, profile)
+    issue = ISSUE | {"body": ISSUE["body"].replace("연령대별 건수를 비교합니다.", cfg["research_question"])}
     scaffold_workflows("research/config.json")
-    save(study / "issue.json", ISSUE)
+    save(study / "issue.json", issue)
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
+    request = probing.read(study / "request.json")
+    assert not request.get("interest_topics") and "suggestion" not in request
     with pytest.raises(FileNotFoundError):
         invoke(monkeypatch, "publish")
     assert not (study / "research/analysis/8").exists()
-    save(study / "response/probing.json", answer())
+    response = answer() | {"scope": scope, "feasibility": feasibility, "reason": "영상 종류가 다릅니다",
+                           "column": cfg["comparison"]["column"]}
+    save(study / "response/probing.json", response)
+    invoke(monkeypatch, "assess")
+    assert not (study / "hold.md").exists()
     dive(study)
     invoke(monkeypatch, "publish")
+    body = (study / "pr.md").read_text(encoding="utf-8")
+    warning = (study / "warning.md").read_text(encoding="utf-8")
+    assert not (study / "hold.md").exists()
+    if scope == "범위 내" and feasibility == "부분 가능":
+        assert not warning and "경고" not in body
+    else:
+        assert warning in body and "경고" in warning and response["reason"] in warning
+        assert ("연관성" in warning) == (scope != "범위 내")
+        assert ("수행 가능성" in warning) == (feasibility in ("추가 준비", "판단 불가"))
     base = Path("research/analysis/8")
+    saved = probing.read(base / "plan.json")
+    assert saved == probing.prepare(issue, saved["created_at"])[1]
+    assert saved["comparisons"] == [cfg["comparison"]]
     assert {p.name for p in base.iterdir()} == {"plan.json", "probing.json"}
     pr = {"number": 22, "merge_commit_sha": "abc", "merged": True, "merged_by": {"type": "User"},
           "base": {"ref": "main"}, "head": {"repo": {"full_name": "o/r"}, "ref": "research/plan-8-42-1"},
@@ -792,11 +832,17 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     assert "사전 조사 시작" in initial and "대조하고 있습니다" not in initial
     run(start)
     assert posted.read_text(encoding="utf-8") == initial
+    assess = next(s["run"] for s in steps if s.get("id") == "assess")
+    Path("warning.md").write_text("**사전 조사 경고** · 영상 종류가 다릅니다", encoding="utf-8")
+    run("export GITHUB_OUTPUT=ready\n" + assess)
+    assert "영상 종류가 다릅니다" in posted.read_text(encoding="utf-8")
+    assert "ready=true" in Path("ready").read_text()
+    initial = posted.read_text(encoding="utf-8")
     run(publish)
     load_env = 'while IFS= read -r line; do export "$line"; done < env\n'
     run(load_env + notify)
     body = posted.read_text(encoding="utf-8")
-    assert body.startswith(initial) and body.count("issue comment 8") == 3 and "PATCH" not in body
+    assert body.startswith(initial) and body.count("issue comment 8") == 4 and "PATCH" not in body
     assert "딥리서치 완료" in body and "계획 PR의 근거" in body and "artifacts/" not in body
     assert "사전 조사" in body and "계획 PR 생성 완료" in body and "본 분석" in body and "Merge" in body
     assert "https://github.com/o/r/pull/12" in body and "https://github.com/o/r/actions/runs/42" in body
@@ -805,7 +851,7 @@ def test_plan_completion_is_a_separate_issue_comment(study, monkeypatch):
     run(retry)
     run(load_env + notify)
     assert posted.read_text(encoding="utf-8") == body
-    save(study / "issue.json", ISSUE)
+    save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace("연령대별", "성별")})
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
     save(study / "response/probing.json", answer() | {

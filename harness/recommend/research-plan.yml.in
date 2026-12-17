@@ -303,8 +303,11 @@ jobs:
           POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
           if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
+            WARNING="$(cat "$RUNNER_TEMP/warning.md")"
             gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
-          사전 조사 통과 — 공개 논문 딥리서치를 시작합니다. ${CHILD_RETRIES:+사전 조사 상태 재조회 ${CHILD_RETRIES}회 후 확인했습니다. }[실행 기록]($RUN_URL)"
+          사전 조사 완료 — 공개 논문 딥리서치를 시작합니다. ${CHILD_RETRIES:+사전 조사 상태 재조회 ${CHILD_RETRIES}회 후 확인했습니다. }[실행 기록]($RUN_URL)
+
+          $WARNING"
           fi
           echo "CHILD_RETRIES=" >> "$GITHUB_ENV"
           echo "CHILD_ID=" >> "$GITHUB_ENV"
