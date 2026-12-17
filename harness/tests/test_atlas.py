@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -285,6 +286,67 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
     pulls.append(plan | {"number": 10, "state": "open", "merged_at": None,
                          "head": plan["head"] | {"ref": "research/result-8-22"}})
     assert current()["reviewPr"] == 10 and "retry" not in current()
+
+
+def test_pending_paper_requires_matching_request_and_verified_candidate(monkeypatch):
+    import base64
+
+    paper = atlas.candidates(sample(), "https://github.com/o/r")[0]
+    issue = {"number": 37, "state": "open", "title": "[논문 분석 요청] HIDDEN",
+             "body": f"### 후보 ID\n{paper['id']}\n### 논문 제목 또는 링크\n{paper['url']}\n### 집중해서 비교할 임상 질문과 범위\nHIDDEN"}
+    pr = {"number": 42, "state": "open", "merged_at": None, "title": "HIDDEN", "user": {"login": atlas.BOT},
+          "head": {"ref": "research/plan-37-123-1", "repo": {"full_name": "o/r"}, "sha": "a" * 40}}
+    probe = {"basis": {"issue_hash": run_followup.fingerprint(issue["body"])},
+             "answer": {"id": paper["id"], "url": paper["url"], "reason": "HIDDEN"}}
+    monkeypatch.setattr(atlas, "pages", lambda path: [[pr]] if "/pulls?" in path else [[issue]] if "/issues?" in path else [[]])
+
+    def api(path):
+        assert path == f"repos/o/r/contents/research/analysis/37/probing.json?ref={pr['head']['sha']}"
+        return {"type": "file", "content": base64.b64encode(json.dumps(probe).encode()).decode()}
+
+    monkeypatch.setattr(atlas, "api", api)
+
+    def current():
+        study, = atlas.progress("repos/o/r", "o/r", candidates_rows=[paper])[0]
+        assert "HIDDEN" not in str(study) and "result" not in study
+        return study
+
+    assert current()["reviewPaper"] == paper["id"]
+    for obj, key, value in ((probe["answer"], "url", "other"), (probe["basis"], "issue_hash", "old"),
+                            (paper, "id", "pubmed:999"), (paper, "request", "")):
+        with monkeypatch.context() as m:
+            m.setitem(obj, key, value)
+            assert "reviewPaper" not in current() and current()["reviewPr"] == 42
+    pr["state"] = "closed"
+    assert "reviewPr" not in current()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js 필요")
+def test_pending_review_links_with_and_without_published_results():
+    papers = atlas.candidates(sample(), "https://github.com/o/r")[:2]
+    studies = [{"number": 37, "reviewPr": 42, "status": "계획 검토", "reviewPaper": papers[0]["id"], "prs": [42]},
+               {"number": 56, "reviewPr": 61, "status": "결과 검토", "prs": [61]}]
+    html = atlas.render({"repo": "https://github.com/o/r", "studies": studies, "papers": papers, "collection": {}})
+    script = """
+const assert=require('node:assert/strict'), elements={};
+const document={getElementById:id=>elements[id]??={value:'',insertAdjacentHTML(pos,html){this.innerHTML=html+this.innerHTML},
+  setAttribute(){},classList:{remove(){}}},
+  querySelector:()=>({}),querySelectorAll:()=>[],addEventListener(){}}, location={hash:''}, window={scrollTo(){}};
+document.getElementById('data').textContent=PAYLOAD;
+""".replace("PAYLOAD", json.dumps(html.split('id="data">')[1].split("</script>")[0]))
+    script += "\n".join(part.split("</script>")[0] for part in html.split("<script>")[1:])
+    script += """
+show(0);
+assert($('body').innerHTML.includes('검토 대기') && $('body').innerHTML.includes('반영된 결과 없음'));
+assert($('body').innerHTML.includes('/pull/42') && $('body').innerHTML.includes('/pull/61'));
+show(-2);
+assert.equal($('papers').innerHTML.split('/pull/42').length,2);
+assert(!$('papers').innerHTML.includes('/pull/61'));
+done.push({number:99,prs:[],result:{title:'published',authors:[],counts:[],sections:[['',[]]],limits:[],sources:[]}});
+$('study').value='0';show(0);
+assert($('body').innerHTML.includes('/pull/42') && $('body').innerHTML.includes('published'));
+"""
+    subprocess.run([shutil.which("node")], input=script.encode(), check=True)
 
 
 def test_gate2_paper_only_survives_closed_issue(tmp_path, monkeypatch):
@@ -605,7 +667,7 @@ def test_first_atlas_requires_merged_candidates(tmp_path, monkeypatch):
     history.append((6, "2026-12-16", {"candidates": [extra]}))
     pr = {"number": 6, "head": {"ref": "research/candidates-42-1"}, "merged_at": True,
           "user": {"login": atlas.BOT}}
-    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], [pr]))
+    monkeypatch.setattr(atlas, "progress", lambda root, repo, *, candidates_rows: ([], [pr]))
     run = {"id": 42, "run_attempt": 1, "conclusion": "failure"}
     monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [run]} if "workflows/" in path else {"jobs": []})
     atlas.probing.CONFIG.parent.mkdir()
@@ -627,7 +689,7 @@ def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
     previous = pr | {"number": 6, "head": pr["head"] | {"ref": "research/result-5-12"}}
     history = atlas.inbox.batches()
     monkeypatch.setattr(atlas.inbox, "batches", lambda *, verified: history)
-    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], [pr, previous]))
+    monkeypatch.setattr(atlas, "progress", lambda root, repo, *, candidates_rows: ([], [pr, previous]))
     Path("research/analysis/5").mkdir()
     atlas.probing.save(Path("research/analysis/5/plan.json"), atlas.probing.read(Path("research/analysis/8/plan.json")))
     monkeypatch.setattr(public_site, "api", lambda path: pr if path.endswith("/9") else previous)

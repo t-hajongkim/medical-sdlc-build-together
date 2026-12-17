@@ -122,7 +122,7 @@ def build(repo: str, folder: Path) -> list[int] | None:
     rows = atlas.candidates(history, url)
     if not rows:
         return None
-    progress, pulls = atlas.progress(root, repo)
+    progress, pulls = atlas.progress(root, repo, candidates_rows=rows)
     studies = {s["number"]: s for s in progress}
     papers = atlas.add_readings(progress, history)
     folder.mkdir(exist_ok=False)

@@ -7,6 +7,8 @@ const github=`<div class="tools">${link(repo,'GitHub 저장소')}${link(repo+'/i
 const notice=(collection.published?`<strong>${esc(collection.published)}</strong>`:'')+
   `<p class="copy">${esc(collection.message)}　${link(repo+'/actions/'+(collection.run?'runs/'+collection.run:'workflows/research-collect.yml'),'수집 기록 ↗')}</p>`;
 const options=key=>[...new Set(papers.map(p=>p[key]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');
+const pending=studies.filter(s=>!s.result&&s.reviewPr&&['계획 검토','결과 검토'].includes(s.status));
+const reviewLink=s=>link(`${repo}/pull/${s.reviewPr}`,`연구 #${s.number} · ${s.status} PR #${s.reviewPr} 바로가기 →`);
 const refs=s=>`<div class="tools">${link(`${repo}/issues/${s.number}`,`Issue #${s.number}`)} ${s.prs.map(n=>link(`${repo}/pull/${n}`,`${n===s.planPr?'계획 승인 ':''}PR #${n}`)).join(' ')}
   ${s.run?link(`${repo}/actions/runs/${s.run}`,'실행 기록'):''}
   ${s.reviewRun?link(`${repo}/actions/runs/${s.reviewRun}`,'독립 AI 검토 재시도 기록'):''}</div>`;
@@ -15,7 +17,7 @@ const retry=s=>`<p class="copy">원인을 해결한 뒤에만 요청하세요. $
   <span role="status">/retry를 복사하고 원 Issue로 이동합니다. 댓글에 붙여넣고 직접 전송하세요. 복사되지 않으면 /retry를 입력하세요.</span></p>`;
 const jump=s=>`<div>${s.aiReview?lines(['독립 '+s.aiReview+' · 사람의 승인과 별개입니다.']):''}
   <div class="tools">${s.reading?`<button class="text" data-reading="${s.number}" data-page="-5">승인된 논문 해설 →</button>`:''}
-  ${s.reviewPr&&!s.result?link(`${repo}/pull/${s.reviewPr}`,`${s.status} PR #${s.reviewPr} 바로가기 →`):''}
+  ${pending.includes(s)?reviewLink(s):''}
   ${s.result?`<button class="text" data-study="${done.indexOf(s)}" data-page="0">연구 요약 →</button>`:link(`${repo}/issues/${s.number}`,'원 Issue 열기 →')}</div>
   ${s.retry&&!s.result?retry(s):''}</div>`;
 let selectedPaper;
@@ -38,6 +40,7 @@ function search(){
       `<details><summary>적합성과 한계</summary>${line('임상 관련성',p.clinical)+line('변수 적합성',p.variables)+
         line('모델 적합성',p.model)+line('필요한 자료',p.requirements)+line('한계',p.limitations)}</details>`:''}
     <div class="tools">${link(p.url,p.id)}${link(repo+'/pull/'+p.pr,'추천 PR')}
+    ${pending.filter(s=>s.reviewPaper===p.id).map(reviewLink).join(' ')}
     ${p.request?link(p.request,'이 논문으로 분석 요청','primary'):'공개 초록 없음 — 분석 요청 불가'}</div></article>`;
   $('papers').innerHTML=available.map(card).join('')+
     (refs.length?`<h2>참고 자료 · 초록 없음 (${refs.length}편)</h2>`+refs.map(card).join(''):'')||
@@ -77,6 +80,10 @@ portal={
   },
   view:page=>[overview,library,historyView,settings,reading][-page-1](),
   bind(page){
+    if(page===0&&pending.length){
+      const links=pending.map(s=>`<div class="line">${reviewLink(s)}</div>`).join('');
+      $('body').insertAdjacentHTML('afterbegin',box('검토 대기',links,'jump'));
+    }
     document.querySelectorAll('[data-retry]').forEach(b=>b.onclick=async()=>{
       const url=`${repo}/issues/${b.dataset.retry}#issuecomment-new`;
       try{

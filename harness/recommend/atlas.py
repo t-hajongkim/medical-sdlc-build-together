@@ -18,7 +18,7 @@ from harness.recommend.dive import LIMITED, sections, validate_sections
 from harness.recommend.gate_guidance import GUIDANCE
 from harness.recommend.papers import SPECIALTY_PRESETS, is_correction, _keys
 from harness.recommend.review import AXES
-from harness.recommend.run_followup import api, pages, check_repository, is_public_demo, DEMO_BLOB
+from harness.recommend.run_followup import api, pages, check_repository, fingerprint, is_public_demo, DEMO_BLOB
 
 BOT = "github-actions[bot]"
 DEMO = Path(__file__).parents[2] / "data/demo/data-source.json"
@@ -387,7 +387,37 @@ def add_readings(studies, history):
     return papers
 
 
-def progress(root, repo, *, require_demo=True):
+def review_paper(root: str, issue: dict, pr: dict, rows: list[dict]) -> str | None:
+    body = issue.get("body")
+    sha = pr["head"].get("sha", "")
+    if not body or not re.fullmatch("[a-f0-9]{40}", sha):
+        return None
+    try:
+        cid, target = probing.fields(issue, selection_only=True)
+    except ValueError:
+        return None
+    matches = [p for p in rows if p["id"] == cid and p["request"] and target in (p["url"], p["title"])]
+    if len(matches) != 1:
+        return None
+    paper, = matches
+    path = f"research/analysis/{issue['number']}/probing.json"
+    try:
+        if pr["head"]["ref"].startswith("research/plan-"):
+            blob = api(f"{root}/contents/{path}?ref={sha}")
+            if blob["type"] != "file":
+                return None
+            probe = json.loads(base64.b64decode(blob["content"]))
+        else:
+            probe = probing.read(Path(path))
+        if (probe["basis"]["issue_hash"] == fingerprint(body) and probe["answer"]["id"] == cid
+                and probe["answer"]["url"] == paper["url"]):
+            return paper["id"]
+    except (subprocess.CalledProcessError, FileNotFoundError, KeyError, TypeError, ValueError):
+        print("검토 대상 논문을 확인할 수 없어 논문 탐색 연결을 생략합니다.", file=sys.stderr)
+    return None
+
+
+def progress(root, repo, *, require_demo=True, candidates_rows=()):
     studies = []
     pulls = [p for page in pages(f"{root}/pulls?state=all&base=main&per_page=100") for p in page
              if (p["head"].get("repo") or {}).get("full_name") == repo]
@@ -439,6 +469,10 @@ def progress(root, repo, *, require_demo=True):
             active = next((p for p in linked if p["state"] == "open"), None)
             if status in ("계획 검토", "결과 검토"):
                 study["reviewPr"] = active["number"]
+                if candidates_rows and (status == "계획 검토" or plans):
+                    paper_id = review_paper(root, issue, active, candidates_rows)
+                    if paper_id:
+                        study["reviewPaper"] = paper_id
             results = [p for p in requests.get(n, []) if p["head"]["ref"].startswith("research/result-")
                        and (p["state"] == "open" or p["merged_at"])]
             if results:
@@ -469,7 +503,9 @@ def snapshot(repo):
         history = git("log", "--first-parent", "--format=%H", "--", "data/data-source.json").splitlines()
         if not demo or not history or any(git("rev-parse", f"{rev}:data/data-source.json") != DEMO_BLOB for rev in history):
             raise ValueError("합성 전용 이력이 아닙니다. Pages를 끄고 비공개 파일을 사용하세요.")
-    studies, pulls = progress(root, repo, require_demo=restricted)
+    history = list(inbox.batches())
+    rows = candidates(history, url)
+    studies, pulls = progress(root, repo, require_demo=restricted, candidates_rows=rows)
     for study in studies:
         n = study["number"]
         for p in pulls:
@@ -481,10 +517,8 @@ def snapshot(repo):
                         data["review"] = study.get("aiReview", "AI 미검토")
                     study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.", result=data)
                 break
-    history = list(inbox.batches())
     if demo:
         add_readings(studies, history)
-    rows = candidates(history, url)
     return {"repo": url, "restricted": restricted, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "papers": rows, "studies": studies, "collection": collection(root, pulls, rows),
             "environment": {"자료": "제공 데모" if demo else "비공개 자료 · 외부 게시 금지",
