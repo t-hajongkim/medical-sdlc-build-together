@@ -2,9 +2,9 @@
 
 이 문서는 의료진과 AI가 STEP 02 이후 연구 파이프라인을 함께 만드는 표준 절차입니다.
 
-개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요하지 않습니다.
+개인과 조직의 Public·Private, 조직의 Internal 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습합니다. 세 환경 모두 `main`의 제공본 일치와 데이터 선택 및 요약표 PR 반영을 확인합니다. Internal에는 기관 자료를 연결하지 않습니다.
 
-Public 실습에서는 GitHub Pages를 웹 대시보드 게시에 사용합니다. Source는 GitHub Actions입니다. Build 마무리에서 Settings → Pages → Source: GitHub Actions를 안내합니다. Pages 활성화를 이유로 Build와 Run을 중단하지 않습니다.
+Pages는 선택입니다. `has_pages=false`면 추천함에서 직접 요청하고 결과 Artifact를 받습니다. 게시 시 Settings → Pages → Source: GitHub Actions에서 Public은 공개, Private·Internal은 접근 제한을 확인합니다. 비공개 링크는 같은 저장소 안에서만 안내합니다.
 
 Build 질문 및 임시 합의 과정에서는 외부 웹 검색이나 URL 접속을 수행하지 않습니다. 저장소 내부의 진료과별 기본 목록을 활용합니다.
 
@@ -109,7 +109,7 @@ GATE 0에서 내장 데모를 승인하고 **2절의 종합 계획 최종 승인
 
 ## 2. 채팅에서 계획하고 승인 후 조립하기 (D-035)
 
-Public 복사본에서 연결 전이라면 **Issues → New issue → Public 데모 실습 (GATE 0)** 양식으로 안내합니다. 실제 자료의 확인 항목은 별도 Private 저장소의 기존 데이터 연결 양식에서만 작성합니다.
+데모 연결 전이라면 **Issues → New issue → 제공 데모 실습 (GATE 0)** 양식으로 안내합니다. 실제 자료의 확인 항목은 별도 Private 저장소의 기존 데이터 연결 양식에서만 작성합니다.
 
 Builder는 `ask_user` 또는 동등한 질문 도구를 호출해 한 번에 단일 선택 질문 하나를 제시합니다. 도구를 지원하지 않을 때만 본문에 선택지와 짧은 문자 답변 방법을 안내합니다. 마지막 조립 승인은 기본 선택 없이 별도로 받고, 글자 하나를 승인으로 해석하지 않습니다.
 

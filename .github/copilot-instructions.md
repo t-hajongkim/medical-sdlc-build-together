@@ -72,14 +72,14 @@
 
 - 환자 원본 데이터, 식별자, 자격 증명(비밀번호, 키)을 채팅, 이슈, PR, 커밋에 절대 넣지 않습니다.
 - 연구 데이터는 승인된 요약표와 승인된 조회 결과로 제한합니다. 추천에는 공개 논문과 허용한 구조 정보만 사용합니다. 선택 후 사전 조사에는 허용된 요약 수치도 포함합니다. 원자료, 기관 정보와 자유 입력은 보내지 않습니다.
-- 개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요하지 않습니다.
-- Public 실습에서는 GitHub Pages를 활성화하며 Source는 GitHub Actions를 사용합니다. Build 마무리에서 Settings → Pages → Source: GitHub Actions를 안내합니다. Pages 활성화를 이유로 Build와 Run을 중단하지 않습니다.
+- 개인·조직 Public/Private 및 조직 Internal에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습합니다. 세 환경 모두 `main`의 제공본과 데이터 선택·요약표 PR 반영을 확인합니다. Internal에 기관 자료를 연결하지 않습니다.
+- Pages는 선택입니다. `has_pages=false`이면 추천함에서 직접 요청하고 결과 Artifact를 사용합니다. 게시할 때만 Settings → Pages → Source: GitHub Actions를 안내합니다. `build_type=workflow`이고 Public은 `public=true`, Private·Internal은 `public=false`여야 합니다. 비공개 주소는 해당 저장소 안에서만 안내합니다.
 - Build 질문 및 임시 합의 단계에서는 외부 웹 검색과 URL 접속을 수행하지 않습니다. 저장소 내부의 진료과별 기본 목록을 활용합니다.
 - 최종 계획 승인 후 Build 마무리에서 명시적으로 추가 요청한 항목만 공식 링크를 검색해 추가합니다. 제공된 공개 공식 URL은 그대로 사용하고 불명확한 링크는 추측하지 않습니다. 내장 목록과 기승인 목록은 마무리와 재개 시에도 재검색하지 않습니다.
 - 새 링크도 본문 열기, Web Fetch, URL 재승인 없이 추가하며 본문 검증으로 기록하지 않습니다. 연구 범위 변경은 별도 승인을 받습니다. 실제 논문 수집과 분석은 Run 단계에서 수행합니다.
 - 기존 오프라인 실습은 저장소 정보에서 `has_pages=false`를 확인하고 Artifact를 사용합니다. Pages 조회의 404만으로 꺼짐을 판단하지 않으며, 상태 미확인 시 보류합니다.
 - Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영된 경우에만 실행합니다.
-- 개인 Public 제공 데모에서 첫 후보 반영 후 Research Atlas를 자동 게시합니다. Settings → Pages → Source: GitHub Actions만 선택하며 Configure는 불필요합니다. 성공하면 논문 추천함에 링크를 표시하고 게시 전이나 실패 시 추천함의 직접 요청을 유지합니다. 공개 논문과 정해진 진행 상태만 표시하며 상담 내용은 옮기지 않습니다. 결과 PR이 검토 및 병합되면 공개 허용 집계만 추가하고 배포 성공 후 원 Issue에 대시보드 링크를 제공합니다.
+- Pages를 사용하는 제공 데모는 첫 후보 반영 후 Research Atlas를 게시합니다. 성공하면 논문 추천함에 링크를 표시하고 게시 전이나 실패 시 추천함의 직접 요청을 유지합니다. 상담 내용은 옮기지 않습니다. 결과 PR 검토 및 병합 후 배포가 성공하면 원 Issue에 대시보드 링크를 제공합니다. 개인 Public의 자동 담당자 배정은 선택 사항입니다.
 - 기관 자료와 출처 미확인 자료는 Public에서 금지합니다. 실제 병원 데이터는 별도 Private 저장소에서 Pages를 꺼 두고 처리합니다.
 - 개별 영상, 행, 점수와 민감정보는 공개하거나 외부 AI에 전송하지 않습니다. 사람의 계획 승인과 결과 검토는 그대로 유지합니다.
 

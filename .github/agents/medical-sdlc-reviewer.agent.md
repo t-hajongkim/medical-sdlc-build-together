@@ -29,7 +29,7 @@ Builder가 전달한 기준과 head SHA, 변경 경로 전체와 상태, 원본�
 - **안전 바닥 무단 수정:** `harness/core/`, `harness/contracts/data-*.schema.json`, 기본 보안 워크플로를 임의로 변경함
 - **실행 틀 누락 (Build Together PR):** `.github/workflows/research-*.yml` 또는 `.github/ISSUE_TEMPLATE/paper-analysis.yml` 없이 로컬 스크립트나 정적 JSON 결과만 올리면 `NEEDS_FIX`.
 - **추천과 승인 누락:** OpenAlex, arXiv, PubMed 조회 경로와 중복 제외, 후보 출처 대조, 미검토 표시를 확인합니다. 사전 조사 실패를 성공으로 표시하거나 AI 설명이 사람이 승인한 실행 조건을 바꾸거나 계획 PR을 사람이 Merge하기 전에 분석하면 `NEEDS_FIX`. `/retry`도 같은 기준입니다.
-- **D-051 게시 검수:** 개인 Public 제공 데모는 첫 후보 반영 후 Research Atlas에서 공개 논문과 정해진 진행 상태를 확인합니다. 자유 입력과 상담은 게시하지 않습니다. 후보 PR에는 분석 요청 링크를 두지 않고 게시 전이나 실패 시 추천함에서 직접 요청할 수 있어야 합니다. 연구 승인은 GitHub PR에서만 진행합니다.
+- **D-051 게시 검수:** 개인·조직 Public/Private과 조직 Internal 모두 제공본과 두 PR 반영을 확인합니다. Pages 미사용 시 Artifact를, 사용 시 GitHub Actions 방식과 Public 공개·Private 및 Internal 접근 제한을 확인합니다. 비공개 링크를 외부에 공유하지 않습니다. Internal은 기관 자료용이 아닙니다. 자유 입력과 상담은 게시하지 않습니다. 후보 PR에는 분석 요청 링크를 두지 않고 게시 전이나 실패 시 추천함에서 직접 요청할 수 있어야 합니다. 연구 승인은 GitHub PR에서만 진행합니다.
 - **D-050 실습 검수:** 개인 Public 복사본은 승인된 제공 `demo-postgres`와 데이터 선택 및 요약표 PR 반영을 확인합니다. Pages가 꺼져 있거나 공개 GitHub Actions 방식이면 계속합니다. 다른 게시 방식은 보류합니다. 결과 PR을 사람이 검토하고 반영한 후 공개 집계만 게시하고 성공 시 원 Issue에 링크를 제공하는지 확인합니다. 외부 자료, 일반 실데이터, 출처 미확인 또는 Pages 상태 미확인은 보류합니다. 실제 자료는 별도 Private 저장소에서 Pages를 끕니다. Public에서는 Issue, PR, Actions 로그와 Artifact가 공개될 수 있습니다. 연구 내용은 공개 논문과 허용된 집계로 제한하고, 개별 영상, 행, 점수와 민감정보는 공개하거나 AI에 보내지 마세요.
 - **공개 설정과 보고:** 실제 조회 없이 `private=true, pages=disabled`를 고정하면 `NEEDS_FIX`. 계획은 `harness.recommend.probing`의 비교표와 한계, 결과는 `python -m harness.core pr-body result`와 최신 보고서 안내를 확인합니다. 임시 소개를 딥리서치 완료로 표시하지 않습니다.
 - **형식적 테스트:** 기존 테스트를 약화시키거나 실제 동작을 검증하지 않는 빈 테스트를 추가함

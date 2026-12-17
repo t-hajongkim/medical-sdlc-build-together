@@ -5,7 +5,7 @@
 내 복사본에서 데이터 선택, 요약표, 연구 절차를 **세 번에 나누어 반영**합니다. 10단계에서 구축을 마치고 11~12단계에서 웹 게시와 첫 수집을 확인합니다.
 화면을 누르면 크게 볼 수 있습니다. 저장소 이름과 번호는 본인 화면을 기준으로 보세요.
 
-> **원본 템플릿에서는 Actions를 켜지 마세요.** 개인 Public 복사본에서는 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)만 사용하세요. Build 마무리에서 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
+> **원본 템플릿에서는 Actions를 켜지 마세요.** Public·Private·Internal 복사본에서 제공 데모 `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습합니다. Internal은 기업 내 다른 구성원도 볼 수 있으므로 기관 자료를 넣지 마세요.
 >
 > Issue, PR, Actions 로그와 Artifact는 공개될 수 있습니다. 공개 논문과 허용된 집계만 남기세요. 개별 영상, 행, 점수와 민감정보는 올리거나 AI에 보내지 마세요. 기관 자료는 사용 승인을 받은 별도 Private 저장소에서만 다루며 이번 실습에는 넣지 않습니다.
 
@@ -56,10 +56,10 @@
 
 [![Use this template 메뉴에서 Create a new repository 선택](site/img/01-01-use-this-template.png)](site/img/01-01-use-this-template.png)
 
-3. **Owner**에서 본인 계정을 선택하고, **Repository name**에 공백 없는 이름을 적습니다 (예: `my-medical-sdlc`).
-4. 제공 데모로 실습할 때는 **Public**을 선택한 뒤 **Create repository**를 누릅니다.
+3. **Owner**에서 본인 계정 또는 조직을 선택하고, **Repository name**에 공백 없는 이름을 적습니다 (예: `my-medical-sdlc`).
+4. 개인은 **Public** 또는 **Private**, 조직은 정책상 허용된 **Public**, **Private**, **Internal** 중 하나를 선택한 뒤 **Create repository**를 누릅니다.
 
-**완료 확인:** 상단에 **내 계정 / 내가 지은 이름**과 **Public**이 보입니다.
+**완료 확인:** 상단에 선택한 소유자, 저장소 이름과 공개 범위가 보입니다.
 
 여기부터는 원본이 아니라 방금 만든 **내 저장소**에서 진행합니다.
 
@@ -115,9 +115,11 @@
 
 **현재 화면: 탭 1 (내 저장소 → Issues)**
 
-1. **New issue → Public 데모 실습 (GATE 0)** 양식을 엽니다. Private 확인란이 보이면 일반 양식을 연 것입니다. 체크하지 말고 데모 전용 양식으로 돌아가세요.
+1. **New issue → 제공 데모 실습 (GATE 0)** 양식을 엽니다. Private 확인란이 보이면 일반 양식을 연 것입니다. 체크하지 말고 데모 전용 양식으로 돌아가세요.
 2. “**실제 데이터가 있나요?**”에서 “**아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)**”를 고르세요. 다른 자료를 입력하거나 첨부하지 마세요.
 3. 제목 `Connect data: 데모 실습`을 그대로 두고 **Create** 또는 **Submit new issue**를 누르세요.
+
+**PR이 생기지 않으면** Actions → GATE 0 connect data → `check-access`를 확인하세요. 작성자 표시가 `CONTRIBUTOR`여도 Issue 작성자와 제출·수정한 사람이 모두 현재 저장소의 `write`, `maintain`, `admin` 중 하나이면 진행합니다. 권한 조회 실패나 읽기 전용이면 중단됩니다. Setup check 성공은 요청 권한이나 Pages 접근 제한을 보장하지 않습니다. 두 PR이 반영되기 전에는 구축하지 마세요.
 
 아래는 기존 양식에서 같은 데모 항목을 선택하는 예시입니다. 전용 양식에는 데모 항목만 있습니다.
 
@@ -288,7 +290,9 @@ Builder가 알려 준 임시 검토 요청(Draft PR)을 엽니다. **Files chang
 <a id="build-마무리-웹-대시보드-게시-설정"></a>
 ## 11. GitHub Pages 게시 설정하기
 
-1. 내 Public 복사본의 **Settings → Pages**를 엽니다.
+**웹 게시를 사용하지 않거나 지원하지 않는 경우** 이 단계를 건너뛰세요. Pages가 꺼져 있으면 추천함에서 직접 요청하고 [결과 Artifact](instructions-run.md#web-results)를 받습니다. 설정 조회 실패는 꺼짐을 의미하지 않습니다.
+
+1. 복사본의 **Settings → Pages**를 엽니다. Public은 공개 게시, Private과 Internal은 접근 제한 게시만 허용합니다. 접근 제한이 불가능하면 게시하지 마세요.
 2. **Build and deployment → Source**에서 **GitHub Actions**를 선택합니다. 브랜치나 별도 사이트 템플릿은 선택하지 마세요.
 3. 이미 선택되어 있으면 그대로 두세요. 아래에 보이는 **Configure**는 누르지 않습니다. 메뉴를 변경할 권한이 없다면 저장소 관리자에게 요청하세요.
 
@@ -296,7 +300,7 @@ Builder가 알려 준 임시 검토 요청(Draft PR)을 엽니다. **Files chang
 
 [![Settings에서 Pages의 Source를 GitHub Actions로 선택](site/pages-check.svg)](site/pages-check.svg)
 
-> Public 실행은 `main`의 데이터 설명서가 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영되어야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
+> 세 환경 모두 `main`의 데모 설명서가 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영되어야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
 
 ---
 

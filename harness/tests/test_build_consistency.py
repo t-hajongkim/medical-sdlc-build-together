@@ -129,7 +129,7 @@ def test_public_demo_guidance():
                  "harness/build-protocol.md", "README.md", "instructions.md",
                  "instructions-build.md", "instructions-run.md"):
         text = _read_text(REPO_ROOT / path)
-        for rule in ("Public", "demo-postgres", "Private", "Pages"):
+        for rule in ("Public", "demo-postgres", "Private", "Internal", "Pages", "Artifact"):
             assert rule in text, (path, rule)
         for conflict in ("실습과 실데이터 모두 Private", "내 비공개 저장소", "Private 복사본에서만",
                          "01-02-create-private-repository.png", "run-07-private-artifact.png"):

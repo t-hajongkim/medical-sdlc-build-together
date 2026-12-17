@@ -118,7 +118,7 @@ def resume_comment(num: int, cid: str, *, change=False) -> dict:
         raise ValueError("원 Issue의 명시적인 범위 선택 댓글을 확인하세요.")
     actor = comment["user"]["login"]
     perm = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/collaborators/{actor}/permission"]))
-    if perm["permission"] not in {"write", "admin"}:
+    if perm["permission"] not in {"write", "maintain", "admin"}:
         raise ValueError("재개 요청자의 쓰기 권한을 확인하세요.")
     return comment
 

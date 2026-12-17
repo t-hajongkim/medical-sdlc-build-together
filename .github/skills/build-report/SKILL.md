@@ -24,6 +24,7 @@ description: STEP 06 승인된 집계와 평가 지표, 해석 한계를 연구�
    - 관측된 차이를 인과관계로 쓰지 않는다.
 4. **결과 전달 방식 (D-009):**
    - **GitHub Actions 아티팩트 묶음** 다운로드를 기본값으로 한다.
+   - Public·Private·Internal 모두 Pages가 꺼져 있으면 Artifact로 제공한다. 웹 게시 시 Public만 공개하고 Private·Internal은 접근 제한 GitHub Actions 방식인지 확인한다. 배포 성공 후에만 같은 저장소 안에서 링크를 안내한다.
    - Public 실습은 제공 `demo-postgres`만 사용하고 Build 마무리에서 Settings → Pages → Source: GitHub Actions를 안내한다. 사람이 결과 PR을 검토하고 반영한 후 그룹별 건수와 비율만 게시한다. 배포 성공 후 원 Issue에서 연구별 링크를 확인한다. PR, 로그와 Artifact에는 공개 논문과 허용 집계만 담는다. 개별 영상, 행, 점수와 민감정보 공개 및 AI 전송을 금지한다.
    - `Research run`의 임시 소개와 딥리서치를 구분한다. `Research report rebuild`가 갱신한 결과 PR에서 코드 검사와 별도 AI 의견을 확인한다. 최신 의견이 없으면 미검토다. 사람이 반영한 후 원 Issue에서 `research-report-<번호>`를 내려받고 압축을 풀어 `index.html`을 연다.
 

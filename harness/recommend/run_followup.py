@@ -136,7 +136,7 @@ def intent(body: str) -> str | None:
 
 
 def allowed(actor: str, owner: str, permission: str) -> bool:
-    return bool(owner) and actor.lower() == owner.lower() and permission in {"write", "admin"}
+    return bool(owner) and actor.lower() == owner.lower() and permission in {"write", "maintain", "admin"}
 
 
 def task(number: int, comment: int, body: str) -> dict:
@@ -176,14 +176,22 @@ def api(path: str, *, token: str = "", payload: dict | None = None) -> dict:
 DEMO_BLOB = "f99e64ed2e2b1e31558310d310030af3a7cb6ecf"
 
 
-def is_public_demo(root, project, read):
-    if project.get("private") is True and project.get("visibility") != "public":
-        return False
-    if (project.get("private") is not False or project.get("visibility") != "public"
+def requires_demo(root, project, read):
+    visibility = project.get("visibility")
+    if (visibility not in ("public", "private", "internal")
+            or project.get("private") is not (visibility != "public")
             or type(project.get("has_pages")) is not bool
-            or read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB):
-        raise ValueError("Public 실습은 공개 범위와 Pages 상태, main의 제공 데모를 확인해야 합니다.")
+            or (visibility == "internal" and project.get("owner", {}).get("type") != "Organization")):
+        raise ValueError("저장소 공개 범위와 Pages 상태를 확인하세요.")
+    if visibility == "private" and not project["has_pages"]:
+        return False
+    if read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB:
+        raise ValueError("main의 제공 데모가 확인되지 않습니다. 기관 자료는 Pages를 끈 Private에서만 사용하세요.")
     return True
+
+
+def is_public_demo(root, project, read):
+    return requires_demo(root, project, read) and project["visibility"] == "public"
 
 
 def public_pages(root, project, read):
@@ -196,16 +204,14 @@ def public_pages(root, project, read):
 
 
 def check_repository(root, read):
-    """실행 정책을 검사하고 Private 전용 포털 배포 가능 여부만 반환한다."""
+    """실행 정책을 검사하고 접근 제한 포털 배포 가능 여부만 반환한다."""
     project = read(root)
-    if project.get("private") is not True or project.get("visibility") == "public":
+    if project.get("visibility") == "public":
         public_pages(root, project, read)
         return False
-    if project.get("has_pages") is False:
+    requires_demo(root, project, read)
+    if not project["has_pages"]:
         return False
-    if (project.get("has_pages") is not True or
-            read(root + "/contents/data/data-source.json?ref=main").get("sha") != DEMO_BLOB):
-        raise ValueError("내장 합성 데모가 확인되지 않습니다. Pages를 끄세요.")
     site = read(root + "/pages")
     if site.get("public") is not False or site.get("build_type") != "workflow":
         raise ValueError("접근 제한 및 GitHub Actions 배포를 확인하거나 Pages를 끄세요.")
@@ -229,7 +235,7 @@ def checked_comment(event: dict, *, notify=True):
             not (issue["title"].startswith("[논문 분석 요청]") or any(x["name"] == "paper-analysis" for x in issue["labels"]))):
         raise ValueError("현재 열린 연구 요청이 아닙니다.")
     permission = api(f"repos/{repo}/collaborators/{actor}/permission")["permission"]
-    if permission not in {"admin", "write"}:
+    if permission not in {"admin", "maintain", "write"}:
         return
     if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
         raise RuntimeError("중복 위임 방지: 기존 작업을 확인한 뒤 새 댓글로 요청하세요.")

@@ -6,6 +6,8 @@ description: STEP 02 진료과별 학술지 매체와 연구 선제시 기준을
 # STEP 02 연구 선제시 구축 (Build Research)
 
 ## 목표
+개인·조직 Public/Private과 조직 Internal의 제공 데모는 같은 추천함을 사용한다. 접근 제한 Pages 주소는 저장소 밖으로 보내지 않는다. Pages가 없으면 추천함에서 직접 요청하고 결과는 Artifact로 받는다.
+
 우리 데이터 요약표(`research/analysis/_profile/data-profile.json`)와 진료과 학술지를 대조해 **수행 가능한 연구 후보(Candidate)를 수집하고 GATE 1 연구 요청을 받는 실행 틀**을 함께 만든다. (실제 논문 대량 수집은 Build 단계가 아니라 완성된 워크플로에서 실행한다.)
 
 ## 합의할 항목 (선택형 1질문)

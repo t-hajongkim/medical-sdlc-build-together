@@ -1,4 +1,7 @@
 """실행해도 되는지 판단 (core/gates.py): GATE 0, 사전 점검, setup-check 요약."""
+import shutil
+import subprocess
+
 import pytest
 import yaml
 
@@ -82,6 +85,34 @@ def test_gate0_workflow_checks_repository_permissions():
     assert "needs: check-access" in workflow
     assert "needs.check-access.outputs.allowed == 'true'" in workflow
     assert "github.event.issue.author_association" not in workflow
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js 필요")
+def test_gate0_checks_both_users_and_denies_lookup_failures():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/gate0-connect.yml").read_bytes())
+    script = workflow["jobs"]["check-access"]["steps"][0]["with"]["script"]
+    program = "async function check(context, github, core) {\n" + script + "\n}\n" + """
+const assert = require('node:assert/strict');
+async function run(author, sender) {
+  const context = {repo: {owner:'org', repo:'demo'}, payload: {
+    issue: {user:{login:'a'}, author_association:'CONTRIBUTOR'}, sender:{login:'b'}}};
+  const repos = {async getCollaboratorPermissionLevel({username}) {
+    const permission = {a:author, b:sender}[username];
+    if (!permission) throw Error('lookup failed');
+    return {data:{permission}};
+  }};
+  const outputs = {};
+  await check(context, {rest:{repos}}, {info(){}, setFailed(){}, setOutput(k,v){outputs[k]=v}});
+  return outputs.allowed;
+}
+(async () => {
+  for (const role of ['admin','maintain','write']) assert.equal(await run(role,role),'true');
+  assert.equal(await run('read','admin'),'false');
+  assert.equal(await run('write','read'),'false');
+  await assert.rejects(run('admin',null), /lookup failed/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([shutil.which("node")], input=program.encode(), check=True)
 
 
 def test_preflight_allows_demo_anywhere():
