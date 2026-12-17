@@ -124,7 +124,7 @@ def build(repo: str, folder: Path) -> list[int] | None:
         return None
     progress, pulls = atlas.progress(root, repo)
     studies = {s["number"]: s for s in progress}
-    papers = {p["id"]: p for _, _, batch in history for p in batch["candidates"]}
+    papers = atlas.add_readings(progress, history)
     folder.mkdir(exist_ok=False)
     numbers = results(repo, pulls, folder, studies, papers)
     cfg = probing.read(probing.CONFIG)

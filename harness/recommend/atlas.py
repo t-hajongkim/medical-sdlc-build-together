@@ -13,8 +13,8 @@ from urllib.parse import urlencode
 from harness.core.bundle import scan_for_identifiers
 from harness.core.scaffold import _collect_schedule
 from harness.core.paper_dive import validate_dive
-from harness.recommend import inbox, probing, result_review
-from harness.recommend.dive import sections, validate_sections
+from harness.recommend import inbox, paper_only, probing, result_review
+from harness.recommend.dive import LIMITED, sections, validate_sections
 from harness.recommend.papers import SPECIALTY_PRESETS, is_correction, _keys
 from harness.recommend.review import AXES
 from harness.recommend.run_followup import api, pages, check_repository, is_public_demo, DEMO_BLOB
@@ -118,7 +118,59 @@ def collection(root, pulls=(), rows=()):
     return info
 
 
-def stage(issue, prs, comments):
+def latest(runs):
+    return max(runs, key=lambda r: (r.get("run_started_at") or r["created_at"], r["id"]), default=None)
+
+
+def workflow_runs(root, repo, workflow):
+    path = f"{root}/actions/workflows/research-{workflow}.yml/runs?branch=main&per_page=100"
+    return [r for group in pages(path) for r in group["workflow_runs"]
+            if r["head_branch"] == "main" and (r.get("head_repository") or {}).get("full_name") == repo]
+
+
+def execution(issue, plan, runs):
+    matches = [r for r in runs if r["created_at"] >= plan["merged_at"] and (
+        (r["event"] == "push" and r["head_sha"] == plan["merge_commit_sha"]) or
+        (r["event"] == "workflow_dispatch" and r["display_title"] == f"Research run #{issue['number']}"))]
+    return latest(matches)
+
+
+def analysis_completed(root, run):
+    path = f"{root}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100"
+    for page in pages(path):
+        for job in page["jobs"]:
+            if job["name"] != "run":
+                continue
+            steps = job.get("steps", [])
+            return all(any(s["name"].startswith(prefix) and s["conclusion"] == "success" for s in steps)
+                       for prefix in ("STEP 04a ", "STEP 05 ")) and any(
+                s["name"].startswith(("STEP 04b ", "STEP 06 ", "한국어 GATE 3 ", "같은 실행의 공개 가능 데모 집계"))
+                and s["conclusion"] == "failure" for s in steps)
+    return False
+
+
+PLAN_MARKER = re.compile(r"^<!-- research-(?:plan-start|paper-start|paper-done|plan-result:attempt):(\d+):(\d+) -->")
+
+
+def plan_attempt(comments, runs):
+    marked = [(c, m.groups()) for c in comments if c["user"]["login"] == BOT
+              and (m := PLAN_MARKER.match(c["body"]))]
+    if not marked:
+        return None, comments
+    attempts = {key for _, key in marked}
+    run = latest(r for r in runs() if (str(r["id"]), str(r["run_attempt"])) in attempts)
+    if not run:
+        return None, []
+    return run, [c for c, key in marked if key == (str(run["id"]), str(run["run_attempt"]))]
+
+
+def stage(issue, prs, comments, run=None):
+    if issue["state"] == "closed":
+        if any(p["state"] == "open" for p in prs):
+            return "중단", "반영된 결과가 없습니다. 원 Issue를 다시 열고 이미 열린 PR의 검토를 이어가세요."
+        if any(p["merged_at"] and p["head"]["ref"].startswith("research/plan-") for p in prs):
+            return "중단", "반영된 결과가 없습니다. 원 Issue를 다시 열고 실패 안내와 실행 기록을 확인하세요. /retry는 분석부터 다시 실행합니다."
+        return "중단", "반영된 결과가 없습니다. 원 Issue를 다시 열고 계획 보류라면 기존 조건으로 /resume-approved, 실패라면 원인을 해결한 뒤 /retry 하세요."
     for pr in prs:
         if pr["state"] == "open":
             if pr["head"]["ref"].startswith("research/result-"):
@@ -126,17 +178,26 @@ def stage(issue, prs, comments):
             if pr["head"]["ref"].startswith("research/plan-"):
                 return "계획 검토", "승인 대기 · 계획 PR의 근거와 범위를 확인하고 동의할 때만 반영하세요."
             return "범위 변경 검토", "변경 부분을 검토하세요. 계획 승인은 별도입니다."
-    if issue["state"] == "closed":
-        return "종료", "반영 기록을 원 Issue에서 확인하세요."
     if any(p["merged_at"] and p["head"]["ref"].startswith("research/plan-") for p in prs):
+        if run:
+            if run["status"] != "completed":
+                return "실행 중", "승인한 계획의 실행이 끝날 때까지 기다리세요."
+            if run["conclusion"] == "success":
+                return "실행 종료", "반영된 결과가 없습니다. 실행 기록과 결과 PR을 확인하세요."
+            marker = (rf"### 연구 실행에 실패했습니다\r?\n<!-- research-run-failure:{run['id']}:"
+                      rf"{run['run_attempt']}:(verification|publication) -->(?:\r?\n|$)")
+            if run["conclusion"] == "failure":
+                for c in reversed(comments):
+                    if c["user"]["login"] == BOT and (failure := re.match(marker, c["body"])):
+                        step = "검증" if failure[1] == "verification" else "결과 게시"
+                        return "분석 완료 후 검증 보류", f"{step}에 실패했습니다. 원 Issue에서 중단 원인과 보존 집계 재사용 가능 여부를 확인하세요."
+            return "실행 실패", "원 Issue와 실행 기록에서 마지막 완료 단계와 필요한 조치를 확인하세요."
         for comment in reversed(comments):
             if comment["user"]["login"] != BOT:
                 continue
-            if comment["body"].startswith("### 연구 실행에 실패했습니다"):
-                return "실행 실패", "원 Issue에서 원인을 해결하고 /retry 로 다시 실행하세요."
-            if "연구 실행을 재시도합니다" in comment["body"]:
-                return "실행 재시도", "원 Issue에서 실행 기록을 확인하세요."
-        return "계획 반영", "원 Issue에서 본 분석의 실행 기록과 결과 PR을 확인하세요."
+            if comment["body"].strip() == "### 연구 실행에 실패했습니다":
+                return "실행 실패", "원 Issue에서 중단 원인과 필요한 조치를 확인하세요."
+        return "계획 반영", "본 분석 실행 대기 · 원 Issue에서 실행 기록을 확인하세요."
     for comment in reversed(comments):
         if comment["user"]["login"] != BOT:
             continue
@@ -150,10 +211,10 @@ def stage(issue, prs, comments):
                 return "딥리서치 실패", "원 Issue의 실행 기록에서 초록과 응답을 확인하고 원인을 해결한 뒤 /retry 하세요."
             if "중단:" in text:
                 return "중단", "원인을 해결한 뒤 원 Issue에서 /retry 하세요."
-        if text.startswith("공개 논문 딥리서치 완료"):
+        if text.startswith(("<!-- research-paper-done:", "공개 논문 딥리서치 완료")):
             return "해설 완료", "원 Issue에서 논문 해설과 계획 PR을 확인하세요."
-        if text.startswith("사전 조사 통과"):
-            return "논문 해설 중", "공개 논문 근거 검증을 기다리세요."
+        if text.startswith(("<!-- research-paper-start:", "사전 조사 통과")):
+            return "딥리서치 중", "공개 논문 근거 검증을 기다리세요."
         if text.startswith("<!-- research-plan-start:"):
             return "사전 조사 중", "승인 범위 확인을 기다리세요."
     return "요청 접수", "원 Issue에서 실행 기록을 확인하세요."
@@ -239,21 +300,86 @@ def render_final(number, data):
     return render({"studies": [{"number": number, "result": data}]}, offline=True)
 
 
-def progress(root, repo):
+def add_readings(studies, history):
+    papers = {p["id"]: p for _, _, batch in history for p in batch["candidates"]}
+    for study in studies:
+        if "planPr" not in study:
+            continue
+        n = study["number"]
+        base = Path("research/analysis") / str(n)
+        probing.verify_merge(base, n, historical=True)
+        plan = probing.read(base / "plan.json")
+        probing.check(plan, "plan")
+        probe = probing.read(base / "probing.json")
+        if "public_paper" not in probe:
+            continue
+        paper = papers[plan["reference_paper"]]
+        if (plan["issue_number"] != n or probe["answer"]["id"] != paper["id"]
+                or probe["answer"]["url"] != paper["url"] or not probing.public_reference(paper["id"], paper["url"])
+                or not (paper.get("abstract") or "").strip()):
+            raise ValueError("계획과 공개 논문이 일치하지 않습니다.")
+        public = {k: paper[k] for k in ("id", "title", "url", "abstract")}
+        output = probe["public_paper"]
+        source = paper_only.abstract_only(public) if output["scope"] == LIMITED else None
+        doc = paper_only.validate(public, output, n, approved=True, source=source)
+        study["reading"] = clean({"title": paper["title"], "url": paper["url"], "scope": doc["scope"],
+                                  "authors": paper.get("authors") or [], "venue": paper.get("venue"),
+                                  "year": paper.get("year"), "sources": [], "sections": sections(doc),
+                                  "critique": doc.get("critique")})
+    return papers
+
+
+def progress(root, repo, *, require_demo=True):
     studies = []
     pulls = [p for page in pages(f"{root}/pulls?state=all&base=main&per_page=100") for p in page
              if (p["head"].get("repo") or {}).get("full_name") == repo]
+    runs = {}
+
+    def history(workflow):
+        if workflow not in runs:
+            runs[workflow] = workflow_runs(root, repo, workflow)
+        return runs[workflow]
+
+    requests = {}
+    for pr in pulls:
+        match = re.fullmatch(r"research/(?:plan-([1-9]\d*)-\d+-\d+|result-([1-9]\d*)-\d+)", pr["head"]["ref"])
+        if match and pr["user"]["login"] == BOT:
+            requests.setdefault(int(match[1] or match[2]), []).append(pr)
     for page in pages(f"{root}/issues?state=all&per_page=100"):
         for issue in page:
-            if "pull_request" in issue or not (issue["title"].startswith("[논문 분석 요청]") or
+            n = issue["number"]
+            if "pull_request" in issue or not (n in requests or issue["title"].startswith("[논문 분석 요청]") or
                     any(label["name"] == "paper-analysis" for label in issue["labels"])):
                 continue
-            n = issue["number"]
-            linked = [p for p in pulls if p["title"].startswith(f"[Build #{n}:") or
-                      (p["user"]["login"] == BOT and re.fullmatch(rf"research/(plan|result)-{n}-[\d-]+", p["head"]["ref"]))]
-            comments = [c for group in pages(f"{root}/issues/{n}/comments?per_page=100") for c in group]
-            status, action = stage(issue, linked, comments)
-            studies.append({"number": n, "status": status, "next": action, "prs": [p["number"] for p in linked]})
+            linked = requests.get(n, []) + [p for p in pulls if probing.BUILD.fullmatch(p["title"])
+                                             and p["title"].startswith(f"[Build #{n}:")
+                                             and not p["head"]["ref"].startswith(("research/plan-", "research/result-"))]
+            comments = [c for group in pages(f"{root}/issues/{n}/comments?per_page=100") for c in group
+                        if c["user"]["login"] == BOT and c.get("created_at") == c.get("updated_at")]
+            study = {"number": n, "prs": [p["number"] for p in linked]}
+            run = None
+            plans = [p for p in requests.get(n, []) if p["merged_at"] and p["head"]["ref"].startswith("research/plan-")]
+            if plans:
+                sha = git("log", "--first-parent", "-1", "--format=%H", "--", f"research/analysis/{n}/plan.json")
+                plan, = [p for p in plans if p["merge_commit_sha"] == sha]
+                probing.approval(api(f"{root}/pulls/{plan['number']}"), sha, n, repo)
+                if require_demo and git("rev-parse", f"{sha}:data/data-source.json") != DEMO_BLOB:
+                    raise ValueError("계획 반영 시점의 제공 데모를 확인하세요.")
+                study["planPr"] = plan["number"]
+                run = execution(issue, plan, history("run"))
+            else:
+                run, comments = plan_attempt(comments, lambda: history("plan"))
+            if run:
+                study["run"] = run["id"]
+            status, action = stage(issue, linked, comments, run)
+            if (status == "실행 실패" and run and run["conclusion"] == "failure"
+                    and analysis_completed(root, run)):
+                status, action = "분석 완료 후 검증 보류", "검증 또는 게시 단계에서 중단했습니다. 실행 기록과 기존 결과 PR을 확인하세요."
+            if (not plans and run and run["status"] == "completed"
+                    and status in ("사전 조사 중", "딥리서치 중", "해설 완료")):
+                status, action = "중단", "계획 실행이 끝났습니다. 원 Issue와 실행 기록에서 계획 PR과 중단 사유를 확인한 뒤 필요하면 /retry 하세요."
+            study.update(status=status, next=action)
+            studies.append(study)
     return studies, pulls
 
 
@@ -267,7 +393,7 @@ def snapshot(repo):
         history = git("log", "--first-parent", "--format=%H", "--", "data/data-source.json").splitlines()
         if not demo or not history or any(git("rev-parse", f"{rev}:data/data-source.json") != DEMO_BLOB for rev in history):
             raise ValueError("합성 전용 이력이 아닙니다. Pages를 끄고 비공개 파일을 사용하세요.")
-    studies, pulls = progress(root, repo)
+    studies, pulls = progress(root, repo, require_demo=restricted)
     for study in studies:
         n = study["number"]
         for p in pulls:
@@ -277,7 +403,10 @@ def snapshot(repo):
                     study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.",
                                  result=reviewed_result(root, n, pr))
                 break
-    rows = candidates(inbox.batches(), url)
+    history = list(inbox.batches())
+    if demo:
+        add_readings(studies, history)
+    rows = candidates(history, url)
     return {"repo": url, "restricted": restricted, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "papers": rows, "studies": studies, "collection": collection(root, pulls, rows),
             "environment": {"자료": "제공 데모" if demo else "비공개 자료 · 외부 게시 금지",

@@ -7,8 +7,17 @@ const github=`<div class="tools">${link(repo,'GitHub 저장소')}${link(repo+'/i
 const notice=(collection.published?`<strong>${esc(collection.published)}</strong>`:'')+
   `<p class="copy">${esc(collection.message)}　${link(repo+'/actions/'+(collection.run?'runs/'+collection.run:'workflows/research-collect.yml'),'수집 기록 ↗')}</p>`;
 const options=key=>[...new Set(papers.map(p=>p[key]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');
-const refs=s=>`<div class="tools">${link(`${repo}/issues/${s.number}`,`Issue #${s.number}`)} ${s.prs.map(n=>link(`${repo}/pull/${n}`,`PR #${n}`)).join(' ')}</div>`;
-const jump=s=>s.result?`<button class="text" data-study="${done.indexOf(s)}" data-page="0">연구 요약 →</button>`:link(`${repo}/issues/${s.number}`,'원 Issue 열기 →');
+const refs=s=>`<div class="tools">${link(`${repo}/issues/${s.number}`,`Issue #${s.number}`)} ${s.prs.map(n=>link(`${repo}/pull/${n}`,`${n===s.planPr?'계획 승인 ':''}PR #${n}`)).join(' ')}
+  ${s.run?link(`${repo}/actions/runs/${s.run}`,'실행 기록'):''}</div>`;
+const jump=s=>`<div class="tools">${s.reading?`<button class="text" data-reading="${s.number}" data-page="-5">승인된 논문 해설 →</button>`:''}
+  ${s.result?`<button class="text" data-study="${done.indexOf(s)}" data-page="0">연구 요약 →</button>`:link(`${repo}/issues/${s.number}`,'원 Issue 열기 →')}</div>`;
+let selectedPaper;
+function reading(){
+  const s=selectedPaper;
+  return box(`연구 #${s.number}　/　${s.status}`,refs(s)+lines(['GATE 2에서 승인한 공개 논문 해설입니다. 아래 성능 수치는 논문에서 보고한 값이며 우리 분석 결과가 아닙니다.',s.next])+
+    (s.result?`<button class="primary" data-study="${done.indexOf(s)}" data-page="0">반영된 연구 결과 →</button>`:button('연구 진행 보기 →',-3)))+
+    deep(s.reading,false);
+}
 function search(){
   const q=$('query').value.trim().toLowerCase(), day=$('date').value, field=$('field').value;
   const hits=papers.filter(p=>(!day||day===p.date)&&(!field||field===p.field)&&
@@ -28,13 +37,13 @@ function search(){
     '<p>조건에 맞는 논문이 없습니다.</p>';
 }
 function overview(){
-  const open=studies.filter(s=>!s.result&&s.status!=='종료');
+  const open=studies.filter(s=>!s.result);
   const waiting=open.filter(s=>s.status.endsWith('검토')).length;
-  const held=open.filter(s=>['보류','권한 부족','중단'].includes(s.status)||s.status.includes('실패')).length;
+  const held=open.filter(s=>['권한 부족','중단','실행 종료'].includes(s.status)||/보류|실패/.test(s.status)).length;
   return `<h1>전체 연구 현황</h1>${notice}`+
     metrics([['전체 분석 요청 가능',papers.filter(p=>p.request).length,`참고용 ${papers.filter(p=>!p.request).length}편`],['진행 중',open.length-waiting-held],['승인 대기',waiting,`보류 또는 실패 ${held}건`],['게시 완료',done.length]])+
     box('내 연구',(studies.map(s=>`<div class="row line"><div><small>연구 #${s.number}　/　${esc(s.status)}</small>
-      <h3>${esc(s.result?.title??s.next)}</h3></div>${jump(s)}</div>`).join('')||'<p class="copy">등록된 연구 요청이 없습니다.</p>')+
+      <h3>${esc(s.result?.title??s.reading?.title??s.next)}</h3>${s.reading&&!s.result?lines([s.next]):''}</div>${jump(s)}</div>`).join('')||'<p class="copy">등록된 연구 요청이 없습니다.</p>')+
       button('추천 논문 탐색 →',-2,'primary'));
 }
 function library(){
@@ -59,8 +68,12 @@ portal={
   nav(page,results){
     return pages.map((t,j)=>(j===3?results:'')+button(icon(paths[j])+t,-1-j,page===-1-j?'on':'')).join('');
   },
-  view:page=>[overview,library,historyView,settings][-page-1](),
+  view:page=>[overview,library,historyView,settings,reading][-page-1](),
   bind(page){
+    document.querySelectorAll('[data-reading]').forEach(b=>b.onclick=()=>{
+      selectedPaper=studies.find(s=>s.number===Number(b.dataset.reading));
+      history.replaceState(null,'',`#paper-${selectedPaper.number}`);
+    });
     $('tools').insertAdjacentHTML('afterbegin',github+(page>=0&&done.length?refs(done[$('study').value]):''));
     if(page===-2){
       $('query').oninput=$('date').onchange=$('field').onchange=search;
@@ -71,6 +84,8 @@ portal={
 document.title='Research Atlas | Medical SDLC';
 document.querySelector('.demo').textContent=data.preview?'합성 미리보기':data.public?'공개 데모':'비공개 실습';
 portal.start=()=>{
+  selectedPaper=studies.find(s=>s.reading&&location.hash===`#paper-${s.number}`);
+  if(selectedPaper)return -5;
   const selected=done.findIndex(s=>location.hash===`#study-${s.number}`);
   if(selected>=0){$('study').value=selected;return 0}
   return location.hash==='#papers'?-2:-1;

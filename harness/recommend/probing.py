@@ -426,6 +426,11 @@ def main() -> None:
         report(request, plan, meta, answer)
         if conflicting_group(request) or answer["feasibility"] not in ("수행 가능", "부분 가능"):
             raise ValueError("승인 분석을 수행할 수 없습니다.")
+        if os.environ.get("GITHUB_OUTPUT"):
+            from harness.recommend.result_gate import approval_digest
+
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                print(f"approved_inputs={approval_digest(base)}", file=out)
         return
     resume = os.environ.get("RESUME_COMMENT", "")
     if os.environ.get("ACTION") == "retry":

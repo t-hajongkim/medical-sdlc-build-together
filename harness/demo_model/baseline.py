@@ -143,6 +143,11 @@ def run_demo_baseline(
                 "metrics": _compute_metrics(sub_y, [majority_pred] * len(sub_y)),
             })
 
+    return baseline_result(conditions, executed_at, issue_number, study_id)
+
+
+def baseline_result(conditions: list[dict], executed_at: str | None, issue_number: int | None = None,
+                    study_id: str | None = None) -> dict:
     result = {
         "executed_at": executed_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "completed",

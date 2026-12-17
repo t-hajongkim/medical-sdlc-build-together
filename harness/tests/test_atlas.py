@@ -128,6 +128,109 @@ def test_approved_result_only_and_hold():
     assert not atlas.approved(pr, "o/r", 80)
 
 
+def test_plan_markers_follow_live_attempt_not_stale_comments(monkeypatch):
+    issue = {"number": 8, "title": "[논문 분석 요청] HIDDEN", "state": "open"}
+    bot = {"login": atlas.BOT}
+    comments = [{"user": bot, "body": f"<!-- research-{key}:100:{attempt} -->\nHIDDEN"}
+                for key, attempt in (("plan-start", 2), ("paper-start", 1))]
+    run = {"id": 100, "run_attempt": 2, "status": "in_progress", "head_branch": "main",
+           "head_repository": {"full_name": "o/r"}, "created_at": "2026-12-15"}
+
+    def pages(path):
+        if "workflows/" in path:
+            return [{"workflow_runs": [run]}]
+        return [[issue]] if "/issues?" in path else [comments] if "/comments?" in path else [[]]
+
+    monkeypatch.setattr(atlas, "pages", pages)
+    assert atlas.progress("repos/o/r", "o/r")[0][0]["status"] == "사전 조사 중"
+    comments.append({"user": bot, "body": "<!-- research-paper-start:100:2 -->\nHIDDEN"})
+    assert atlas.progress("repos/o/r", "o/r")[0][0]["status"] == "딥리서치 중"
+    run.update(status="completed", conclusion="cancelled")
+    assert atlas.progress("repos/o/r", "o/r")[0][0]["status"] == "중단"
+
+
+def test_execution_requires_matching_run_and_attempt():
+    issue = {"number": 8, "state": "open"}
+    plan = {"head": {"ref": "research/plan-8-21-1"}, "state": "closed",
+            "merged_at": "2026-12-13", "merge_commit_sha": "approved"}
+    run = {"event": "push", "head_sha": "approved", "id": 22, "run_attempt": 1,
+           "created_at": "2026-12-14", "status": "completed", "conclusion": "failure"}
+    comment = {"user": {"login": atlas.BOT}, "body": "### 연구 실행에 실패했습니다\n"
+               "<!-- research-run-failure:22:1:verification -->\nHIDDEN"}
+    assert atlas.execution(issue, plan, [run | {"head_sha": "other"}]) is None
+    manual = run | {"event": "workflow_dispatch", "display_title": "Research run #8", "id": 23,
+                    "created_at": "2026-12-15", "status": "in_progress", "conclusion": None}
+    assert atlas.execution(issue, plan, [manual, run]) == manual
+    assert atlas.execution(issue, plan, [manual | {"display_title": "Research run #80"}]) is None
+    assert atlas.stage(issue, [plan], [comment], run)[0] == "분석 완료 후 검증 보류"
+    publication = comment | {"body": comment["body"].replace("verification", "publication")}
+    assert "결과 게시" in atlas.stage(issue, [plan], [publication], run)[1]
+    assert atlas.stage(issue, [plan], [comment], manual)[0] == "실행 중"
+    assert atlas.stage(issue, [plan], [comment], run | {"run_attempt": 2})[0] == "실행 실패"
+    assert atlas.stage(issue, [plan], [comment | {"user": {"login": "other"}}], run)[0] == "실행 실패"
+    assert atlas.stage(issue | {"state": "closed"}, [plan], [comment], run)[0] == "중단"
+
+
+def test_legacy_failure_requires_successful_query_and_model_in_same_attempt(monkeypatch):
+    run = {"id": 22, "run_attempt": 2}
+    steps = [{"name": name, "conclusion": "success"} for name in ("STEP 04a 승인 쿼리", "STEP 05 고정 모델")]
+    steps.append({"name": "한국어 GATE 3 PR 본문 생성 및 Issue 안내 댓글", "conclusion": "failure"})
+
+    def pages(path):
+        assert "/runs/22/attempts/2/jobs?" in path
+        return [{"jobs": [{"name": "run", "steps": steps}]}]
+
+    monkeypatch.setattr(atlas, "pages", pages)
+    assert atlas.analysis_completed("repos/o/r", run)
+    steps[1]["conclusion"] = "skipped"
+    assert not atlas.analysis_completed("repos/o/r", run)
+
+
+def test_gate2_paper_only_survives_closed_issue(tmp_path, monkeypatch):
+    from harness.tests.test_paper_dive import critique
+    from harness.recommend import public_site
+
+    demo_snapshot(tmp_path, monkeypatch)
+    repo = "example/demo"
+    history = atlas.inbox.batches()
+    paper = history[0][2]["candidates"][0]
+    paper["abstract"] = "We studied radiographs grouped by patient age."
+    atlas.probing.save(Path("research/recommended/2026-12-16/candidates.json"), history[0][2])
+    output = {"id": paper["id"], "url": paper["url"], "scope": "초록 기반 제한 분석",
+              "critique": critique(paper["abstract"]), "evidence": paper["abstract"],
+              "eli5": _ai_dive()["eli5"], "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"}
+    probe = {"answer": {"url": paper["url"], "id": paper["id"], "reason": "HIDDEN"},
+             "basis": {"question": "HIDDEN"}, "public_paper": output}
+    path = Path("research/analysis/8/probing.json")
+    atlas.probing.save(path, probe)
+    pr = atlas.api("repos/example/demo/pulls/9")
+    plan = pr | {"head": pr["head"] | {"ref": "research/plan-8-21-1"}, "changed_files": 2, "merged": True}
+    issue = {"number": 8, "state": "closed", "title": "[논문 분석 요청] HIDDEN"}
+    monkeypatch.setattr(atlas.inbox, "batches", lambda *, verified: history)
+    def pages(path):
+        if "workflows/" in path:
+            return [{"workflow_runs": []}]
+        return [[plan]] if "/pulls?" in path else [[issue]] if "/issues?" in path else [[]]
+    monkeypatch.setattr(atlas, "pages", pages)
+    monkeypatch.setattr(atlas, "api", lambda p: plan if "/pulls/" in p else {"workflow_runs": []})
+    monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
+    verified = []
+    monkeypatch.setattr(atlas.probing, "verify_merge", lambda base, n, *, historical: verified.append((n, historical)))
+    folder = tmp_path / "gate2"
+    assert public_site.build(repo, folder) == [] and verified == [(8, True)]
+    html = (folder / "index.html").read_text(encoding="utf-8")
+    study, = json.loads(html.split('id="data">')[1].split('</script>')[0])["studies"]
+    assert study["status"] == "중단" and "/retry" in study["next"]
+    assert "result" not in study and not (folder / "studies").exists() and "HIDDEN" not in html
+    assert study["reading"]["critique"] == output["critique"] and len(study["reading"]["sections"]) == 7
+    atlas.probing.save(path, probe | {"public_paper": output | {"evidence": "Evidence outside the approved abstract"}})
+    with pytest.raises(ValueError):
+        public_site.build(repo, tmp_path / "mismatch")
+    plan["merged_by"] = {"type": "Bot"}
+    with pytest.raises(ValueError):
+        public_site.build(repo, tmp_path / "unapproved")
+
+
 @pytest.mark.parametrize("step,status,expected", [
     ("신규 후보 없음", "success", "신규 후보 없음"),
     ("공개 논문 수집과 중복 제외", "failure", "검색 실패"),
@@ -184,6 +287,8 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert "pull_request" in report[True] and "merged" in report["jobs"]["final"]["if"]
     assert "github.event.repository.private" not in report["jobs"]["final"]["if"]
     assert {"Candidate CI resume", "Research collect"} <= set(wf[True]["workflow_run"]["workflows"])
+    assert {"선택 논문 AI 사전 조사", "공개 논문 딥리서치", "Research run"} <= set(wf[True]["workflow_run"]["workflows"])
+    assert {"in_progress", "completed"} <= set(wf[True]["workflow_run"]["types"])
     assert "research/recommended/**" in wf[True]["push"]["paths"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]

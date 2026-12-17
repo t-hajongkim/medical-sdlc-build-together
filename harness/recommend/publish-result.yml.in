@@ -1,0 +1,43 @@
+  publish:
+    needs: [resolve, run]
+    if: github.event.repository.private == false && needs.run.result == 'success'
+    concurrency:
+      group: research-run-${{ needs.resolve.outputs.issue_num }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      pages: read
+      actions: write
+    outputs:
+      pr_number: ${{ steps.report.outputs.pr_number }}
+      result_sha: ${{ steps.report.outputs.result_sha }}
+    env:
+      ISSUE_NUM: ${{ needs.resolve.outputs.issue_num }}
+      APPROVED_INPUTS: ${{ needs.resolve.outputs.approved_inputs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: 원 실행의 승인과 보존 집계 재검증
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAYLOAD: ${{ needs.run.outputs.payload }}
+          DIGEST: ${{ needs.run.outputs.digest }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if ! [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ ]] || [ -z "$APPROVED_INPUTS" ] || [ -z "$PAYLOAD" ] || [ -z "$DIGEST" ]; then
+            echo 'GATE_ERROR=CHECKPOINT: 선행 작업 출력 누락' >> "$GITHUB_ENV"
+            echo '::error::보존 집계를 확인할 수 없습니다. 기존 PR 확인 후 Research run을 새로 실행하세요.'
+            exit 1
+          fi
+          pip install -q -r requirements.txt
+          python -m harness.recommend.result_gate start
+          python -m harness.recommend.run_followup policy
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM" > "$RUNNER_TEMP/issue.json"
+          python -m harness.recommend.probing verify "$ISSUE_NUM"
+          python -m harness.recommend.result_gate restore

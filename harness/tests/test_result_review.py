@@ -1,4 +1,6 @@
+import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -8,6 +10,151 @@ import yaml
 from harness.recommend import result_review as review
 from harness.core.pr_report import result_pr_body
 from harness.recommend.scaffold import scaffold_workflows
+
+
+def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypatch):
+    from harness.recommend import result_gate as gate
+    from harness.recommend.scaffold import standard_run
+    from harness.core.bundle import scan_for_identifiers
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ISSUE_NUM", "8")
+    monkeypatch.setenv("GITHUB_ENV", str(tmp_path / "env"))
+    base = Path("research/analysis/8")
+    base.mkdir(parents=True)
+    query = Path("research/queries/demo_cohort_by_sex.sql")
+    query.parent.mkdir()
+    query.write_text("SELECT 1")
+    cfg = {"query_name": query.stem, "fixed_model": {"name": "none", "target": "none"}}
+    review.save(review.CONFIG, cfg)
+    history = Path("research/recommended/2026-01-01")
+    history.mkdir(parents=True)
+    paper = {"id": "pubmed:123", "url": "https://pubmed.ncbi.nlm.nih.gov/123/", "title": "Demo", "abstract": "Public study"}
+    review.save(history / "candidates.json", {"candidates": [paper]})
+    review.save(base / "plan.json", {"issue_number": 8, "reference_paper": paper["id"]})
+    review.save(base / "analysis.json", {"query_results": [{"query_name": query.stem}]})
+    digest = next(h for i in range(100000) if scan_for_identifiers(h := hashlib.sha256(str(i).encode()).hexdigest()))
+    basis = {"request_hash": digest, "issue_hash": digest, "inputs": {"research/config.json": digest}}
+    probe = {"basis": basis, "answer": {"url": paper["url"]}}
+    path = base / "probing.json"
+    review.save(path, probe)
+    assert scan_for_identifiers(path.read_text())
+    monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
+    jobs = yaml.safe_load(standard_run(cfg))["jobs"]
+    code = next(s["run"] for s in jobs["publish"]["steps"] if s.get("id") == "checks")
+    exec(code.split("<<'PY'\n")[1].rsplit("\nPY", 1)[0], {})
+    assert review.read(base / "verification.json")["passed"]
+    review.save(path, probe | {"basis": basis | {"request_hash": "a" * 64}})
+    with pytest.raises(ValueError, match="BINDING"):
+        gate.privacy_scan(base)
+    for field in ("question", "other"):
+        review.save(path, probe | {"basis": basis | {field: digest}})
+        monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
+        with pytest.raises(ValueError, match="PRIVACY"):
+            gate.privacy_scan(base)
+    review.save(path, probe | {"answer": {"url": paper["url"], "visual": "a@example.org"}})
+    monkeypatch.setenv("APPROVED_INPUTS", gate.approval_digest(base))
+    with pytest.raises(ValueError, match="PRIVACY"):
+        gate.privacy_scan(base)
+    assert "a@example.org" not in (tmp_path / "env").read_text() and digest not in (tmp_path / "env").read_text()
+
+
+def test_public_resume_revalidates_same_run_only(tmp_path, monkeypatch):
+    from harness.recommend import result_gate as gate
+    from harness.demo_model import baseline
+    from harness.recommend.scaffold import standard_run
+
+    monkeypatch.chdir(tmp_path)
+    for name, value in {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "22", "GITHUB_SHA": "a" * 40,
+                        "ISSUE_NUM": "8", "GITHUB_ENV": "env"}.items():
+        monkeypatch.setenv(name, value)
+    base = Path("research/analysis/8")
+    base.mkdir(parents=True)
+    cfg = {"query_name": "demo_cohort_by_sex", "fixed_model": {"name": baseline.MODEL_NAME, "target": "github-actions-cpu"}}
+    review.save(review.CONFIG, cfg)
+    plan = {"issue_number": 8, "reference_paper": "pubmed:123", "comparisons": [{"column": "sex", "values": ["F", "M"]}],
+            "planned_model": {"name": baseline.MODEL_NAME, "runtime": "github-actions-cpu", "is_substitute": True}}
+    review.save(base / "plan.json", plan)
+    review.save(base / "probing.json", {"answer": {"url": "https://pubmed.ncbi.nlm.nih.gov/123/"}})
+    data = {"generated": "2026-12-17T01:00:00+00:00", "executed": "2026-12-17T01:00:01+00:00",
+            "rows": [{"comparison_group": "F", "n_records": 4}],
+            "conditions": [{"name": name, "n_records": n, "metrics": dict.fromkeys(review.METRICS, 0.5 if n else None)}
+                           for name, n in (("전체", 4), ("sex=F", 4), ("sex=M", 0))]}
+    docs = gate.expand(plan, data)
+    for key, doc in docs.items():
+        review.save(base / key, doc)
+    saved, digest = gate.pack(base)
+    assert gate.unpack(base, saved, digest) == docs
+    with pytest.raises(ValueError, match="MODEL"):
+        gate.validated(base, data | {"conditions": data["conditions"][:1]})
+    for name in ("GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_REPOSITORY"):
+        with monkeypatch.context() as m:
+            m.setenv(name, "changed")
+            with pytest.raises(ValueError, match="CHECKPOINT"):
+                gate.unpack(base, saved, digest)
+    for payload in ("", saved + "x"):
+        with pytest.raises(ValueError, match="CHECKPOINT"):
+            gate.unpack(base, payload, digest)
+    for change in ({"query_results": [{"rows": [{"score": 0.2}]}]}, {"verdict_reason": "임의 문구"}):
+        review.save(base / "analysis.json", docs["analysis.json"] | change)
+        with pytest.raises(ValueError):
+            gate.pack(base)
+    jobs = yaml.safe_load(standard_run(cfg))["jobs"]
+    assert "fetch-data" not in str(jobs["publish"]) and "upload-artifact" not in str(jobs["publish"])
+    assert "probing verify" in str(jobs["publish"]) and "result_gate restore" in str(jobs["publish"])
+    assert "result_review check-public" in str(jobs["publish"])
+    assert "자동으로 한 번 다시 시도" not in str(jobs)
+    assert "Re-run failed jobs" in str(jobs["publish"])
+
+
+def test_failure_comment_distinguishes_missing_outputs_and_deduplicates(tmp_path):
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash 필요")
+    script = Path("harness/recommend/result-failure.sh").read_text(encoding="utf-8")
+    shell = """
+set -e
+RUNNER_TEMP=. GITHUB_RUN_ID=22 GITHUB_RUN_ATTEMPT=2 FAIL_ISSUE=8
+ANALYZED=true RECOVERABLE=true
+gh() {
+  if [ "$1" = api ]; then
+    if [ -f posted ]; then sed -n '2p' posted; fi
+  else
+    cat failure.md >> posted
+  fi
+}
+"""
+    for i, error in enumerate(("", "CHECKPOINT: missing")):
+        for _ in range(2):
+            subprocess.run([bash, "-e"], cwd=tmp_path, check=True,
+                           input=(shell + f"GATE_ERROR='{error}'\n" + script).encode())
+        text = (tmp_path / "posted").read_text(encoding="utf-8")
+        assert text.count("research-run-failure:22:2:verification") == 1
+        assert ("Re-run failed jobs" in text) == (i == 0)
+        assert "/retry" not in text and "Research run" in text
+        (tmp_path / "posted").unlink()
+
+
+def test_publication_rechecks_main_issue_and_existing_pr(monkeypatch, tmp_path):
+    from harness.recommend import result_gate as gate
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    monkeypatch.setenv("GITHUB_ENV", "env")
+    ref, issue, prs = {"object": {"sha": "a" * 40}}, {"state": "open"}, []
+    monkeypatch.setattr(gate.run_followup, "api", lambda p: issue if p.endswith("/issues/8") else ref)
+    monkeypatch.setattr(gate.run_followup, "pages", lambda p: [prs])
+    gate.available("8", start=True)
+    prs.append({"head": {"ref": "research/result-8-23", "repo": {"full_name": "o/r"}}})
+    with pytest.raises(ValueError, match="EXISTING"):
+        gate.available("8", start=False)
+    issue["state"] = "closed"
+    with pytest.raises(ValueError, match="ISSUE"):
+        gate.available("8", start=False)
+    ref["object"]["sha"] = "b" * 40
+    with pytest.raises(ValueError, match="VERSION"):
+        gate.available("8", start=False)
 
 
 @pytest.fixture

@@ -52,7 +52,7 @@ function criticalNotes(c,i){
   return '<h3>논문에서 보고한 비교</h3>'+results+refs+line('AI 해석',c.interpretation)+
     line('리뷰어 관점의 위험과 혼란변수 (AI 의견)',c.risk)+line('추가 검증 제안',c.experiment)+line('종합 평가',c.assessment);
 }
-function deep(r){
+function deep(r,withResults=true){
   const jump=['요약','핵심 목표','흐름도','단계별 설명','방법 비교','논문 결과','마무리'];
   const parts=r.sections.map(([title,items],i)=>{
     let body=lines(items), style='';
@@ -75,7 +75,7 @@ function deep(r){
   return `<div class="paperView"><div class="eyebrow">선택 논문 딥리서치　 /　 ${link(r.url,'원문 / 서지 ↗')}</div>
     <h1>${esc(r.title)}</h1><p class="copy">근거 범위: ${esc(r.scope)}${r.critique?'　/　근거를 펼치면 원문 발췌를 볼 수 있습니다.':''}</p>
     <div class="jump">${jump.map((t,i)=>`<a href="#part${i}">${i}　${t}</a>`).join('')}</div>${parts}
-    <div class="rule">${source(r)}</div><div class="row rule">${button('우리 데이터 분석 결과 보기 →',3,'primary')}${button('논문과 결과 비교 →',4)}<a href="#body">맨 위로 ↑</a></div></div>`;
+    <div class="rule">${source(r)}</div><div class="row rule">${withResults?button('우리 데이터 분석 결과 보기 →',3,'primary')+button('논문과 결과 비교 →',4):''}<a href="#body">맨 위로 ↑</a></div></div>`;
 }
 
 function analysis(r,total,model){
@@ -152,6 +152,7 @@ function saveTable(){
 }
 function show(page){
   current=page;
+  $('study').hidden=!done.length||page===-5;
   $('menu').setAttribute('aria-expanded','false');
   $('nav').classList.remove('open');
   const results=button(icon('M3 3v18h18M8 16v-5m5 5V5m5 11V8')+'연구 결과',0,page>=0?'on':'')+
@@ -176,7 +177,7 @@ document.addEventListener('click',event=>{
   if(b.dataset.mode){
     if(b.dataset.mode==='expert')expert=Number(b.dataset.index);
     else counts=Number(b.dataset.index);
-    $('body').innerHTML=report(current);
+    $('body').innerHTML=current<0?portal.view(current):report(current);
     document.querySelector('.seg .on').focus({preventScroll:true});
   }
 });

@@ -181,13 +181,22 @@ def snapshot(issue: str, number: str, sha: str) -> tuple[dict, str]:
 
 def checked_evidence(issue, plan, probe, analysis, execution, verification):
     for name, doc in (("plan", plan), ("analysis", analysis), ("execution-result", execution), ("verification", verification)):
-        check(doc, name)
+        try:
+            check(doc, name)
+        except ValueError as exc:
+            raise ValueError(f"SCHEMA: {name}.json 양식 불일치") from exc
+    for item in verification["checks"]:
+        if item["passed"] is not True:
+            reason = {"v-privacy": "PRIVACY: verification.json 식별 정보 검사",
+                      "v-scope": "SCOPE: analysis.json 승인 조회",
+                      "v-dense": "MODEL: execution-result.json 모델 평가"}
+            raise ValueError(reason.get(item["id"], "CHECK: verification.json 코드 검사 실패"))
     if (any(doc["issue_number"] != int(issue) for doc in (plan, analysis, verification))
             or execution.get("issue_number", int(issue)) != int(issue)
-            or verification["passed"] is not True or any(c["passed"] is not True for c in verification["checks"])
+            or verification["passed"] is not True or verification["blocking_issues"]
             or verification["target_file"] != f"research/analysis/{issue}/analysis.json"
             or analysis["query_results"][0]["query_name"] != read(CONFIG)["query_name"]):
-        raise ValueError("코드 검사 또는 승인 조회가 일치하지 않습니다.")
+        raise ValueError("SCOPE: verification.json 검사 또는 analysis.json 승인 조회가 일치하지 않습니다.")
     _, paper = select(plan["reference_paper"], probe["answer"]["url"])
     return evidence(plan, paper, analysis, execution)
 
@@ -205,7 +214,14 @@ def main() -> None:
         if is_public_demo(root, api(root), api):
             if subprocess.check_output(["git", "hash-object", "data/data-source.json"], text=True).strip() != DEMO_BLOB:
                 raise ValueError("현재 작업의 데이터 설명서가 제공본과 다릅니다.")
-            check_public_result(os.environ["ISSUE_NUM"])
+            try:
+                check_public_result(os.environ["ISSUE_NUM"])
+            except (ValueError, KeyError, TypeError) as exc:
+                from harness.recommend.result_gate import fail
+
+                if re.fullmatch(r"(SCHEMA|PRIVACY|SCOPE|MODEL|CHECK): [a-z가-힣 .-]+", str(exc)):
+                    fail(str(exc))
+                fail("EVIDENCE: analysis.json 집계 또는 execution-result.json 평가 근거 불일치")
         return
     if mode == "label":
         label(Path(sys.argv[2]))

@@ -49,6 +49,32 @@ def _report_workflow(text: str) -> str:
 
 def _guard_run(text: str) -> str:
     text = _label_results(text)
+    text = _replace_once(text, "name: Research run\n",
+                         "name: Research run\nrun-name: 'Research run #${{ inputs.issue_number || github.sha }}'\n")
+    text = _replace_once(text, "      issue_num: ${{ steps.num.outputs.issue_num }}",
+                         "      issue_num: ${{ steps.num.outputs.issue_num }}\n"
+                         "      approved_inputs: ${{ steps.num.outputs.approved_inputs }}")
+    text = _replace_once(text, '          texts = "\\n".join(p.read_text(encoding="utf-8") for p in sorted(base.glob("*.json")))',
+                         "          from harness.recommend.result_gate import privacy_scan\n"
+                         "          texts = privacy_scan(base)")
+    text = _replace_once(text, "      ISSUE_NUM: ${{ needs.resolve.outputs.issue_num }}",
+                         "      ISSUE_NUM: ${{ needs.resolve.outputs.issue_num }}\n"
+                         "      APPROVED_INPUTS: ${{ needs.resolve.outputs.approved_inputs }}")
+    text = _replace_once(text, '            --pages "$PAGES"', '            --pages "$PAGES"\n'
+                         '          python -m harness.recommend.result_gate start')
+    text = _replace_once(text, "          python -m harness.recommend.result_review check-public",
+                         """          python -m harness.recommend.result_review check-public
+          python -m harness.recommend.result_gate publish
+          echo 'PUBLISHING=true' >> "$GITHUB_ENV" """.rstrip())
+    start = text.index('          git switch -c "$BRANCH"')
+    end = text.index('          PR_URL="$(gh pr create', start)
+    text = (text[:start] + """          REMOTE="$(git ls-remote --heads origin "refs/heads/$BRANCH")"
+          if [ -n "$REMOTE" ]; then
+            git fetch --no-tags origin "refs/heads/$BRANCH"
+            python -m harness.recommend.result_gate branch
+            git branch "$BRANCH" FETCH_HEAD
+          else
+""" + indent(text[start:end], "  ") + "          fi\n" + text[end:])
     text = _replace_once(text, '          git add "research/analysis/${ISSUE_NUM}"',
                          '          git add "research/analysis/${ISSUE_NUM}/"{analysis,execution-result,verification,paper-dive}.json')
     text = _replace_once(text, "STEP 06 비공개 오프라인", "STEP 06 오프라인")
@@ -68,7 +94,7 @@ def _guard_run(text: str) -> str:
     needs: resolve""")
     marker = '          gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"'
     text = _replace_once(text, marker, """          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
-          echo "result_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "result_sha=$(git rev-parse "refs/heads/$BRANCH")" >> "$GITHUB_OUTPUT"
           PR_NUM="$PR_NUM" python -m harness.recommend.result_review label "$RUNNER_TEMP/comment.md"
 """ + marker)
     text += Path(__file__).with_name("result-review.yml.in").read_text(encoding="utf-8")
@@ -112,17 +138,10 @@ def standard_run(config: dict) -> str:
           python -m pip install -q -r requirements.txt -r requirements-densenet.txt
           python -m harness.demo_model.densenet download
 """ + marker)
-        marker = "          if [ \"$KIND\" = "
-        start = text.index("        id: dense_setup")
-        text = text[:start] + _replace_once(text[start:], marker, """          if [ "${{ steps.dense_setup.outcome }}" = failure ]; then
-            STAGE="DenseNet121 CPU 환경 또는 가중치 준비"
-            HINT="공식 가중치 접근과 무결성, CPU 의존성을 확인하세요."
-            NEXT="준비가 어렵다면 Builder에서 다시 선택하고 새 계획을 승인하세요. 자동 대체하지 않습니다."
-          elif [ "${{ steps.model.outcome }}" = failure ]; then
-            STAGE="DenseNet121 영상 추론"
-            HINT="실행 기록에서 영상 누락, 형식과 가중치 오류를 확인하세요."
-            NEXT="준비가 어렵다면 Builder에서 다시 선택하고 새 계획을 승인하세요. 자동 대체하지 않습니다."
-          elif [ "$KIND" = """)
+        marker = '          elif [ "${{ steps.fetch_retry.outcome }}"'
+        text = _replace_once(text, marker, """          elif [ "${{ steps.dense_setup.outcome }}" = failure ]; then STAGE="DenseNet121 CPU 환경 또는 가중치 준비"
+""" + marker)
+        text = _replace_once(text, 'STAGE="고정 모델 실행"', 'STAGE="DenseNet121 영상 추론"')
         marker = "          verif = {"
         text = _replace_once(text, marker, """          from harness.demo_model.densenet import verify_dense
           from harness.recommend.probing import check
@@ -132,7 +151,58 @@ def standard_run(config: dict) -> str:
           checks.append({"id": "v-dense", "category": "numeric_match", "passed": True,
                          "detail": "승인 가중치 정보, 그룹별 영상 수와 18개 소견 평균 점수 형식 확인"})
 """ + marker)
-    return text
+    return _result_jobs(text, config.get("query_name", "").startswith("demo_cohort_by_"))
+
+
+def _result_jobs(text: str, demo: bool) -> str:
+    failure = indent(Path(__file__).with_name("result-failure.sh").read_text(encoding="utf-8").strip(), "          ")
+    prefix, review = text.split("\n  result_review:\n")
+    resolve, run = prefix.split("\n  run:\n")
+    hint = '          if [ "$KIND" = "transient" ]; then'
+    resolve = resolve[:resolve.index(hint)] + failure
+    run = run[:run.index(hint)]
+    run += '          ANALYZED="${{ steps.model.outcome == \'success\' }}"\n' + failure
+    text = resolve + "\n\n  run:\n" + run
+    if demo:
+        text = _replace_once(text, "    outputs:\n      pr_number:", """    outputs:
+      payload: ${{ steps.retain.outputs.payload }}
+      digest: ${{ steps.retain.outputs.digest }}
+      pr_number:""")
+        start = text.index("      - name: STEP 04b")
+        end = text.index("      - name: 실패 안내 댓글", start)
+        tail = text[start:end]
+        private = tail.replace("        id: ", "        if: github.event.repository.private == true\n        id: ")
+        retain = """      - name: 같은 실행의 공개 가능 데모 집계만 보존
+        id: retain
+        if: github.event.repository.private == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.result_gate save
+"""
+        text = text[:start] + retain + private + text[end:]
+        text = _replace_once(text, '          ANALYZED=', """          if [ "${{ steps.retain.outcome }}" = failure ]; then STAGE="데모 집계 보존 전 검증"; fi
+          ANALYZED=""")
+        text += "\n\n" + Path(__file__).with_name("publish-result.yml.in").read_text(encoding="utf-8").rstrip() + "\n"
+        text += tail + """      - name: 결과 검증 또는 게시 중단 안내
+        if: failure() && env.ISSUE_NUM != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAIL_ISSUE: ${{ env.ISSUE_NUM }}
+          ANALYZED: 'true'
+          RECOVERABLE: ${{ steps.restore.outcome == 'success' }}
+        run: |
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          STAGE="승인 버전 및 보존 집계 확인"
+          if [ "${{ steps.checks.outcome }}" = failure ]; then STAGE="논문 정보와 자동 검사"; fi
+          if [ "${{ steps.bundle.outcome }}" = failure ]; then STAGE="보고서 묶음 검증"; fi
+          if [ "${{ steps.report.outcome }}" = failure ]; then STAGE="공개 근거 확인 및 결과 PR 게시"; fi
+""" + failure
+        review = review.replace("needs: [resolve, run]", "needs: [resolve, run, publish]")
+        review = review.replace("if: github.ref ==", "if: >-\n      !cancelled() && needs.run.result == 'success' && "
+                                "(needs.publish.result == 'success' || needs.publish.result == 'skipped') && github.ref ==")
+        for field in ("pr_number", "result_sha"):
+            review = review.replace(f"needs.run.outputs.{field}", f"(needs.publish.outputs.{field} || needs.run.outputs.{field})")
+    return text + "\n\n  result_review:\n" + review
 
 
 def check_run(config: dict, root: Path = Path(".")) -> None:
