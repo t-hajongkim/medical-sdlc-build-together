@@ -72,7 +72,7 @@ def test_public_demo_requires_exact_source_and_separate_public_deploy(monkeypatc
         check_repository(root, {root: project}.__getitem__)
 
 
-@pytest.mark.parametrize("name", ["recommend-review", "paper-only", "paper-probing", "result-review"])
+@pytest.mark.parametrize("name", ["recommend-review", "paper-only", "paper-probing", "paper-consult", "result-review"])
 def test_checkout_free_reviews_check_public_source_before_download(name):
     root = Path(".github/workflows")
     source = (root / f"{name}.md").read_text(encoding="utf-8").split("---")[1]

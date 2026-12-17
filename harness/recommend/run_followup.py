@@ -1,4 +1,4 @@
-"""연구 Issue 댓글을 명시적으로 허용된 사용자 전용 Cloud Agent 작업으로 연결한다."""
+"""연구 Issue의 상담, 재개, 비교 기준 변경 위임을 구분한다."""
 import hashlib
 import json
 import os
@@ -112,8 +112,10 @@ def route(event: dict) -> tuple[str, str]:
         action = "resume"
     elif body.split("\n")[0].strip() == "/retry":
         action = "retry"
+    elif body.startswith("@copilot "):
+        action = "talk" if change_axis(body) or not intent(body) else "consult"
     else:
-        action = "talk" if body.startswith("@copilot ") else ""
+        action = ""
     return str(event["issue"]["number"]), action
 
 
@@ -200,18 +202,7 @@ def check_repository(root, read):
     return True
 
 
-def main() -> None:
-    if sys.argv[1:] in (["policy"], ["deploy"]):
-        restricted = check_repository("repos/" + os.environ["GITHUB_REPOSITORY"], api)
-        if sys.argv[1:] == ["deploy"] and not restricted:
-            raise ValueError("접근 제한 Pages가 확인되지 않습니다.")
-        return
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-    if sys.argv[1:] == ["route"]:
-        number, action = route(event)
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            print(f"number={number}\naction={action}", file=out)
-        return
+def checked_comment(event: dict, *, notify=True):
     repo = os.environ["GITHUB_REPOSITORY"]
     item, comment = event["issue"], event["comment"]
     number, cid = item["number"], comment["id"]
@@ -232,12 +223,41 @@ def main() -> None:
         return
     if os.environ["GITHUB_RUN_ATTEMPT"] != "1":
         raise RuntimeError("중복 위임 방지: 기존 작업을 확인한 뒤 새 댓글로 요청하세요.")
+    if any(re.search(pattern, text) for pattern in VALUE_PATTERNS.values()
+           for text in (comment["body"], issue.get("body") or "", issue["title"])):
+        if notify:
+            api(endpoint + "/comments", payload={"body": "식별 정보가 의심되어 위임하지 않았습니다. 담당자에게 확인하세요."})
+        return
+    live = api(f"repos/{repo}/issues/comments/{cid}")
+    if (live["body"] != comment["body"] or live["user"]["login"] != actor or live["user"]["type"] != "User"
+            or live["created_at"] != live["updated_at"] or live["issue_url"] != issue["url"]):
+        raise ValueError("원 댓글이 변경되었습니다.")
+    return issue, permission
+
+
+def main() -> None:
+    if sys.argv[1:] in (["policy"], ["deploy"]):
+        restricted = check_repository("repos/" + os.environ["GITHUB_REPOSITORY"], api)
+        if sys.argv[1:] == ["deploy"] and not restricted:
+            raise ValueError("접근 제한 Pages가 확인되지 않습니다.")
+        return
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+    if sys.argv[1:] == ["route"]:
+        number, action = route(event)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            print(f"number={number}\naction={action}", file=out)
+        return
+    checked = checked_comment(event)
+    if not checked or route(event)[1] != "talk":
+        return
+    issue, permission = checked
+    repo = os.environ["GITHUB_REPOSITORY"]
+    comment = event["comment"]
+    number, cid = issue["number"], comment["id"]
+    endpoint = f"repos/{repo}/issues/{number}"
+    actor = comment["user"]["login"]
     token = os.environ.get("RUN_AGENT_TOKEN", "")
     axis = change_axis(comment["body"])
-    if any(re.search(pattern, text) for pattern in VALUE_PATTERNS.values()
-           for text in (comment["body"], issue.get("body") or "")):
-        api(endpoint + "/comments", payload={"body": "식별 정보가 의심되어 위임하지 않았습니다. 담당자에게 확인하세요."})
-        return
     if axis and not change_available(issue, comment, repo, axis):
         api(endpoint + "/comments", payload={"body": "현재 보류 상태, 변경 대상과 열린 PR을 확인하세요. 새 작업은 위임하지 않았습니다."})
         return
@@ -248,10 +268,6 @@ def main() -> None:
         reply = "자동 위임이 설정되지 않았습니다. " + MANUAL
     else:
         try:
-            live = api(f"repos/{repo}/issues/comments/{cid}")
-            if (live["body"] != comment["body"] or live["user"]["login"] != actor
-                    or live["created_at"] != live["updated_at"] or live["issue_url"] != issue["url"]):
-                raise ValueError("원 댓글이 변경되었습니다.")
             if api("user", token=token)["login"].lower() != actor.lower():
                 raise ValueError("요청자와 위임 계정이 다릅니다.")
             result = api(f"agents/repos/{repo}/tasks", token=token, payload=task(number, cid, comment["body"]))
@@ -265,8 +281,6 @@ def main() -> None:
     if axis:
         reply += (f"\n\n비교 기준 변경 제안은 `[Build #{number}:{cid}:{axis}]` PR 한 건으로 검토합니다. "
                   "사람이 변경만 확인하고 반영하면 같은 Issue에서 다시 조사합니다. 기존 계획을 재사용하지 않습니다.")
-    elif intent(comment["body"]) == "change":
-        reply += "\n\n새 비교나 모델은 Builder에서 변경 승인을 받아야 합니다."
     api(endpoint + "/comments", payload={"body": reply + "\n\n기존 승인 범위로만 재조사하려면 `/resume-approved`를 새 댓글로 남기세요."})
 
 

@@ -38,7 +38,9 @@ def test_retry_uses_only_bot_selection_after_latest_hold(monkeypatch):
 
 @pytest.mark.parametrize("text, action", [
     ("@copilot 그러면 기존에 승인한 성별 기준으로 진행해줘", "resume"),
-    ("@copilot 기존 승인 범위로 진행해줘?", "talk"),
+    ("@copilot 기존 승인 범위로 진행해줘?", "consult"),
+    ("@copilot 촬영 방향으로 변경해서 진행해줘?", "consult"),
+    ("@copilot 그럼 어떤 분석이 가능해?", "consult"),
     ("@copilot 그냥 진행", "talk"), ("@copilot 촬영 방향으로 변경해서 진행해줘", "talk"),
     ("/retry", "retry"), ("/retry-anything", ""), ("/resume-approved", "resume")])
 def test_only_explicit_choices_route_to_plan(text, action):
@@ -126,7 +128,7 @@ def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
     actor = "alice"
     issue = {"number": 7, "state": "open", "title": "[논문 분석 요청] 연구", "url": "https://api.github.com/repos/o/r/issues/7"}
     body = "@copilot 그냥 진행해줘" if mode == "unclear" else "@copilot 비교 기준을 설명해 주세요"
-    if mode in ("change", "duplicate"):
+    if mode in ("change", "duplicate", "manual", "mismatch"):
         body = "@copilot 나는 촬영 방향이 더 궁금해. 촬영 방향으로 변경해서 진행해줘"
         config = Path("research/config.json")
         config.parent.mkdir()
@@ -165,9 +167,12 @@ def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
     if mode == "denied":
         assert not writes
         return
-    if mode in ("configured", "change"):
+    if mode == "configured":
+        assert not writes
+        return
+    if mode == "change":
         assert writes[0][0] == "agents/repos/o/r/tasks" and writes[0][2] == "test-only"
-        assert writes[0][1]["create_pull_request"] is (mode == "change")
+        assert writes[0][1]["create_pull_request"] is True
         assert "tasks/42" in writes[-1][1]["body"]
     elif mode in ("duplicate", "sensitive"):
         assert len(writes) == 1 and "위임하지 않았습니다" in writes[0][1]["body"]

@@ -58,6 +58,70 @@ jobs:
             python -m harness.recommend.run_followup route
           fi
 
+  consult:
+    needs: classify
+    if: needs.classify.outputs.action == 'consult' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+      contents: read
+      issues: write
+      actions: write
+    concurrency:
+      group: research-conversation-${{ github.event.comment.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - id: question
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.consultation prepare
+      - uses: actions/upload-artifact@v4
+        if: steps.question.outputs.ready == 'true'
+        with:
+          name: consult-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/consult-input.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: 승인 범위 상담 요청
+        if: steps.question.outputs.ready == 'true'
+        timeout-minutes: 22
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ID="$(gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/paper-consult.lock.yml/dispatches" \
+            -f ref=main -f "inputs[plan_run]=$GITHUB_RUN_ID" -f "inputs[attempt]=$GITHUB_RUN_ATTEMPT" \
+            --jq '.workflow_run_id')"
+          [[ "$ID" =~ ^[1-9][0-9]*$ ]]
+          for _ in {1..80}; do
+            RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID" --jq '.conclusion // "pending"')"
+            case "$RESULT" in
+              success) break ;;
+              pending) sleep 15 ;;
+              *) exit 1 ;;
+            esac
+          done
+          test "$RESULT" = success
+          gh run download "$ID" -n consult.json -D "$RUNNER_TEMP/response"
+      - name: 원 댓글과 답변 확인 후 게시
+        if: steps.question.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.consultation publish
+      - name: 상담 중단 안내
+        if: failure() && (steps.question.outcome == 'failure' || steps.question.outputs.ready == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m harness.recommend.consultation failed
+
   conversation:
     needs: classify
     if: needs.classify.outputs.action == 'talk'
@@ -74,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: 연구 요청 후속 대화 위임
+      - name: 명시한 비교 기준 변경 위임 또는 범위 확인
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_AGENT_USER: ${{ vars.RUN_AGENT_USER }}
@@ -307,7 +371,7 @@ jobs:
           if [[ "$RESULT" != success || -s "$RUNNER_TEMP/hold.md" ]]; then
             MESSAGE="$MESSAGE
 
-          상담 예시: \`@copilot 그럼 어떤 분석이 가능해?\` 자동 위임이 없으면 Assignees → Copilot을 사용하세요. 상담만으로 분석을 시작하지 않습니다."
+          상담 예시: \`@copilot 그럼 어떤 분석이 가능해?\` 답변은 이 Issue에 게시됩니다. 상담만으로 분석을 시작하지 않습니다."
           fi
           MARKER="<!-- research-plan-result:$KEY -->"
           POSTED="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUM/comments?per_page=100" \

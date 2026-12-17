@@ -44,7 +44,7 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 
 **보류되면** 원 Issue의 사유와 대안을 읽고 `@copilot 그럼 어떤 분석이 가능해?`라고 물어보세요. 상담은 승인이 아닙니다. 사전 조사를 통과하기 전에는 공개 논문 딥리서치도 시작하지 않습니다.
 
-[Cloud Agent 상담](instructions-run.md#cloud-agent)에서 근거와 대안을 확인하세요. 기존 조건이면 쓰기 권한자가 같은 Issue에 `/resume-approved`를 남깁니다. 새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 사람이 변경 PR을 반영한 뒤 다시 조사합니다. 자동 위임이 없으면 **Assignees → Copilot** 또는 담당자와 Builder를 이용하세요. 연구 계획 승인은 별도입니다.
+[상담 답변](instructions-run.md#cloud-agent)은 담당자 지정 없이 같은 Issue에 올라옵니다. 기존 조건이면 쓰기 권한자가 `/resume-approved`를 남깁니다. 새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 사람이 변경 PR을 반영한 뒤 다시 조사합니다. 변경 위임이 설정되지 않았다면 Builder를 이용하세요. 연구 계획 승인은 별도입니다.
 
 ![Medical SDLC Build Together 연구 파이프라인](site/pipeline.svg)
 

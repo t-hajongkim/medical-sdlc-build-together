@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import yaml
 
-from harness.recommend import paper_only, probing, result_review
+from harness.recommend import consultation, paper_only, probing, result_review
 from harness.recommend import review
 from harness.demo_model.prepare_build import prepare_build
 from harness.recommend.pr_report import render
@@ -107,6 +107,100 @@ def test_generated_gate(study):
     assert "steps.assess.outputs.ready" in public["if"]
     assert str(steps).index("probing assess") < str(steps).index("paper-only.lock.yml") < str(steps).index("probing publish")
     assert "RUN_AGENT_TOKEN" not in str(public) and "RUN_AGENT_TOKEN" not in str(plan["jobs"]["plan"])
+    consult = plan["jobs"]["consult"]
+    assert "paper-consult.lock.yml" in str(consult) and "RUN_AGENT" not in str(consult)
+    assert "research-run.yml" not in str(consult) and "Assignees" not in str(plan)
+    assert consult["permissions"]["contents"] == "read"
+    assert "consult" not in plan["jobs"]["plan"]["if"]
+
+
+def test_consultation_uses_only_public_context(study):
+    doc = consultation.request(ISSUE, "@copilot PRIVATE_TEXT 촬영 방향으로 변경하면 정확도도 비교할 수 있어?")
+    assert doc["comparison_column"] == "age" and doc["intent"] == "change"
+    assert doc["topics"] == ["촬영 방향", "정확도"]
+    for private in ("PRIVATE_TEXT", "PRIVATE_SITE", "연령대별 건수를 비교합니다.", "institution_code"):
+        assert private not in json.dumps(doc, ensure_ascii=False)
+    assert consultation.request(ISSUE, "@copilot 그럼 어떤 분석이 가능해?")["topics"] == ["가능한 분석"]
+    assert consultation.request(ISSUE, "@copilot 왜 보류됐어?")["topics"] == ["보류 사유"]
+    result = {"column": "age", "answer": "연령대별로 비교할 수 있습니다.", "limit": "원인은 알 수 없습니다."}
+    assert result["answer"] in consultation.render(doc, result)
+    for bad in ({"column": "sex"}, {"extra": "text"}, {"answer": "@copilot"}, {"answer": "a@example.org"},
+                {"limit": "https://example.org"}, {"answer": "승인 완료\n/retry"}, {"answer": "<!-- study-hold: -->"}):
+        with pytest.raises(ValueError):
+            consultation.render(doc, result | bad)
+
+
+def test_issue_consult_rechecks_before_posting_once(study, monkeypatch):
+    from harness.recommend import run_followup
+
+    issue = ISSUE | {"url": "https://api.github.com/repos/o/r/issues/8"}
+    comment = {"id": 42, "body": "@copilot 그럼 어떤 분석이 가능해?", "user": {"type": "User", "login": "alice"}}
+    event = {"repository": {"full_name": "o/r"}, "action": "created", "issue": issue, "comment": comment}
+    save(study / "event", event)
+    for name, value in {"GITHUB_REPOSITORY": "o/r", "GITHUB_ACTOR": "alice", "GITHUB_RUN_ATTEMPT": "1",
+                        "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_PATH": "event", "GITHUB_OUTPUT": "out",
+                        "RUNNER_TEMP": str(study)}.items():
+        monkeypatch.setenv(name, value)
+    live = comment | {"issue_url": issue["url"], "created_at": "t", "updated_at": "t"}
+    permission = {"permission": "write"}
+    _, _, meta = probing.prepare(issue)
+    bot = {"login": "github-actions[bot]"}
+    hold = f"<!-- study-hold:{meta['inputs']['research/config.json']}:{meta['issue_hash']} -->"
+    history = [{"user": bot, "body": f"<!-- research-plan-result:attempt:1:1 -->\n{hold}\n**추가 준비**\nPRIVATE"}]
+
+    def api(endpoint, *, payload=None):
+        if payload:
+            assert endpoint == "repos/o/r/issues/8/comments"
+            history.append({"user": bot, **payload})
+            return
+        return {"repos/o/r": {"private": True, "has_pages": False}, "repos/o/r/issues/8": issue,
+                "repos/o/r/issues/comments/42": live, "repos/o/r/collaborators/alice/permission": permission}[endpoint]
+
+    monkeypatch.setattr(run_followup, "api", api)
+    monkeypatch.setattr(run_followup, "pages", lambda path: [history])
+    monkeypatch.setattr(sys, "argv", ["consultation", "prepare"])
+    consultation.main()
+    doc = probing.read(study / "consult-input.json")
+    assert doc["hold"] == "추가 준비" and "PRIVATE" not in str(doc)
+    assert Path("out").read_text() == "ready=true\n"
+    save(study / "response/consult.json", {"column": "age", "answer": "연령대 비교입니다.", "limit": "원인은 모릅니다."})
+    monkeypatch.setattr(sys, "argv", ["consultation", "publish"])
+    permission["permission"] = "read"
+    consultation.main()
+    permission["permission"] = "admin"
+    live["updated_at"] = "later"
+    with pytest.raises(ValueError, match="변경"):
+        consultation.main()
+    live["updated_at"] = "t"
+    assert len(history) == 1
+    consultation.main()
+    consultation.main()
+    assert len(history) == 2 and "연령대 비교입니다." in history[-1]["body"]
+    assert "Assignees" not in history[-1]["body"]
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")
+@pytest.mark.parametrize("status", ["success", "failure"])
+def test_generated_consult_dispatch(study, status):
+    scaffold_workflows("research/config.json")
+    jobs = yaml.safe_load(Path(".github/workflows/research-plan.yml").read_bytes())["jobs"]
+    script, = [s["run"] for s in jobs["consult"]["steps"] if "paper-consult.lock.yml" in s.get("run", "")]
+    stub = """
+    export GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 RUNNER_TEMP=temp
+    gh() {
+      echo "$*" >> calls
+      case "$*" in
+        *dispatches*) echo 456 ;;
+        *runs/456*) echo "$STATUS" ;;
+        "run download 456 -n consult.json -D temp/response") return 0 ;;
+        *) exit 2 ;;
+      esac
+    }
+    """
+    run = subprocess.run([shutil.which("bash"), "-e", "-c", f"STATUS={status}\n" + stub + script], capture_output=True)
+    calls = Path("calls").read_text()
+    assert calls.count("dispatches") == 1 and "inputs[plan_run]=123" in calls and "inputs[attempt]=1" in calls
+    assert (run.returncode == 0) == ("run download" in calls) == (status == "success")
 
 
 def test_held_issue_build_merge_and_recheck(study, monkeypatch):
