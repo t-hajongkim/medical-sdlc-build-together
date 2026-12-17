@@ -164,6 +164,26 @@ def test_builder_creates_one_draft_with_structured_github_fields_after_approval(
     assert "action_required" in builder and "테스트 실패가 아닙니다" in builder
 
 
+def test_plain_status_guidance_reaches_all_clinician_messages():
+    for path in (".github/copilot-instructions.md", "harness/build-protocol.md",
+                 ".github/agents/medical-sdlc-builder.agent.md",
+                 ".github/agents/medical-sdlc-reviewer.agent.md",
+                 ".github/agents/medical-sdlc-run.agent.md"):
+        text = _read_text(REPO_ROOT / path)
+        assert "explain-plainly" in text and "첫 사용" in text, path
+
+    skill = _read_text(REPO_ROOT / ".github/skills/explain-plainly/SKILL.md")
+    glossary = skill.split("## 용어 치환표")[1].split("\n## ")[0]
+    for term in ("Merge", "Branch", "main", "SHA", "HEAD", "불일치", "checkout", "local",
+                 "remote", "commit", "push", "Draft PR", "CI", "회귀 검사", "합성 입력",
+                 "CANNOT_JUDGE", "NEEDS_FIX", "conflict", "restore"):
+        assert term in glossary, term
+    examples = [line for line in skill.splitlines() if line.startswith("> ")]
+    assert len(examples) >= 3
+    for line in examples:
+        assert not any(term in line for term in ("SHA", "HEAD", "Merge", "main", "로컬", "합성 입력"))
+
+
 def test_builder_prefers_interactive_choices_without_implicit_consent():
     for path in (".github/agents/medical-sdlc-builder.agent.md", ".github/copilot-instructions.md",
                  ".github/skills/explain-plainly/SKILL.md", "harness/build-protocol.md"):
