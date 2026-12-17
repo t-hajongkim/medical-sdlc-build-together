@@ -44,7 +44,7 @@ def _report_workflow(text: str) -> str:
     text = _replace_once(text, "on:\n", "on:\n  pull_request:\n    types: [closed]\n    branches: [main]\n")
     text = _replace_once(text, "  rebuild:\n", "  rebuild:\n    if: github.event_name == 'workflow_dispatch'\n")
     notice = next(line for line in text.splitlines() if "새 대시보드:" in line)
-    text = _replace_once(text, notice, '            echo "논문 해설 [0]~[6]을 결과 PR #$PR_NUM 에 반영했습니다. '
+    text = _replace_once(text, notice, '            echo "결과 PR #$PR_NUM 에서 논문 해설과 미완료 항목을 확인하세요. '
                          '결과와 근거를 검토하세요. 최종 파일은 사람의 반영 후 제공합니다." > "$RUNNER_TEMP/comment.md"')
     return text + "\n" + Path(__file__).with_name("final-result.yml.in").read_text(encoding="utf-8")
 

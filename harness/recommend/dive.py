@@ -78,9 +78,43 @@ def unwrap_summaries(doc: dict) -> dict:
     return result
 
 
+def markdown_dive(original: dict, text: str, source: dict) -> dict:
+    from harness.recommend.narrative import parse
+
+    article = parse(text, "paper")
+    units = source["units"]
+    if (not units or not all(isinstance(v, str) and v.strip() for v in units.values())
+            or units.get("Abstract") != " ".join(original["abstract"].split())):
+        raise ValueError("선택 논문의 공개 근거를 확인할 수 없습니다.")
+    doc = dict(original, generated_by="ai-deep-dive", markdown=article.text,
+               scope=FULL if len(units) > 1 else LIMITED, diffs=[], requirements=[],
+               sources=[{"label": original["title"], "url": source["url"]}],
+               summary="AI 해설 · 미검증" + (" · 미완료: " + ", ".join(article.missing) if article.missing else ""))
+    validate_sections(doc, source)
+    return doc
+
+
 def validate_sections(doc: dict, source=None) -> None:
     if validate_dive(doc) or not doc.get("sources") or not doc["scope"].strip():
         raise ValueError("해설 형식과 근거 범위를 확인하세요.")
+    if "markdown" in doc:
+        from harness.recommend.narrative import parse
+
+        parse(doc["markdown"], "paper")
+        link, = doc["sources"]
+        url = link["url"]
+        if (link["label"] != doc["title"] or doc["scope"] not in (FULL, LIMITED)
+                or any(k in doc for k in ("overview5", "paper_results", "critique", "eli5"))
+                or (source is not None and (source["url"] != url or (len(source["units"]) > 1) != (doc["scope"] == FULL)))
+                or (doc["scope"] == LIMITED and url != doc["url"])
+                or (doc["scope"] == FULL and not (
+                    url == doc["url"].replace("https://arxiv.org/abs/", "https://arxiv.org/pdf/") and
+                    url.startswith("https://arxiv.org/pdf/") or
+                    re.fullmatch(r"https://pmc\.ncbi\.nlm\.nih\.gov/articles/PMC\d+/", url) or
+                    re.fullmatch(r"https://journals\.plos\.org/[a-z]+/article\?id=10\.1371/journal\.[a-z]+\.\d+", url)))):
+            raise ValueError("공개 논문과 설명의 출처 또는 범위가 다릅니다.")
+        check_public_text([doc.get("summary"), doc.get("requirements"), doc.get("diffs")])
+        return
     detail = doc["eli5"]
     for lines in (doc.get("overview5"), detail["summary5"]):
         if (not isinstance(lines, list) or len(lines) != 5 or
@@ -100,6 +134,10 @@ def validate_sections(doc: dict, source=None) -> None:
 
 
 def sections(doc: dict) -> list[tuple[str, list[str]]]:
+    if "markdown" in doc:
+        from harness.recommend.narrative import parse
+
+        return parse(doc["markdown"], "paper").display()
     d = doc["eli5"]
     return [
         ("[0] 전체 요약 5줄", doc.get("overview5", d["summary5"])),

@@ -78,12 +78,12 @@ tools:
 safe-outputs:
   scripts:
     review_plan:
-      description: "Return one JSON assessment for the plan review body only."
+      description: "Return one Markdown assessment for the plan review body only."
       inputs:
         message:
           type: string
           required: true
-          description: "Assessment JSON"
+          description: "Markdown text only"
       script: |
         return async () => ({ success: true });
   missing-tool: false
@@ -140,18 +140,8 @@ ZeroR 정확도·민감도·특이도는 별도 표로 제안한다. 라벨 빈�
 근거 부족은 판단 불가다. 부분 가능은 승인된 범위 안에서 질문 일부를 답할 때만 사용한다.
 추정한 교차 분포, 인과 단정, 논문 성능과 집계 빈도의 직접 비교는 금지한다. 모르는 내용은 미확인이라고 쓴다.
 
-단일 JSON 객체에 다음 필드만 넣는다.
-
-- id: papers의 유일한 논문 ID 그대로. column: 관심사가 달라도 반드시 comparison_column 그대로.
-- url 필드는 넣지 않는다. 출처는 시스템이 원 요청에서 연결한다. 모든 값에서 URL, 링크, 이메일, 사용자 언급을 제외한다.
-- evidence(선택): abstract에서 링크, 태그, 줄바꿈 없는 연속된 12~140자 원문만 인용한다. 적절한 구절이 없으면 필드를 생략한다.
-- scope: 승인 비교 열과 고정 모델로 요청을 다룰 수 있으면 범위 내, 아니면 범위 밖 또는 미확인.
-  범위 밖 또는 미확인이면 추가 준비 또는 판단 불가로만 분류한다. CT 등 필요한 자료가 목록에 없으면 보유 여부 미확인이다.
-- feasibility: 수행 가능, 부분 가능, 추가 준비, 판단 불가 중 하나.
-- 나머지는 각각 한국어 5~240자 한 줄, 링크·마크다운 없이 작성한다.
-  purpose(논문 목적), method(대상과 방법), unit(논문 표본 단위), labels(논문 정답 정의),
-  metrics(논문 지표), mapping(허용 열과 라벨 대응 및 차이), reason(판단 근거와 가능한 부분),
-  requirements(필요한 추가 자료나 결정), limitations(해석 한계), visual(질문에 맞는 예상 표나 그래프, 축과 이유. 수치 생성 금지).
-
-파일을 만들거나 업로드하지 않는다. 모든 값은 한 줄 문자열로 작성하고 내부 큰따옴표와 역슬래시는 JSON 규칙에 맞게 이스케이프한다.
-review_plan 안전 출력의 message에 객체를 한 번만 직렬화한 JSON 문자열로 전달한다. 코드 블록, 추가 설명, 중복 키, 이중 직렬화는 금지한다.
+연관성, 수행 가능성, 한계, 예상 시각화와 그 이유를 한국어 Markdown으로 설명한다.
+제목과 순서는 자유다. 연관성이 낮으면 ‘범위 밖’ 또는 ‘미확인’, 수행이 어려우면 ‘추가 준비’ 또는 ‘판단 불가’와 이유를 적는다.
+확인 가능한 부분만 설명한다. 판단 근거가 전혀 없으면 noop으로 종료한다.
+링크, 논문 ID, 태그, 멘션, 식별 정보, JSON, 코드 블록은 넣지 않는다. 파일을 만들지 않는다.
+`review_plan`의 `message`에 설명 본문만 한 번 제출한다. 실행 설정과 출처는 시스템이 연결한다.

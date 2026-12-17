@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "paper-dive.schema.json",
   "title": "선택 논문 딥리서치 (STEP 04b)",
-  "description": "선택 논문 1편을 ELI5 6단계로 풀어 쓴 딥리서치와, 선택하지 않은 후보 논문의 소개. 자리 표시본(placeholder)은 Run이 만들고, AI 딥리서치(ai-deep-dive)가 같은 파일을 채운다.",
+  "description": "선택 논문의 Markdown 해설 또는 기존 ELI5 구조의 해설. 출처와 범위는 선택한 공개 자료에서 가져온다.",
   "type": "object",
   "required": ["issue_number", "generated_by", "title", "url", "scope"],
   "properties": {
     "issue_number": { "type": "integer", "minimum": 1 },
     "generated_by": {
-      "description": "placeholder: 공개 초록만 옮긴 자리 표시본. ai-deep-dive: AI가 논문 원문과 승인 집계를 읽고 6단계를 채운 결과.",
+      "description": "placeholder: 해설 전 임시 소개. ai-deep-dive: 미검증 AI 해설로 일부 항목이 없을 수 있다.",
       "enum": ["placeholder", "ai-deep-dive"]
     },
     "generated_at": { "type": "string" },
@@ -20,6 +20,7 @@
     "abstract": { "type": "string" },
     "scope": { "type": "string", "description": "무엇을 읽고 썼는지 (예: 공개 초록, 오픈 액세스 원문)" },
     "summary": { "type": "string" },
+    "markdown": { "type": "string", "minLength": 1, "maxLength": 16000 },
     "eli5": {
       "type": "object",
       "required": ["goal", "flow", "steps", "why", "failures", "summary5"],
@@ -127,7 +128,13 @@
   "allOf": [
     {
       "if": { "properties": { "generated_by": { "const": "ai-deep-dive" } } },
-      "then": { "required": ["eli5", "sources"] }
+      "then": {
+        "required": ["sources"],
+        "if": { "required": ["markdown"] },
+        "then": { "required": ["abstract"], "not": { "required": ["eli5"] } },
+        "else": { "required": ["eli5"] }
+      },
+      "else": { "not": { "required": ["markdown"] } }
     }
   ]
 }

@@ -58,6 +58,20 @@ def answer():
         "column": "age", "feasibility": "부분 가능", "scope": "범위 내"}
 
 
+def test_markdown_plan_keeps_only_approved_settings(study, monkeypatch):
+    monkeypatch.setenv("RUNNER_TEMP", str(study))
+    save(study / "issue.json", ISSUE)
+    invoke(monkeypatch, "request")
+    message = "## 자유 의견\n범위 밖입니다. 영상 종류가 달라 추가 준비가 필요합니다.\n## 한계\n"
+    monkeypatch.setenv("ASSESSMENT", json.dumps({"items": [{"type": "review_plan", "message": message}]}))
+    invoke(monkeypatch, "publish")
+    body = (study / "pr.md").read_text(encoding="utf-8")
+    assert all(s in body for s in ("경고", "연관성", "수행 가능성", "미완료", "영상 종류", PAPER["url"]))
+    saved = probing.read(Path("research/analysis/8/plan.json"))
+    assert saved.pop("approval_basis")["url"] == PAPER["url"]
+    assert saved == probing.prepare(ISSUE, saved["created_at"])[1]
+
+
 def test_official_identity_before_request(study, monkeypatch):
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace(PAPER["url"], "fIrSt")})

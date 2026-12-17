@@ -219,7 +219,7 @@ def review_state(root: str, pr: dict, run: dict | None) -> str:
                 if diff["status"] != "ahead" or any(
                         f["filename"] != paper or "previous_filename" in f for f in diff["files"]):
                     return missing
-            return "AI 검토 완료"
+            return "AI 검토 일부 미완료" if "- **미완료**:" in body else "AI 검토 완료"
     return missing
 
 
@@ -353,10 +353,12 @@ def result(number, pr, comments, *, demo=False):
     if ((not incomplete and dive["generated_by"] != "ai-deep-dive") or dive["issue_number"] != number
             or validate_dive(dive)):
         raise ValueError("반영된 논문 근거를 확인하세요.")
-    if not incomplete and ("overview5" in dive or "paper_results" in dive or "critique" in dive):
+    if not incomplete and ("markdown" in dive or "overview5" in dive or "paper_results" in dive or "critique" in dive):
         validate_sections(dive)
     try:
         _, paper = probing.select(plan["reference_paper"], dive["url"])
+        if "markdown" in dive and (paper["title"] != dive["title"] or paper["abstract"] != dive["abstract"]):
+            raise ValueError("선택 논문의 서지 정보가 다릅니다.")
         data = result_review.evidence(plan, paper, analysis, execution)
     except ValueError as exc:
         raise ResultMismatch("승인 논문 또는 집계 근거 불일치") from exc
@@ -379,7 +381,7 @@ def result(number, pr, comments, *, demo=False):
                   "venue": paper.get("venue"), "year": paper.get("year"), "scope": dive["scope"],
                   "sources": [{"label": s["label"], "url": s["url"]} for s in dive["sources"]],
                   "sections": [] if incomplete else sections(dive), "critique": dive.get("critique"),
-                  "incomplete": incomplete,
+                  "incomplete": incomplete, "article": "markdown" in dive,
                   "model": data["model"], "runtime": plan["planned_model"]["runtime"],
                   "column": AXES[data["column"]], "unit": plan["record_unit"], "conditions": data["conditions"],
                   "counts": [row | {"label": labels[int(row["group"][1:]) - 1]} for row in data["counts"]],
@@ -600,7 +602,7 @@ def snapshot(repo):
                             raise
                         unavailable(study)
                         break
-                    if study.get("aiReview") != "AI 검토 완료":
+                    if study.get("aiReview") not in ("AI 검토 완료", "AI 검토 일부 미완료"):
                         data["review"] = study.get("aiReview", "AI 미검토")
                     show_result(study, data)
                 break

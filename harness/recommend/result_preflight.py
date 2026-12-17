@@ -9,8 +9,8 @@ import sys
 import time
 
 from harness.core.bundle import scan_for_identifiers
-from harness.recommend import atlas, paper_only, probing, result_review
-from harness.recommend.dive import NOTICE, unwrap_summaries
+from harness.recommend import atlas, narrative, paper_only, probing, result_review
+from harness.recommend.dive import NOTICE, markdown_dive, unwrap_summaries
 from harness.recommend.public_text import title_key
 from harness.recommend.run_followup import api
 
@@ -36,7 +36,7 @@ def inputs(base: Path, temp: Path, root: str) -> None:
         print(f"RESULT_DEMO={str(atlas.demo_checkout(root, api)).lower()}", file=out)
 
 
-def receive(root: str, workflow: str, temp: Path) -> dict:
+def receive(root: str, workflow: str, temp: Path) -> dict | str:
     paper = workflow == "paper-only.lock.yml"
     key, name = ("plan_run", "paper.json") if paper else ("result_run", "ai-verification.json")
     if os.environ["PAPER_INPUT" if paper else "REVIEW_INPUT"] != "success":
@@ -61,19 +61,29 @@ def receive(root: str, workflow: str, temp: Path) -> dict:
         raise TimeoutError("AI 작업 종료 미확인")
     folder = temp / f"response-{run_id}"
     subprocess.run(["gh", "run", "download", str(run_id), "-n", name, "-D", str(folder)], check=True)
-    return json.loads((folder / name).read_bytes(), object_pairs_hook=result_review.unique_fields)
+    if paper:
+        return narrative.receive(folder / name, temp / "public.json", "write_paper")
+    return result_review.review_response(folder / name, temp / "request.json")
 
 
-def apply_paper(base: Path, temp: Path, answer: dict) -> None:
+def apply_paper(base: Path, temp: Path, answer: dict | str) -> None:
     paper = probing.read(temp / "public.json")
     source = paper.pop("source")
-    doc = paper_only.validate(paper, unwrap_summaries(answer), int(base.name), source=source)
     path = base / "paper-dive.json"
     original = probing.read(path)
     if (original["generated_by"] != "placeholder" or original["url"] != paper["url"]
             or title_key(original["title"]) != title_key(paper["title"])
             or original["issue_number"] != int(base.name)):
         raise ValueError("선택 논문 불일치")
+    if isinstance(answer, str):
+        plan = probing.read(base / "plan.json")
+        if (paper["id"] != plan["reference_paper"] or paper["url"] != result_review.plan_url(base, plan)
+                or not probing.public_reference(paper["id"], paper["url"])
+                or original["abstract"] != paper["abstract"]):
+            raise ValueError("선택 논문과 해설 입력이 다릅니다.")
+        probing.save(path, markdown_dive(original, answer, source))
+        return
+    doc = paper_only.validate(paper, unwrap_summaries(answer), int(base.name), source=source)
     fields = ("scope", "overview5", "eli5", "paper_results", "critique", "sources", "generated_by")
     final = original | {key: doc[key] for key in fields}
     final.update(summary=" ".join(doc["overview5"]), diffs=[], requirements=[])

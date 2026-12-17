@@ -15,7 +15,7 @@ from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
-from harness.recommend import public_text
+from harness.recommend import narrative, public_text
 from harness.recommend.dive import NOTICE, check_public_text, has_mention
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
@@ -276,7 +276,14 @@ def validated_dive(issue, output, *, approved=False):
     return validate(selection(issue), output, issue["number"], approved=approved, source=source)
 
 
-def assessment_warning(answer: dict) -> str:
+def assessment_warning(answer: dict | narrative.Article) -> str:
+    if isinstance(answer, narrative.Article):
+        warnings = []
+        if "연관성" in answer.missing or re.search(r"범위 밖|미확인|관련성 부족|연관성 부족", answer.text):
+            warnings.append("논문과 보유 데이터의 연관성 확인 필요")
+        if "수행 가능성" in answer.missing or re.search(r"추가 준비|판단 불가|수행 불가", answer.text):
+            warnings.append("수행 가능성 확인 필요")
+        return "**사전 조사 경고** · " + " / ".join(warnings) if warnings else ""
     warnings = []
     if answer["scope"] != "범위 내":
         warnings.append(f"논문과 보유 데이터의 연관성: {answer['scope']}")
@@ -289,8 +296,37 @@ def assessment_warning(answer: dict) -> str:
             "기존 승인 범위로만 계획을 제안합니다. 본 분석은 사람이 계획을 검토하고 반영한 뒤에만 시작합니다.")
 
 
-def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
+def report(request: dict, plan: dict, meta: dict, answer: dict | narrative.Article) -> str:
     paper = request["papers"][0]
+    if isinstance(answer, narrative.Article):
+        comparison, = plan["comparisons"]
+        warning = assessment_warning(answer)
+        return f"""## 연구 계획 검토 요청 #{plan['issue_number']}
+
+**아직 분석하지 않았습니다.** [선택 논문: {_plain(paper['title'])}](<{paper['url']}>) · `{paper['id']}`
+
+### 승인 설정에서 만든 실행 계획
+
+- 질문: {_plain(plan['research_question'])}
+- 비교: {_plain(comparison['name'])} · {_plain(', '.join(comparison['values']))}
+- 단위: {_plain(plan['record_unit'])} · 승인 요약표 전체 {request['n_records']:,}건
+- 지표: {_plain(', '.join(plan['metrics']))}
+- 모델: {_plain(plan['planned_model']['name'])} · 조회: `{meta['query']}`
+- 한계: {_plain(' '.join(plan['limitations'] + plan['cannot_conclude']))}
+
+[공개 초록 기록]({meta['history']}) · [승인 요약표]({PROFILE.as_posix()})
+
+### 사전 조사 의견 · 실행 근거 아님
+
+{NOTICE}
+
+{warning}
+
+{answer.markdown()}
+
+**승인 대상은 변경 파일의 `plan.json`뿐입니다.** 다른 비교는 별도 승인이 필요합니다.
+동의할 때만 **Merge pull request**를 누르세요. 사람이 반영한 뒤에만 본 분석과 딥리서치를 시작합니다.
+"""
     if (not isinstance(answer, dict) or set(answer) - {"evidence"} != {*TEXT, "id", "url", "column", "feasibility", "scope"}
             or answer["id"] != paper["id"] or answer["url"] != paper["url"]
             or answer["column"] != request["comparison_column"]
@@ -423,7 +459,7 @@ def verify_merge(base: Path, num: int, *, historical: bool = False) -> None:
         raise ValueError("계획 피드백은 사전 조사 설명만 수정할 수 있습니다.")
 
 
-def parse_assessment(raw: str, paper: dict) -> dict:
+def parse_assessment(raw: str, paper: dict) -> dict | narrative.Article:
     from harness.recommend.result_review import unique_fields
 
     def decode(value: str) -> dict:
@@ -441,7 +477,13 @@ def parse_assessment(raw: str, paper: dict) -> dict:
             or not isinstance(items[0], dict) or items[0].get("type") != "review_plan"
             or not isinstance(items[0].get("message"), str)):
         raise ValueError("사전 조사 의견을 확인할 수 없습니다.")
-    answer = decode(items[0]["message"])
+    message = items[0]["message"].strip()
+    if not message.startswith(("{", '"{', "```json")):
+        try:
+            return narrative.parse(message, "plan")
+        except ValueError as exc:
+            raise ValueError(f"사전 조사 의견 오류: {exc}") from None
+    answer = decode(message)
     if ("url" in answer or any(not isinstance(v, str) or re.search(r"https?://|/redacted|\r|\n", v, re.I)
                                for v in answer.values())
             or ("evidence" in answer and not 12 <= len(answer["evidence"]) <= 140)):

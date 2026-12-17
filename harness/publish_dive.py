@@ -9,7 +9,9 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness.recommend.dive import CitationError, FULL, unwrap_summaries, validate_sections
+from harness.recommend.dive import CitationError, FULL, markdown_dive, unwrap_summaries, validate_sections
+from harness.recommend.probing import read, select
+from harness.recommend.result_review import plan_url, unique_fields
 from harness.recommend.public_text import abstract_only, acquire, source_id
 
 
@@ -44,8 +46,28 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
     original = json.loads(base64.b64decode(current["content"]))
     if current["type"] != "file" or original["issue_number"] != int(issue) or original["generated_by"] != "placeholder":
         raise ValueError("해당 이슈의 딥리서치 자리 표시본이 아닙니다.")
+    item = items[0]
+    if "source_id" in item:
+        base = Path("research/analysis") / issue
+        plan = read(base / "plan.json")
+        _, paper = select(plan["reference_paper"], plan_url(base, plan))
+        if plan["issue_number"] != int(issue) or any(original[k] != paper[k] for k in ("url", "title", "abstract")):
+            raise ValueError("승인한 논문과 재요청 대상이 다릅니다.")
+        source = abstract_only(original)
+        if item["source_id"] != source_id(source["url"]):
+            source = acquire(original)
+        if item["source_id"] != source_id(source["url"]):
+            raise ValueError("요청한 공개 근거를 확인할 수 없습니다.")
+        doc = markdown_dive(original, item["document"], source)
+    else:
+        doc = legacy_document(item, original, api, default, issue, number, branch, head, retry_sha, allow_retry)
+    doc["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    save_and_rebuild(api, default, issue, number, branch, path, current, head, doc)
+
+
+def legacy_document(item, original, api, default, issue, number, branch, head, retry_sha, allow_retry):
     try:
-        fields = json.loads(items[0]["document"])
+        fields = json.loads(item["document"], object_pairs_hook=unique_fields)
     except json.JSONDecodeError:
         if (allow_retry and not retry_sha and default == "main"
                 and api("git/ref/heads/main")["object"]["sha"] == os.environ["GITHUB_SHA"]
@@ -59,8 +81,7 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
     if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
                                                       "eli5", "diffs", "requirements", "sources", "critique"}:
         raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
-    doc = dict(original, **unwrap_summaries(fields), generated_by="ai-deep-dive",
-               generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    doc = dict(original, **unwrap_summaries(fields), generated_by="ai-deep-dive")
     source = acquire(original) if doc["scope"] == FULL else abstract_only(original)
     sources = doc["sources"]
     if not isinstance(sources, list) or len(sources) != 1 or not isinstance(sources[0], dict):
@@ -74,11 +95,14 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
         validate_sections(doc, source)
     except CitationError as exc:
         raise ValueError(f"딥리서치 게시 보류: {exc.reason}. {exc}") from None
+    return doc
 
+
+def save_and_rebuild(api, default, issue, number, branch, path, current, head, doc):
     # 작업 폴더나 패치를 전송하지 않고 기존 파일의 blob SHA로 교체만 허용한다.
     content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
     result = api(f"contents/{path}", {
-        "branch": branch, "sha": current["sha"], "message": f"[딥리서치] 선택 논문 [0]~[6] #{issue}",
+        "branch": branch, "sha": current["sha"], "message": f"[딥리서치] 선택 논문 해설 #{issue}",
         "content": base64.b64encode(content).decode(),
     })
     sha = result["commit"]["sha"]
@@ -108,7 +132,9 @@ if __name__ == "__main__":
         raise RuntimeError("미리보기에서는 결과를 게시할 수 없습니다.")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
     inputs = event["inputs"]
-    output = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_bytes())
+    output = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_bytes(), object_pairs_hook=unique_fields)
+    if output.get("errors"):
+        raise ValueError("안전 출력 오류로 해설을 게시하지 않습니다.")
     publish(github, os.environ["GITHUB_REPOSITORY"], event["repository"]["default_branch"],
             inputs["issue_number"], inputs["pr_number"], inputs["pr_branch"], output["items"],
             retry_sha=inputs.get("retry_sha", ""), allow_retry=os.environ["GITHUB_RUN_ATTEMPT"] == "1")

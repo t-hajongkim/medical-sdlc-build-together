@@ -110,6 +110,7 @@ def results(repo, pulls, folder, studies, papers):
         (path / "index.html").write_text(render(number, data), encoding="utf-8")
         # 계획의 자유 문장, 검토 댓글, 개별 점수와 모델 평가 원본은 포함하지 않는다.
         result = {k: data[k] for k in ("column", "date", "query", "model", "sections", "critique")}
+        result["article"] = data.get("article", False)
         result["counts"] = [{k: row[k] for k in ("label", "n_records")} for row in data["counts"]]
         result.update(title=paper["title"], url=paper["url"], authors=paper.get("authors") or [],
                       year=paper.get("year"), venue=paper.get("venue"), sources=[],

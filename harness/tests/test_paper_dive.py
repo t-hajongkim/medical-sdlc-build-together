@@ -116,6 +116,7 @@ def test_schema_is_valid():
 @pytest.mark.parametrize("fault", [
     "wrong_issue", "wrong_branch", "placeholder", "missing", "extra", "rejected",
     "unexpected_diff", "stale", "diverged", "lagging", "ok", "source_id", "wrong_source", "truncated",
+    "markdown", "markdown_wrong_source",
 ])
 def test_publish_only_existing_dive_before_report(fault, monkeypatch):
     from base64 import b64encode, b64decode
@@ -170,6 +171,14 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
         from harness.recommend.public_text import source_id
         fields["sources"] = [{"label": "초록", "source_id": source_id(doc["url"]) if fault == "source_id" else "wrong"}]
     items = [{"type": "publish_dive", "document": json.dumps(fields)}]
+    if fault.startswith("markdown"):
+        from harness.recommend.public_text import source_id, abstract_only
+        plan = {"issue_number": 3, "reference_paper": "pubmed:123", "approval_basis": {"url": original["url"]}}
+        monkeypatch.setattr("harness.publish_dive.read", lambda path: plan)
+        monkeypatch.setattr("harness.publish_dive.select", lambda cid, url: (None, original))
+        monkeypatch.setattr("harness.publish_dive.acquire", abstract_only)
+        items[0].update(document="## 결과\n영상 분포를 비교했습니다.",
+                        source_id=source_id(original["url"]) if fault == "markdown" else "wrong")
     if fault == "extra":
         items.append({"type": "publish_dive", "document": "{}"})
     args = (api, "o/r", "main", "3", "8", "research/result-4-456" if fault == "wrong_branch" else branch, items)
@@ -187,7 +196,7 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
                 publish(*args, **retry)
         assert not writes
         return
-    if fault not in {"ok", "lagging", "source_id"}:
+    if fault not in {"ok", "lagging", "source_id", "markdown"}:
         with pytest.raises((ValueError, RuntimeError)):
             publish(*args)
         assert len(writes) == int(fault in {"rejected", "unexpected_diff", "stale", "diverged"})
@@ -198,7 +207,11 @@ def test_publish_only_existing_dive_before_report(fault, monkeypatch):
     assert target == f"contents/{path}" and commit["sha"] == "blob" and commit["branch"] == branch
     saved = json.loads(b64decode(commit["content"]))
     assert saved["generated_at"] and saved["generated_by"] == "ai-deep-dive"
-    assert all(saved[key] == value for key, value in doc.items())
+    if fault == "markdown":
+        assert saved["markdown"] == items[0]["document"] and "미완료" in saved["summary"]
+        assert saved["sources"][0]["url"] == original["url"]
+    else:
+        assert all(saved[key] == value for key, value in doc.items())
     assert report == "actions/workflows/research-report.yml/dispatches"
     assert request == {"ref": "main", "inputs": {"branch": branch, "pr_number": "8", "issue_number": "3"}}
 

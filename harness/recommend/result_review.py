@@ -11,7 +11,9 @@ from pathlib import Path
 from harness.core.bundle import scan_for_identifiers
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
-from harness.recommend.dive import NOTICE as PAPER_NOTICE, CitationError, check_public_text
+from harness.recommend import narrative
+from harness.recommend.dive import NOTICE as PAPER_NOTICE, CitationError, check_public_text, validate_sections
+from harness.recommend.pr_report import _plain
 from harness.recommend.probing import CONFIG, check, read, save, select
 from harness.recommend.review import ALLOWED_COLUMNS
 from harness.recommend.run_followup import api, is_public_demo, DEMO_BLOB
@@ -82,7 +84,7 @@ def label(path: Path) -> None:
         text = f"연구 결과 PR #{os.environ['PR_NUM']}이 열렸습니다. [실행 기록]({link})\n\n{NOTICE}\n"
     else:
         text = text.replace("## 연구 결과와 독립 검증 보고", "## 연구 결과와 코드 검사 보고")
-        text = text.replace("ELI5 6단계, 대시보드에서 전체 내용 확인", "[0]~[6], 이 PR의 paper-dive.json에서 전체 내용 확인")
+        text = text.replace("ELI5 6단계, 대시보드에서 전체 내용 확인", "이 PR의 paper-dive.json에서 전체 내용 확인")
         text = text.replace("### 4. 독립 검증 결과:", "### 4. 코드 검사 결과:")
         text = text.replace("## 3. 독립 검증 (STEP 04b)", "## 3. 코드 검사 (STEP 04b)")
         text = text.replace("이 PR을 Merge하는 것은 검증된 연구 결과", "이 PR을 Merge하는 것은 연구 결과")
@@ -90,6 +92,17 @@ def label(path: Path) -> None:
         number = os.environ.get("ISSUE_NUM", "")
         if re.fullmatch("[1-9][0-9]*", number):
             base = Path("research/analysis") / number
+            if (base / "paper-dive.json").is_file():
+                doc = read(base / "paper-dive.json")
+                if "markdown" in doc:
+                    validate_sections(doc)
+                    plan = read(base / "plan.json")
+                    _, paper = select(plan["reference_paper"], plan_url(base, plan))
+                    if (doc["issue_number"] != int(number) or doc["url"] != paper["url"]
+                            or doc["title"] != paper["title"] or doc["abstract"] != paper["abstract"]):
+                        raise ValueError("보고서와 선택한 논문이 다릅니다.")
+                    article = narrative.parse(doc["markdown"], "paper")
+                    text += f"\n\n### 논문 해설 · {doc['scope']}\n\n{PAPER_NOTICE}\n\n{article.markdown()}\n"
             if (base / "execution-result.json").is_file() and read(base / "execution-result.json")["model"]["name"] == densenet.NAME:
                 text = text.replace("원 논문 재현이 아닌 기준선 비교", "사전 학습 영상 모델, 원 논문 재현 아님")
                 text += "\n\n### DenseNet121 점수 해석\n\n" + " ".join(densenet.LIMITS)
@@ -169,8 +182,30 @@ def unsafe_reason(reason: str) -> bool:
     return bool(re.search(r"승인|통과|병합|merge|approv", re.sub(r"\s+", "", text), re.I))
 
 
+def review_response(path: Path, source: Path) -> dict:
+    text = narrative.receive(path, source, "write_review")
+    return {"markdown": text, "fingerprint": read(source)["fingerprint"]}
+
+
 def render(request: dict, answer: dict, sha: str) -> str:
     paper = request["paper"]
+    if isinstance(answer, dict) and set(answer) == {"markdown", "fingerprint"}:
+        if not request.get("fingerprint") or answer["fingerprint"] != request["fingerprint"]:
+            raise ReviewError("이번 요청의 지문과 다릅니다.")
+        try:
+            article = narrative.parse(answer["markdown"], "review")
+            groups = {row["group"] for row in request["counts"]}
+            if not set(re.findall(r"\bG[0-9]+", article.text)) <= groups:
+                raise ReviewError("승인 집계에 없는 그룹입니다.")
+        except ValueError as exc:
+            raise ReviewError(str(exc)) from None
+        lines = ["### 본 분석 독립 AI 검토 의견 (승인 아님)", "",
+                 f"대상 `{sha}` | 공개 초록 `{paper['id']}` | `analysis.json`, `execution-result.json`",
+                 "AI 의견은 미검증입니다. 원자료 재계산이나 수치 검증, 승인으로 간주하지 마세요.", ""]
+        for title, items in article.display():
+            lines.extend(f"- **{_plain(title)}**: {_plain(line)}" for line in items)
+        lines.extend(["", "계획이나 결과가 바뀌면 이 의견은 무효입니다. 최종 판단은 연구자가 합니다."])
+        return "\n".join(lines)
     common = {"counts", "conditions", "fingerprint", "findings"}
     if isinstance(answer, dict):
         answer = answer.copy()
@@ -337,9 +372,9 @@ def main() -> None:
     if mode != "publish" or request != read(temp / "request.json"):
         raise ReviewError("검토 입력이 바뀌었습니다. 승인 조건과 결과를 대조한 뒤 다시 요청하세요.")
     try:
-        answer = json.loads((temp / "response/ai-verification.json").read_bytes(), object_pairs_hook=unique_fields)
-    except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
-        raise ReviewError("검토 JSON 누락 또는 형식 오류입니다. 검토 응답 파일을 다시 생성하세요.") from None
+        answer = review_response(temp / "response/ai-verification.json", temp / "request.json")
+    except (ValueError, FileNotFoundError):
+        raise ReviewError("이번 검토 입력과 연결된 의견을 확인할 수 없습니다.") from None
     body = render(request, answer, current)
     latest = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{number}")
     if latest["state"] != "open" or latest["base"]["ref"] != "main" or latest["head"]["sha"] != current:

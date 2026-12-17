@@ -24,14 +24,51 @@ network:
   allowed: []
 tools:
   github: false
-  edit:
   bash:
     - "cat /tmp/gh-aw/result/request.json"
 safe-outputs:
-  upload-artifact:
-    allowed-paths: ["ai-verification.json"]
-    max-uploads: 1
-    retention-days: 1
+  jobs:
+    write_review:
+      description: "Submit the Korean Markdown narrative, without links or metadata."
+      if: needs.agent.result == 'success' && needs.detection.outputs.detection_conclusion == 'success' && github.ref == 'refs/heads/main'
+      runs-on: ubuntu-latest
+      permissions:
+        actions: read
+      inputs:
+        message:
+          type: string
+          required: true
+          description: "Markdown text only"
+      steps:
+        - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+          with:
+            github-token: ${{ github.token }}
+            run-id: ${{ github.event.inputs.result_run }}
+            name: result-input-${{ github.event.inputs.attempt }}
+            path: ${{ runner.temp }}
+        - name: 원본 입력과 안전 출력 한 건 연결
+          run: |
+            python3 - <<'PY'
+            import hashlib, json, os
+            from pathlib import Path
+            root = Path(os.environ["RUNNER_TEMP"])
+            output = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_bytes())
+            items = output["items"]
+            if output.get("errors") or len(items) != 1 or items[0]["type"] != "write_review":
+                raise SystemExit("안전 검사를 마친 의견 한 건이 필요합니다.")
+            message = items[0]["message"]
+            if not isinstance(message, str) or not message.strip() or len(message) > 16000:
+                raise SystemExit("설명 본문이 없거나 너무 깁니다.")
+            digest = hashlib.sha256((root / "request.json").read_bytes()).hexdigest()
+            payload = {"tool": "write_review", "input_sha256": digest, "message": message}
+            (root / "ai-verification.json").write_text(json.dumps(payload), encoding="utf-8")
+            PY
+        - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+          with:
+            name: ai-verification.json
+            path: ${{ runner.temp }}/ai-verification.json
+            if-no-files-found: error
+            retention-days: 1
   missing-tool: false
   missing-data: false
   report-incomplete: false
@@ -70,10 +107,14 @@ steps:
       run-id: ${{ github.event.inputs.result_run }}
       name: result-input-${{ github.event.inputs.attempt }}
       path: /tmp/gh-aw/result
-  - name: 응답 전용 폴더 연결
-    run: |
-      mkdir -p "$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts"
-      ln -s "$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts" /tmp/gh-aw/result/output
+jobs:
+  verify_delivery:
+    needs: [agent, write_review]
+    if: always()
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.write_review.result }}" = success
 ---
 
 # 본 분석 독립 검토
@@ -88,12 +129,9 @@ steps:
 - DenseNet121의 mean_score_는 18개 소견별 영상 평균 점수다. 2장 미만이면 null이다. 진단 확률, 유병률, 정확도나 독립 검증으로 해석하지 않는다. NIH 등 학습 자료와 중복될 수 있다.
 - limitations: 작은 표본, 반복 측정 가능성, 라벨과 분모의 한계, 초록만으로 확인할 수 없는 사항을 구체적으로 쓴다.
 
-`/tmp/gh-aw/result/output/ai-verification.json`에 다음 필드만 담은 JSON 객체를 쓴다.
-최상위 키는 fingerprint, counts, conditions, id, url, quote, findings 일곱 개다. fingerprint, counts, conditions는 입력 그대로 복사한다. id, url은 paper에서 그대로 복사하되 paper 객체를 추가하지 않는다.
-quote는 paper.abstract에서 출처 판단의 근거인 연속된 12~160자 원문이다.
-findings는 numbers, sources, interpretation, limitations 네 키의 객체다.
-각 값은 `{"status":"concern","reason":"구체적인 한국어 근거 한 문장"}` 형식이다.
-status는 모순이나 수정 필요 시 concern, 근거 부족 시 uncertain, 근거와 일치할 때만 consistent다.
-reason은 항목별로 근거 위치나 해당 그룹을 명시한 한국어 10~240자 한 줄이다. ‘승인 조회’처럼 근거를 가리킬 수 있지만 마크다운, 링크, 승인·통과·병합 선언은 쓰지 않는다.
-원자료를 재검산했다고 주장하지 않는다. `safeoutputs --help`에서 `upload_artifact`를 찾아
-`{"path":"ai-verification.json"}`만 한 번 제출한다.
+각 항목에서 무엇을 확인했고 무엇이 부족한지 한국어로 설명한다. 수치 자체는 옮기지 말고 G1 같은 그룹 기호와 지표 이름으로 가리킨다.
+승인, 통과, 병합 또는 원자료 재계산을 선언하지 않는다. 사람의 판단을 대신하지 않는다.
+
+제목과 순서는 자유다. 확인할 수 있는 부분만 Markdown으로 작성한다. 근거가 전혀 없으면 noop으로 종료한다.
+파일을 만들거나 업로드하지 않는다. 링크, 논문 ID, 태그, 멘션, 식별 정보, JSON, 코드 블록은 넣지 않는다.
+`write_review`의 `message`에 설명 본문만 한 번 제출한다. 출처와 요청 연결은 시스템이 처리한다.
