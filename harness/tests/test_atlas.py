@@ -539,9 +539,15 @@ def test_atlas_refresh_on_pr_without_ci(tmp_path):
         source = workflow(name)
         creator = source["jobs"][key]
         assert creator.get("permissions", source["permissions"])["actions"] == "write"
-        create = "gh pr create"
+        create = "gh pr view" if name == "plan" else "gh pr create"
         script, = [s["run"] for s in creator["steps"] if create in s.get("run", "")]
         assert script.count(dispatch) == 1 and script.index(create) < script.index(dispatch)
+        if name == "plan":
+            child = Path(__file__).parents[2] / ".github/workflows/paper-probing.lock.yml"
+            publish = yaml.safe_load(child.read_bytes())["jobs"]["publish"]
+            assert str(publish["steps"]).count("gh pr create --base main") == 1
+            assert script.index("paper-probing.lock.yml/dispatches") < script.index(create)
+            assert script.index("PLAN_URL=$URL") < script.index(dispatch)
         if key == "collect":
             assert script.index(dispatch) < script.index("candidate_ci")
         if name == "run":
