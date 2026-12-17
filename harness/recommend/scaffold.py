@@ -105,6 +105,9 @@ run-name: >-
       pr_number: ${{ steps.report.outputs.pr_number }}
       result_sha: ${{ steps.report.outputs.result_sha }}
     needs: resolve""")
+    marker = '          PR_NUM="${PR_URL##*/}"'
+    text = _replace_once(text, marker, marker + '\n          gh workflow run research-atlas.yml --ref main || '
+                         'echo "::warning::결과 PR 생성 직후 Atlas 갱신 요청 실패. 실행 종료 시 다시 갱신합니다."')
     marker = '          gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"'
     text = _replace_once(text, marker, """          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
           echo "result_sha=$(git rev-parse "refs/heads/$BRANCH")" >> "$GITHUB_OUTPUT"
@@ -299,9 +302,9 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     template = Path(__file__).with_name("research-collect.yml.in").read_text(encoding="utf-8")
     created = base_scaffold(config_path, root=root)
     workflow = Path(root) / ".github/workflows/research-collect.yml"
-    atlas = workflow.with_name("research-atlas.yml")
-    atlas.write_bytes(Path(__file__).with_name("research-atlas.yml.in").read_bytes())
-    created.append(".github/workflows/research-atlas.yml")
+    for name in ("research-atlas.yml", "research-atlas-pr.yml"):
+        workflow.with_name(name).write_bytes(Path(__file__).with_name(name + ".in").read_bytes())
+        created.append(f".github/workflows/{name}")
     workflow.write_text(template.replace("__SCHEDULE__", _collect_schedule(config)), encoding="utf-8")
     plan = Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8")
     wait = Path(__file__).with_name("wait-child.sh").read_text(encoding="utf-8").strip()

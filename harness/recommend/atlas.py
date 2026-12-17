@@ -92,10 +92,15 @@ def collection(root, pulls=(), rows=()):
         return {"run": None, "message": "첫 수집 대기 · 구축 설정이 반영됐는지 확인하세요."}
     run = runs[0]
     info = {"run": run["id"], "message": "수집 진행 중 · 실행이 끝날 때까지 기다리세요."}
-    if not run["conclusion"]:
-        return info
     # progress가 조회한 동일 저장소 main PR과 실제 표시되는 후보를 실행 회차까지 대조한다.
     branch = f"research/candidates-{run['id']}-{run.get('run_attempt')}"
+    pending = next((p for p in pulls if p["head"]["ref"] == branch and p.get("state") == "open"
+                    and p["user"]["login"] == BOT), None)
+    if pending:
+        info["message"] = f"후보 PR #{pending['number']} 검토 대기 · 검사와 반영 여부를 확인하세요."
+        return info
+    if not run["conclusion"]:
+        return info
     merged = {p["number"] for p in pulls if p["head"]["ref"] == branch
               and p["merged_at"] and p["user"]["login"] == BOT}
     published = [row for row in rows if row["pr"] in merged]

@@ -18,10 +18,19 @@ permissions:
   pull-requests: read
 jobs:
   snapshot:
+    # 같은 main 커밋에서 먼저 읽은 진행 상태가 나중에 업로드되지 않도록 순서대로 생성합니다.
+    concurrency:
+      group: research-atlas-snapshot
+      queue: max
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.event_name != 'issues' ||
+       contains(github.event.issue.labels.*.name, 'paper-analysis') ||
+       startsWith(github.event.issue.title, '[논문 분석 요청]')) &&
+      (github.event_name != 'issue_comment' || github.event.comment.user.type == 'User') &&
       (github.event.workflow_run.name != 'CI' ||
-       (github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.conclusion != 'action_required' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
         (startsWith(github.event.workflow_run.head_branch, 'research/plan-') ||
          startsWith(github.event.workflow_run.head_branch, 'research/result-')))) &&
       (github.event_name != 'workflow_run' || github.event.action == 'completed' ||

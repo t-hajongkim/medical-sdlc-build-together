@@ -374,6 +374,7 @@ jobs:
           fi
           [[ "${URL##*/}" =~ ^[1-9][0-9]*$ && "$URL" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/${URL##*/}" ]]
           echo "PLAN_URL=$URL" >> "$GITHUB_ENV"
+          gh workflow run research-atlas.yml --ref main || echo "::warning::계획 PR 생성 직후 Atlas 갱신 요청 실패. 계획 작업 종료 시 다시 갱신합니다."
       - name: 원 Issue에 진행 결과와 다음 행동 안내
         if: always() && (steps.route.outputs.valid == 'true' || steps.route.outcome == 'failure')
         env:

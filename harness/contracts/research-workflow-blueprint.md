@@ -82,6 +82,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - `main`에 사람이 결과 PR을 반영하면 별도 `final` 작업이 해당 연구의 근거와 반영 기록을 확인한다. `actions/upload-artifact@v4`로 `research-report-<이슈 번호>`에 `index.html` 하나만 7일간 저장하고 원 Issue에 안내한다. Pages 작업이나 추천함 조회에 의존하지 않는다.
 - `research-atlas.yml`은 개인 Public 제공 데모에서 데이터 선택과 요약표 반영을 확인하고 첫 후보 반영부터 공개 논문과 정해진 진행 상태를 표시한다. 계획과 결과의 반영을 확인한 뒤에만 연구별 공개 집계를 같은 사이트에 추가한다. GitHub Actions Pages 배포 성공 후 추천함과 원 Issue에 링크를 알린다.
   후보·계획·결과의 수동 병합은 PR 종료가 아니라 `main`의 `push`로 감지한다. 자동 병합으로 `push` 이벤트가 발생하지 않을 때는 `Research collect` 또는 `Candidate CI resume` 완료 후 `main`을 확인한다. 게시할 화면이 준비된 `deploy` 작업만 대기열에 넣어 무관한 실행이 기존 게시 대기를 취소하지 않도록 한다.
+  연구 Issue 생성·재개는 `issues`로 감지한다. 기본 토큰으로 만든 PR의 이벤트가 생략되거나 검사 승인을 기다려도 후보·계획·결과 생성 작업이 직접 `main`의 Atlas를 호출한다. `research-atlas-pr.yml`은 같은 저장소의 관련 PR 생성·재개만 감지하고 자동 생성과 중복되지 않게 한다. PR 코드를 체크아웃하지 않고 고정된 `main` 갱신만 요청한다. 화면 생성은 순차 처리하며 PR 검토 상태와 사람이 반영한 결과를 구분한다.
 - Private 웹 게시에는 제공 데모 전용 이력과 접근 제한이 필요하다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)
