@@ -423,6 +423,33 @@ def verify_merge(base: Path, num: int, *, historical: bool = False) -> None:
         raise ValueError("계획 피드백은 사전 조사 설명만 수정할 수 있습니다.")
 
 
+def parse_assessment(raw: str, paper: dict) -> dict:
+    from harness.recommend.result_review import unique_fields
+
+    def decode(value: str) -> dict:
+        try:
+            obj = json.loads(value, object_pairs_hook=unique_fields)
+        except json.JSONDecodeError:
+            raise ValueError("사전 조사 응답의 JSON 형식이 손상되었습니다.") from None
+        if not isinstance(obj, dict):
+            raise ValueError("사전 조사 응답은 JSON 객체여야 합니다.")
+        return obj
+
+    result = decode(raw)
+    items = result.get("items")
+    if (result.get("errors") or not isinstance(items, list) or len(items) != 1
+            or not isinstance(items[0], dict) or items[0].get("type") != "review_plan"
+            or not isinstance(items[0].get("message"), str)):
+        raise ValueError("사전 조사 의견을 확인할 수 없습니다.")
+    answer = decode(items[0]["message"])
+    if ("url" in answer or any(not isinstance(v, str) or re.search(r"https?://|/redacted|\r|\n", v, re.I)
+                               for v in answer.values())
+            or ("evidence" in answer and not 12 <= len(answer["evidence"]) <= 140)):
+        raise ValueError("사전 조사 응답에는 링크 없이 한 줄 설명과 허용된 인용만 넣어야 합니다.")
+    # 기존 승인본과 같은 내부 형식을 유지하되 출처는 검증된 요청에서만 가져온다.
+    return dict(answer, url=paper["url"])
+
+
 def main() -> None:
     mode, number = sys.argv[1:]
     if not re.fullmatch("[1-9][0-9]*", number):
@@ -494,10 +521,7 @@ def main() -> None:
             "새 비교는 `@copilot 촬영 방향으로 변경해서 진행해줘`처럼 요청하고 변경 PR을 검토하세요. 자료를 보완했다면 `/retry`로 다시 요청하세요.",
             encoding="utf-8")
         return
-    result = json.loads(os.environ["ASSESSMENT"])
-    if result.get("errors") or len(result["items"]) != 1 or result["items"][0]["type"] != "review_plan":
-        raise ValueError("사전 조사 의견을 확인할 수 없습니다.")
-    answer = json.loads(result["items"][0]["message"])
+    answer = parse_assessment(os.environ["ASSESSMENT"], request["papers"][0])
     body = report(request, plan, meta, answer)
     if mode == "assess":
         (temp / "warning.md").write_text(assessment_warning(answer), encoding="utf-8")

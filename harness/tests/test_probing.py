@@ -413,7 +413,12 @@ def test_optional_interest_never_changes_the_approved_plan(study, interest):
 
 
 def assessment(monkeypatch, response):
-    item = {"type": "review_plan", "message": json.dumps(response)}
+    message = json.dumps({k: v for k, v in response.items() if k != "url"}, ensure_ascii=False)
+    review_message(monkeypatch, message)
+
+
+def review_message(monkeypatch, message):
+    item = {"type": "review_plan", "message": message}
     monkeypatch.setenv("ASSESSMENT", json.dumps({"items": [item], "errors": []}))
 
 
@@ -465,6 +470,34 @@ def test_result_paper_before_pr_uses_only_selected_evidence(study):
     final = probing.read(path)
     assert final["generated_by"] == "ai-deep-dive" and final["critique"] == response["critique"]
     assert final["url"] == public["url"] and final["issue_number"] == 8
+
+
+def test_publish_uses_only_selected_url(study, monkeypatch):
+    save(study / "issue.json", ISSUE)
+    monkeypatch.setenv("RUNNER_TEMP", str(study))
+    invoke(monkeypatch, "request")
+    response = answer()
+    del response["url"], response["evidence"]
+    response["reason"] = '논문에서 "영상" 단위로 비교합니다.'
+    message = json.dumps(response, ensure_ascii=False)
+    for invalid in (
+        '{"url":"(pubmed.ncbi.nlm.nih.gov/redacted),"column":"view_position"}',
+        json.dumps(response | {"url": PAPER["url"]}),
+        json.dumps(response | {"evidence": PAPER["url"]}),
+        json.dumps(response | {"evidence": ["중첩된 근거"]}),
+        json.dumps(response | {"reason": "가려진 링크 (example.org/redacted)"}),
+        '{"id":"pubmed:456",' + message[1:],
+        json.dumps(message), response,
+    ):
+        review_message(monkeypatch, invalid)
+        with pytest.raises(ValueError, match="사전 조사|중복"):
+            invoke(monkeypatch, "publish")
+        assert not (study / "pr.md").exists()
+        assert not (study / "research/analysis/8/plan.json").exists()
+    review_message(monkeypatch, message)
+    invoke(monkeypatch, "publish")
+    assert PAPER["url"] in (study / "pr.md").read_text()
+    assert probing.read(study / "research/analysis/8/plan.json")["approval_basis"]["url"] == PAPER["url"]
 
 
 def test_probe_requires_matching_paper_and_unchanged_request(study, monkeypatch):
