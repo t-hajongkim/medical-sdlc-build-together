@@ -40,7 +40,7 @@ jobs:
       - name: 구축 PR에 수집 시작 안내
         if: github.event_name == 'push'
         run: |
-          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)][0].number // empty')"
+          BUILD="$(gh api -H 'X-GitHub-Api-Version: 2022-11-28' "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)][0].number // empty')"
           if [ -n "$BUILD" ]; then
             echo "BUILD=$BUILD" >> "$GITHUB_ENV"
             gh pr comment "$BUILD" --body "논문 수집을 시작했습니다. [수집과 사전 검토 진행 상황]($RUN_URL)을 확인하세요. 지금은 별도 승인이 필요하지 않습니다."
@@ -143,19 +143,28 @@ jobs:
             gh pr comment "$PR_URL" --body "$STATUS — 자동 반영 보류: [최신 검사]($PR_URL/checks)에서 실패, 취소 또는 변경 내역을 확인하세요. [실행 기록]($RUN_URL)"
             exit 1
           fi
-          if [ -s "$RUNNER_TEMP/approval" ]; then
+          if [ -s "$RUNNER_TEMP/already-merged" ] && [ "$(cat "$RUNNER_TEMP/already-merged")" = "$HEAD_SHA" ]; then
+            echo "STATE=동일한 후보를 main에 이미 반영했습니다." >> "$GITHUB_ENV"
+            exit 0
+          elif [ -s "$RUNNER_TEMP/approval" ]; then
             IDS="$(cat "$RUNNER_TEMP/approval")"
             [[ "$IDS" =~ ^[0-9]+-[0-9]+$ ]]
             echo "receipt=candidate-$GITHUB_RUN_ATTEMPT-${PR_URL##*/}-$HEAD_SHA-$IDS" >> "$GITHUB_OUTPUT"
             STATE="검사 승인 대기: 권한자가 [후보 PR]($PR_URL)에서 Approve workflows to run을 누르세요. 같은 커밋의 모든 검사가 통과하면 자동 반영을 다시 시도합니다."
-          elif gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" &&
-               [ "$(gh pr view "$PR_URL" --json state --jq .state)" = MERGED ]; then
-            echo "merged=true" >> "$GITHUB_OUTPUT"
-            STATE="후보 CI 통과, main 자동 반영 완료. 논문 추천함에서 연구할 논문을 선택하세요."
-            echo "STAGE=반영 후 main CI 실행 요청" >> "$GITHUB_ENV"
-            gh workflow run ci.yml --ref main
           else
-            STATE="자동 반영 보류: 최신 커밋 변경 여부와 필수 검사, 브랜치 보호를 확인하세요."
+            gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" || echo "병합 응답 재확인"
+            MODE="$(python -m harness.recommend.candidate_ci status "${PR_URL##*/}" "$BRANCH" "$HEAD_SHA")"
+            if [ "$MODE" = manual ]; then
+              echo "STATE=동일한 후보를 main에 이미 반영했습니다." >> "$GITHUB_ENV"
+              exit 0
+            elif [ "$MODE" = automatic ]; then
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+              STATE="후보 CI 통과, main 자동 반영 완료. 논문 추천함에서 연구할 논문을 선택하세요."
+              echo "STAGE=반영 후 main CI 실행 요청" >> "$GITHUB_ENV"
+              gh workflow run ci.yml --ref main
+            else
+              STATE="자동 반영 보류: 최신 커밋 변경 여부와 필수 검사, 브랜치 보호를 확인하세요."
+            fi
           fi
           echo "STATE=$STATE" >> "$GITHUB_ENV"
           echo "STAGE=후보 PR 상태 댓글" >> "$GITHUB_ENV"

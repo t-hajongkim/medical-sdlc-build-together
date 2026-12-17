@@ -314,6 +314,28 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
         monkeypatch.setattr(public_site, "api", (info | {key: info[key] | {"merged": False}}).__getitem__)
         with pytest.raises(ValueError):
             public_site.verify_demo(repo)
+        for path in (key, f"{root}/commits/{(source, profile)[i - 1]}/pulls"):
+            missing = {k: v for k, v in info[key].items() if k != "merge_commit_sha"}
+            monkeypatch.setattr(public_site, "api", (info | {path: missing if path == key else [missing]}).__getitem__)
+            with pytest.raises(ValueError):
+                public_site.verify_demo(repo)
+
+
+def test_merge_lookup_uses_api_with_merge_sha(monkeypatch):
+    from harness.recommend import candidate_ci
+
+    def gh(args, **kwargs):
+        if "X-GitHub-Api-Version: 2022-11-28" in args:
+            return b'{"merge_commit_sha":"abc"}'
+        assert "X-GitHub-Api-Version: 2026-03-10" in args
+        return b'{"workflow_run_id":71}'
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(subprocess, "check_output", gh)
+    for endpoint in ("commits/abc/pulls", "pulls/5"):
+        assert run_followup.api("repos/o/r/" + endpoint)["merge_commit_sha"] == "abc"
+    assert candidate_ci.api("pulls/5")["merge_commit_sha"] == "abc"
+    assert candidate_ci.api("actions/workflows/ci.yml/dispatches")["workflow_run_id"] == 71
 
 
 @pytest.mark.parametrize("conclusion,expected", [("skipped", False), ("success", True), ("failure", True)])

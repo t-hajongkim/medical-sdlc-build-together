@@ -20,7 +20,7 @@ from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.foundry import require_executable
 from harness.recommend.scaffold import EXTRA, FOCUS, check_run
 from harness.recommend.run_followup import (
-    BUILD, api, change_axis, check_delta, fingerprint, held_scope, resume_axis, retry_selection,
+    BUILD, api, api_version, change_axis, check_delta, fingerprint, held_scope, resume_axis, retry_selection,
 )
 
 CONTRACTS = Path(__file__).resolve().parents[1] / "contracts"
@@ -131,7 +131,7 @@ def build_choice(issue: dict, cfg: dict, held: str, hold_id: int, pr_number: str
                                   text=True).strip()
     if not pr_number:
         matches = [str(p["number"]) for p in api(f"repos/{repo}/commits/{sha}/pulls")
-                   if p["merge_commit_sha"] == sha and BUILD.fullmatch(p["title"])]
+                   if p.get("merge_commit_sha") == sha and BUILD.fullmatch(p["title"])]
         if len(matches) != 1:
             raise ValueError("변경된 승인 설정과 연결된 구축 PR을 확인하세요.")
         pr_number = matches[0]
@@ -356,7 +356,7 @@ flowchart LR
 
 
 def approval(pr: dict, sha: str, num: int, repo: str) -> None:
-    if not (pr["merged"] and pr["merge_commit_sha"] == sha and pr["base"]["ref"] == "main"
+    if not (pr["merged"] and pr.get("merge_commit_sha") == sha and pr["base"]["ref"] == "main"
             and pr["merged_by"]["type"] == "User" and pr["head"]["repo"]["full_name"] == repo
             and re.fullmatch(rf"research/plan-{num}-\d+-\d+", pr["head"]["ref"])
             and pr["user"]["login"] == "github-actions[bot]" and pr["changed_files"] == 2):
@@ -376,9 +376,9 @@ def verify_merge(base: Path, num: int, *, historical: bool = False) -> None:
                    check=True)
 
     def api(path: str) -> dict | list:
-        return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
+        return json.loads(subprocess.check_output(["gh", "api", "-H", api_version(path), f"repos/{repo}/{path}"]))
 
-    prs = [p for p in api(f"commits/{sha}/pulls") if p["merge_commit_sha"] == sha and p["base"]["ref"] == "main"]
+    prs = [p for p in api(f"commits/{sha}/pulls") if p.get("merge_commit_sha") == sha and p["base"]["ref"] == "main"]
     if len(prs) != 1:
         raise ValueError("계획 PR 반영 기록을 하나로 확인할 수 없습니다.")
     approval(api(f"pulls/{prs[0]['number']}"), sha, num, repo)

@@ -48,11 +48,15 @@ jobs:
         env:
           PR: ${{ steps.gate.outputs.number }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
           BUILD_SHA: ${{ steps.gate.outputs.build_sha }}
         run: |
           URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
-          if gh pr merge "$URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" &&
-             [ "$(gh pr view "$URL" --json state --jq .state)" = MERGED ]; then
+          gh pr merge "$URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" || echo "병합 응답 재확인"
+          MODE="$(python -m harness.recommend.candidate_ci status "$PR" "$BRANCH" "$HEAD_SHA")"
+          if [ "$MODE" = manual ]; then
+            exit 0
+          elif [ "$MODE" = automatic ]; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
             NOTE="[후보 PR]($URL) 검사 통과 후 자동 반영했습니다. 논문 추천함에서 연구할 논문을 선택하세요."
           else
@@ -60,7 +64,7 @@ jobs:
           fi
           gh pr comment "$URL" --body "$NOTE"
           if [ -n "$BUILD_SHA" ]; then
-            BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$BUILD_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.BUILD_SHA)][0].number // empty')"
+            BUILD="$(gh api -H 'X-GitHub-Api-Version: 2022-11-28' "repos/$GITHUB_REPOSITORY/commits/$BUILD_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.BUILD_SHA)][0].number // empty')"
             if [ -n "$BUILD" ]; then gh pr comment "$BUILD" --body "$NOTE"; fi
           fi
       - name: 반영 후 main 검사

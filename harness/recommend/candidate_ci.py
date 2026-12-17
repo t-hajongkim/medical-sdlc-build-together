@@ -7,21 +7,43 @@ import subprocess
 import sys
 import time
 
+from harness.recommend.run_followup import api_version
+
+
+class AlreadyMerged(Exception):
+    """사람이 같은 후보를 반영했으므로 main push에서 후속 처리를 맡는다."""
+
 
 def api(endpoint: str, *args: str) -> dict | list:
     path = f"repos/{os.environ['GITHUB_REPOSITORY']}/{endpoint}"
     return json.loads(subprocess.check_output(
-        ["gh", "api", path, "-H", "X-GitHub-Api-Version: 2026-03-10", *args], timeout=30))
+        ["gh", "api", path, "-H", api_version(endpoint), *args], timeout=30))
 
 
-def check_head(number: str, branch: str, sha: str) -> dict:
+def check_head(number: str, branch: str, sha: str, *, after_merge: bool = False) -> dict:
     pr = api(f"pulls/{number}")
-    if (pr["state"] != "open" or pr["base"]["ref"] != "main"
+    repo = os.environ["GITHUB_REPOSITORY"]
+    if (pr["base"]["ref"] != "main"
             or pr["draft"] or pr["user"]["login"] != "github-actions[bot]"
-            or pr["head"]["repo"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
+            or pr["head"]["repo"]["full_name"] != repo
             or pr["head"]["ref"] != branch or pr["head"]["sha"] != sha):
         raise RuntimeError("후보 PR 상태 또는 커밋 변경")
-    return pr
+    if pr["state"] == "open":
+        return pr
+    merge = pr.get("merge_commit_sha")
+    if (pr["state"] != "closed" or pr.get("merged") is not True or not pr.get("merged_at")
+            or pr.get("number") != int(number) or pr["base"]["repo"]["full_name"] != repo
+            or not re.fullmatch("[a-f0-9]{40}", merge or "")):
+        raise RuntimeError("후보 PR 병합 미확인")
+    comparison = api(f"compare/{merge}...main")
+    if comparison["status"] not in {"ahead", "identical"} or comparison["merge_base_commit"]["sha"] != merge:
+        raise RuntimeError("main에 반영된 후보 커밋 미확인")
+    actor = pr.get("merged_by") or {}
+    if actor.get("type") == "User":
+        raise AlreadyMerged
+    if after_merge and actor.get("login") == "github-actions[bot]":
+        return pr
+    raise RuntimeError("후보 PR 병합 주체 미확인")
 
 
 def validate_run(run: dict, event: str, branch: str, sha: str) -> None:
@@ -54,7 +76,11 @@ def lookup(event: str, sha: str) -> dict | None:
 def check(number: str, branch: str, sha: str) -> tuple[int, int] | None:
     check_head(number, branch, sha)
     # 기본 토큰으로 만든 PR은 pull_request 이벤트가 발생하지 않을 수도 있다.
-    dispatch = api("actions/workflows/ci.yml/dispatches", "-X", "POST", "-f", f"ref={branch}")
+    try:
+        dispatch = api("actions/workflows/ci.yml/dispatches", "-X", "POST", "-f", f"ref={branch}")
+    except subprocess.CalledProcessError:
+        check_head(number, branch, sha)
+        raise
     run_id = dispatch.get("workflow_run_id")
     if not isinstance(run_id, int) or run_id <= 0:
         raise RuntimeError("후보 CI 실행 번호 누락")
@@ -108,6 +134,13 @@ def collection_run(collection: str, attempt: str) -> dict:
 
 
 def resume(event: dict) -> tuple[int, str] | None:
+    try:
+        return resume_target(event)
+    except AlreadyMerged:
+        return None
+
+
+def resume_target(event: dict) -> tuple[int, str] | None:
     branch, sha = event["head_branch"], event["head_sha"]
     match = re.fullmatch(r"research/candidates-([1-9][0-9]*)-([1-9][0-9]*)", branch)
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -166,7 +199,17 @@ if __name__ == "__main__":
         if target:
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
                 print(f"number={target[0]}\nbuild_sha={target[1]}", file=output)
+    elif sys.argv[1] == "status":
+        try:
+            pr = check_head(*sys.argv[2:], after_merge=True)
+            print("open" if pr["state"] == "open" else "automatic")
+        except AlreadyMerged:
+            print("manual")
     else:
-        waiting = check(*sys.argv[1:])
-        if waiting:
-            Path(os.environ["RUNNER_TEMP"], "approval").write_text(f"{waiting[0]}-{waiting[1]}", encoding="ascii")
+        try:
+            waiting = check(*sys.argv[1:])
+        except AlreadyMerged:
+            Path(os.environ["RUNNER_TEMP"], "already-merged").write_text(sys.argv[3], encoding="ascii")
+        else:
+            if waiting:
+                Path(os.environ["RUNNER_TEMP"], "approval").write_text(f"{waiting[0]}-{waiting[1]}", encoding="ascii")

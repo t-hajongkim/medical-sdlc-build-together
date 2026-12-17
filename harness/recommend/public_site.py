@@ -28,11 +28,11 @@ def verify_demo(repo: str) -> None:
     subprocess.run(["git", "merge-base", "--is-ancestor", history[0], profile], check=True)
     for sha, branch in ((history[0], r"gate0/demo-[1-9][0-9]*"), (profile, "profile/data-profile")):
         matches = [p for p in api(f"{root}/commits/{sha}/pulls")
-                   if p["merge_commit_sha"] == sha and p["base"]["ref"] == "main"]
+                   if p.get("merge_commit_sha") == sha and p["base"]["ref"] == "main"]
         if len(matches) != 1:
             raise ValueError("데이터 선택과 요약표의 반영 기록이 필요합니다.")
         pr = api(f"{root}/pulls/{matches[0]['number']}")
-        if not (pr["merged"] and pr["merge_commit_sha"] == sha and pr["base"]["ref"] == "main"
+        if not (pr["merged"] and pr.get("merge_commit_sha") == sha and pr["base"]["ref"] == "main"
                 and pr["user"]["login"] == atlas.BOT and pr["merged_by"]["type"] == "User"
                 and pr["head"]["repo"]["full_name"] == repo and re.fullmatch(branch, pr["head"]["ref"])):
             raise ValueError("사람이 반영한 제공 데모와 요약표만 게시할 수 있습니다.")

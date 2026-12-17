@@ -67,7 +67,7 @@ def candidates(history, repo):
 
 
 def approved(pr, repo, number):
-    return bool(pr["merged_at"] and pr["merge_commit_sha"] and (pr.get("merged_by") or {}).get("type") == "User"
+    return bool(pr["merged_at"] and pr.get("merge_commit_sha") and (pr.get("merged_by") or {}).get("type") == "User"
                 and pr["user"]["login"] == BOT and pr["base"]["ref"] == "main"
                 and pr["head"]["repo"]["full_name"] == repo
                 and re.fullmatch(rf"research/result-{number}-\d+", pr["head"]["ref"]))

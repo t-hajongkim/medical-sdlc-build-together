@@ -8,6 +8,7 @@ from pathlib import Path
 from harness.recommend.papers import is_correction
 from harness.recommend.pr_report import _plain, render
 from harness.recommend.review import current_scope
+from harness.recommend.run_followup import api_version
 
 TITLE = "논문 추천함"
 MARKER = "<!-- medical-sdlc:recommendation-inbox -->"
@@ -17,7 +18,7 @@ def listing(path: str, query: str = "") -> list[dict]:
     endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}?per_page=100{query}"
     fields = ('{merge_commit_sha,number,merged_at,head:{ref:.head.ref}}' if path == "pulls"
               else 'select(.pull_request == null) | {number,title,state,body}')
-    output = subprocess.check_output(["gh", "api", "--paginate", endpoint, "--jq",
+    output = subprocess.check_output(["gh", "api", "--paginate", "-H", api_version(endpoint), endpoint, "--jq",
                                       '.[] | select(.user.login == "github-actions[bot]") | ' + fields + ' | @json'])
     return [json.loads(line) for line in output.splitlines()]
 

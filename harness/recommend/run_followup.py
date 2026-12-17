@@ -50,10 +50,16 @@ def check_delta(pr, repo, sha, number, cid, axis, before, after, files):
         raise ValueError("원 Issue·변경 댓글·사람의 병합과 비교 기준 변경 내역을 확인하세요.")
 
 
+def api_version(path: str) -> str:
+    # 2026-03-10 omits merge_commit_sha from pull request responses.
+    version = "2022-11-28" if "pulls" in path.partition("?")[0].split("/") else "2026-03-10"
+    return f"X-GitHub-Api-Version: {version}"
+
+
 def pages(path: str) -> list:
     env = os.environ.copy()
     env.pop("RUN_AGENT_TOKEN", None)
-    return json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", path], env=env))
+    return json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", "-H", api_version(path), path], env=env))
 
 
 def held_scope(issue: dict, repo: str) -> tuple[str, int]:
@@ -156,7 +162,7 @@ def api(path: str, *, token: str = "", payload: dict | None = None) -> dict:
     env.pop("RUN_AGENT_TOKEN", None)
     if token:
         env["GH_TOKEN"] = token
-    args = ["gh", "api", "-H", "X-GitHub-Api-Version: 2026-03-10", path]
+    args = ["gh", "api", "-H", api_version(path), path]
     if payload is not None:
         args.extend(["--method", "POST", "--input", "-"])
     return json.loads(subprocess.check_output(args, env=env, input=json.dumps(payload).encode() if payload else None))

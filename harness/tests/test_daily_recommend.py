@@ -486,7 +486,7 @@ def test_collect_notice_distinguishes_empty_and_failure(tmp_path, result, count,
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
-@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected", "ci-held", "approval"])
+@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected", "ci-held", "approval", "manual", "race"])
 def test_workflow_local_branches(tmp_path, scenario):
     template = Path("harness/recommend/research-collect.yml.in").read_text(encoding="utf-8")
     steps = yaml.safe_load(template)["jobs"]["collect"]["steps"]
@@ -498,7 +498,15 @@ def test_workflow_local_branches(tmp_path, scenario):
     timeout() {
       echo "$*" >> calls
       if [ "$SCENARIO" = approval ]; then echo '71-72' > ./approval; fi
+      if [ "$SCENARIO" = manual ]; then echo abc123 > ./already-merged; fi
       [ "$SCENARIO" != ci-held ]
+    }
+    python() {
+      case "$SCENARIO" in
+        race) echo manual ;;
+        protected) echo open ;;
+        *) echo automatic ;;
+      esac
     }
     gh() {
       echo "$*" >> calls
@@ -509,7 +517,7 @@ def test_workflow_local_branches(tmp_path, scenario):
             return 1
           fi
           echo 'https://github.com/o/r/pull/1' ;;
-        "pr merge") [ "$SCENARIO" != protected ] ;;
+        "pr merge") [ "$SCENARIO" != protected ] && [ "$SCENARIO" != race ] ;;
         "pr view") echo MERGED ;;
         *) return 0 ;;
       esac
@@ -525,6 +533,11 @@ def test_workflow_local_branches(tmp_path, scenario):
         return
     gate = "harness.recommend.candidate_ci 1 research/candidates-11-1 abc123"
     assert calls.index("pr create") < calls.index(gate)
+    if scenario in ("manual", "race"):
+        assert ("pr merge" in calls) == (scenario == "race")
+        assert "workflow run" not in calls and "pr comment" not in calls
+        assert "이미 반영" in env and not (tmp_path / "output").exists()
+        return
     assert "pr comment" in calls
     if scenario == "approval":
         assert "pr merge" not in calls and "Approve workflows to run" in calls
@@ -613,8 +626,50 @@ def test_candidate_ci(monkeypatch, case):
             candidate_ci.check("5", "candidate", "abc")
 
 
+@pytest.mark.parametrize("case", ["manual", "closed", "changed", "wrong-base", "wrong-repo", "wrong-pr",
+                                  "no-sha", "unrelated", "bot"])
+def test_candidate_manual_merge_during_poll(monkeypatch, case):
+    from harness.recommend import candidate_ci
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    branch, sha, merge = "research/candidates-11-1", "a" * 40, "b" * 40
+    repo = {"full_name": "o/r"}
+    pr = dict(number=5, state="open", draft=False, user={"login": "github-actions[bot]"},
+              head={"ref": branch, "sha": sha, "repo": repo}, base={"ref": "main", "repo": repo})
+    calls = []
+
+    def api(path, *args):
+        calls.append(path)
+        if path.endswith("/dispatches"):
+            return {"workflow_run_id": 71}
+        if path == f"compare/{merge}...main":
+            return {"status": "diverged" if case == "unrelated" else "ahead", "merge_base_commit": {"sha": merge}}
+        assert path == "pulls/5"
+        if len(calls) == 1:
+            return pr
+        return dict(pr, state="closed", merged=case != "closed", merged_at="2026-12-17",
+                    number=6 if case == "wrong-pr" else 5,
+                    head=pr["head"] | {"sha": "c" * 40 if case == "changed" else sha},
+                    base={"ref": "other" if case == "wrong-base" else "main",
+                          "repo": {"full_name": "other/r"} if case == "wrong-repo" else repo},
+                    merged_by={"type": "Bot" if case == "bot" else "User", "login": "other"},
+                    merge_commit_sha=None if case == "no-sha" else merge)
+
+    monkeypatch.setattr(candidate_ci, "api", api)
+    with pytest.raises(candidate_ci.AlreadyMerged if case == "manual" else RuntimeError):
+        candidate_ci.check("5", branch, sha)
+    assert calls.count("actions/workflows/ci.yml/dispatches") == 1
+    if case == "manual":
+        with pytest.raises(candidate_ci.AlreadyMerged):
+            candidate_ci.check_head("5", branch, sha, after_merge=True)
+        merged = api("pulls/5")
+        merged["merged_by"] = {"type": "Bot", "login": "github-actions[bot]"}
+        monkeypatch.setattr(candidate_ci, "api", lambda path: merged if path == "pulls/5" else api(path))
+        assert candidate_ci.check_head("5", branch, sha, after_merge=True) == merged
+
+
 @pytest.mark.parametrize("case", [
-    "ok", "fork", "wrong-author", "closed", "old-sha", "old-main", "old-attempt",
+    "ok", "fork", "wrong-author", "closed", "old-sha", "old-main", "old-attempt", "manual",
     "wrong-source", "expired", "duplicate", "duplicate-ci", "wrong-file", "failure",
     "dispatch-failure", "missing-job", "changed", "stale-event", "no-receipt", "old-run", "early-ci",
 ])
@@ -662,9 +717,14 @@ def test_candidate_resume(monkeypatch, case):
                 receipts = []
             return {"artifacts": receipts, "total_count": len(receipts)}
         if endpoint == "pulls/5":
+            if case == "manual":
+                return dict(pr, state="closed", merged=True, merged_at="2026-12-17", merge_commit_sha="b" * 40,
+                            merged_by={"type": "User"}, base={"ref": "main", "repo": {"full_name": "o/r"}})
             if case == "changed" and calls.count(endpoint) > 1:
                 return dict(pr, head=dict(pr["head"], sha="other"))
             return pr
+        if endpoint == "compare/" + "b" * 40 + "...main":
+            return {"status": "identical", "merge_base_commit": {"sha": "b" * 40}}
         if endpoint == "pulls/5/files":
             name = "other" if case == "wrong-file" else "research/recommended/2026-01-01/candidates.json"
             return [{"filename": name, "status": "added"}]
@@ -688,6 +748,9 @@ def test_candidate_resume(monkeypatch, case):
         assert calls.count("actions/runs/72/jobs") == 2
         if case == "early-ci":
             assert calls[:2] == ["actions/runs/11"] * 2
+    elif case == "manual":
+        assert candidate_ci.resume(run) is None
+        assert "pulls/5/files" not in calls
     elif case == "no-receipt":
         assert candidate_ci.resume(run) is None
         assert "pulls/5" not in calls
@@ -697,7 +760,7 @@ def test_candidate_resume(monkeypatch, case):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
-@pytest.mark.parametrize("state", ["MERGED", "OPEN"])
+@pytest.mark.parametrize("state", ["MERGED", "OPEN", "MANUAL"])
 def test_resume_workflow(tmp_path, state):
     workflow = yaml.safe_load(Path(".github/workflows/candidate-resume.yml").read_bytes())
     assert workflow[True]["workflow_run"] == {
@@ -710,6 +773,13 @@ def test_resume_workflow(tmp_path, state):
     assert "steps.gate.outputs.number != ''" in merge["if"]
     stub = """
     export GITHUB_OUTPUT=output GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r PR=5 HEAD_SHA=abc
+    python() {
+      case "$STATE" in
+        MANUAL) echo manual ;;
+        OPEN) echo open ;;
+        MERGED) echo automatic ;;
+      esac
+    }
     gh() {
       echo "$*" >> calls
       if [ "$2" = view ]; then echo "$STATE"; fi
@@ -720,6 +790,8 @@ def test_resume_workflow(tmp_path, state):
     calls = (tmp_path / "calls").read_text(encoding="utf-8")
     assert "pr merge https://github.com/o/r/pull/5 --squash --delete-branch --match-head-commit abc" in calls
     assert (tmp_path / "output").exists() == (state == "MERGED")
+    if state == "MANUAL":
+        assert "pr comment" not in calls
     inbox = workflow["jobs"]["inbox"]
     assert "needs.resume.outputs.merged == 'true'" in inbox["if"]
     assert inbox["uses"] == "./.github/workflows/recommend-inbox.yml"
