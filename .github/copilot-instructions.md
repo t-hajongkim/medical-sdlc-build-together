@@ -10,17 +10,35 @@
 
 기술적 가정은 계획과 PR 본문의 `가정`에 명시합니다. 임상 선택, 데이터 승인, 실행 가능성, 조립 동의는 추정하지 않습니다.
 
-## 2. 절대 수정 금지 영역 (고정 부품)
+## 2. 보호 영역 및 유지보수 권한
 
-아래 파일은 안전 바닥입니다. AI가 직접 수정하거나 약화시키지 않습니다.
+아래 파일은 시스템의 안정성과 데이터 안전을 위한 보호 영역입니다.
 
 - `harness/core/`
 - `harness/contracts/data-source.schema.json`, `harness/contracts/data-profile.schema.json`
 - `.github/actions/fetch-data/`
+- `.github/hooks/`
 - `.github/workflows/ci.yml`, `gate0-connect.yml`, `runtime-profile.yml`, `setup-check.yml`
 - `.github/ISSUE_TEMPLATE/connect-data.yml`, `.github/CODEOWNERS`
 
-수정이 필요하다고 판단되면 코드를 고치지 말고 PR 본문에 이유와 제안만 적습니다. `allow-core-change` 라벨은 관리자 검토가 끝난 보호 파일 수정에만 쓰며, 일반 연구 단계 PR의 우회 수단으로 안내하지 않습니다.
+### 일반 연구 및 구축 작업
+
+- AI는 보호 영역을 임의로 수정하지 않습니다.
+- 수정이 필요한 경우 원인, 영향 범위, 수정 제안을 설명합니다.
+- 일반 연구 계획의 승인은 보호 영역의 수정 승인으로 간주하지 않습니다.
+
+### Owner 승인 유지보수 작업
+
+- 저장소 Owner 또는 Organization Owner의 권한과 명시적인
+  유지보수 승인이 확인된 경우, 승인된 범위에서 AI가 보호 파일을
+  직접 수정하고 관련 테스트와 PR을 작성할 수 있습니다.
+- 수정 전 원인, 변경 대상, 영향 범위를 설명합니다.
+- 수정 후 기존 기능의 정합성과 안전성을 검증합니다.
+- 변경 내용과 검증 결과를 PR에 기록합니다.
+- AI가 자신의 수정 권한을 승인하거나 확대하지 않습니다.
+- 최종 승인 및 병합은 사람이 수행합니다.
+
+권한 또는 승인 여부를 확인할 수 없는 경우 일반 작업 정책을 적용합니다.
 
 ## 3. 공동 구축 원칙
 
