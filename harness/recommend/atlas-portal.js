@@ -9,8 +9,14 @@ const notice=(collection.published?`<strong>${esc(collection.published)}</strong
 const options=key=>[...new Set(papers.map(p=>p[key]).filter(Boolean))].map(v=>`<option>${esc(v)}</option>`).join('');
 const refs=s=>`<div class="tools">${link(`${repo}/issues/${s.number}`,`Issue #${s.number}`)} ${s.prs.map(n=>link(`${repo}/pull/${n}`,`${n===s.planPr?'계획 승인 ':''}PR #${n}`)).join(' ')}
   ${s.run?link(`${repo}/actions/runs/${s.run}`,'실행 기록'):''}</div>`;
-const jump=s=>`<div class="tools">${s.reading?`<button class="text" data-reading="${s.number}" data-page="-5">승인된 논문 해설 →</button>`:''}
-  ${s.result?`<button class="text" data-study="${done.indexOf(s)}" data-page="0">연구 요약 →</button>`:link(`${repo}/issues/${s.number}`,'원 Issue 열기 →')}</div>`;
+const retry=s=>`<p class="copy">원인을 해결한 뒤에만 요청하세요. ${s.planPr?'승인 확인과 분석부터 다시 실행합니다.':'계획 준비부터 다시 시작합니다.'}
+  <button class="text" data-retry="${s.number}">재시도 요청 →</button>
+  <span role="status">/retry를 복사하고 원 Issue로 이동합니다. 댓글에 붙여넣고 직접 전송하세요. 복사되지 않으면 /retry를 입력하세요.</span></p>`;
+const jump=s=>`<div>${s.aiReview?lines(['독립 '+s.aiReview+' · 사람의 승인과 별개입니다.']):''}
+  <div class="tools">${s.reading?`<button class="text" data-reading="${s.number}" data-page="-5">승인된 논문 해설 →</button>`:''}
+  ${s.reviewPr&&!s.result?link(`${repo}/pull/${s.reviewPr}`,`${s.status} PR #${s.reviewPr} 바로가기 →`):''}
+  ${s.result?`<button class="text" data-study="${done.indexOf(s)}" data-page="0">연구 요약 →</button>`:link(`${repo}/issues/${s.number}`,'원 Issue 열기 →')}</div>
+  ${s.retry&&!s.result?retry(s):''}</div>`;
 let selectedPaper;
 function reading(){
   const s=selectedPaper;
@@ -70,6 +76,16 @@ portal={
   },
   view:page=>[overview,library,historyView,settings,reading][-page-1](),
   bind(page){
+    document.querySelectorAll('[data-retry]').forEach(b=>b.onclick=async()=>{
+      const url=`${repo}/issues/${b.dataset.retry}#issuecomment-new`;
+      try{
+        await navigator.clipboard.writeText('/retry');
+      }catch{
+        b.nextElementSibling.innerHTML=`복사하지 못했습니다. ${link(url,'원 Issue 댓글 열기 →')}에서 <code>/retry</code>를 직접 입력하고 전송하세요.`;
+        return;
+      }
+      location.assign(url);
+    });
     document.querySelectorAll('[data-reading]').forEach(b=>b.onclick=()=>{
       selectedPaper=studies.find(s=>s.number===Number(b.dataset.reading));
       history.replaceState(null,'',`#paper-${selectedPaper.number}`);

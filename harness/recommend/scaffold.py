@@ -1,6 +1,7 @@
 """고정 실행 틀에 D-036 추천과 D-037 계획 승인을 연결한다."""
 import argparse
 import json
+import shlex
 from itertools import zip_longest
 from pathlib import Path
 from textwrap import indent
@@ -13,6 +14,7 @@ from harness.demo_model import densenet
 from harness.foundry import require_executable
 from harness.model_runner import ModelRunError, load_model_config
 from harness.recommend.papers import resolve_search_plan
+from harness.recommend.gate_guidance import GUIDANCE
 
 EXTRA = ("없음", "누락 자료 설명", "추가 준비 사항 설명")
 FOCUS = ("전체 비교", "표본과 변수", "라벨과 지표", "해석 한계")
@@ -115,9 +117,13 @@ def _guard_run(text: str) -> str:
       group: research-run-${{ needs.resolve.outputs.issue_num }}
       cancel-in-progress: false""")
     return _replace_once(text, "          write_placeholder(base)", """          from harness.recommend.probing import select
-          probe = json.loads((base / "probing.json").read_text(encoding="utf-8"))
-          history, _ = select(plan["reference_paper"], probe["answer"]["url"])
-          write_placeholder(base, rec_root=history.parent)""")
+          from harness.recommend.result_gate import fail
+          try:
+              probe = json.loads((base / "probing.json").read_text(encoding="utf-8"))
+              history, _ = select(plan["reference_paper"], probe["answer"]["url"])
+              write_placeholder(base, rec_root=history.parent)
+          except (ValueError, KeyError, TypeError, FileNotFoundError):
+              fail("PAPER: 공개 논문 근거 확인 실패")""")
 
 
 def standard_run(config: dict) -> str:
@@ -145,9 +151,15 @@ def standard_run(config: dict) -> str:
         marker = "          verif = {"
         text = _replace_once(text, marker, """          from harness.demo_model.densenet import verify_dense
           from harness.recommend.probing import check
-          execution = json.loads((base / "execution-result.json").read_text(encoding="utf-8"))
-          check(execution, "execution-result")
-          verify_dense(plan, analysis, execution)
+          try:
+              execution = json.loads((base / "execution-result.json").read_text(encoding="utf-8"))
+              check(execution, "execution-result")
+          except ValueError:
+              fail("SCHEMA: execution-result.json")
+          try:
+              verify_dense(plan, analysis, execution)
+          except (ValueError, KeyError, TypeError, IndexError):
+              fail("MODEL: DenseNet121")
           checks.append({"id": "v-dense", "category": "numeric_match", "passed": True,
                          "detail": "승인 가중치 정보, 그룹별 영상 수와 18개 소견 평균 점수 형식 확인"})
 """ + marker)
@@ -155,7 +167,18 @@ def standard_run(config: dict) -> str:
 
 
 def _result_jobs(text: str, demo: bool) -> str:
-    failure = indent(Path(__file__).with_name("result-failure.sh").read_text(encoding="utf-8").strip(), "          ")
+    end = '          PY\n      - name: STEP 06'
+    text = _replace_once(text, end, """          if not verif["passed"]:
+              if id_hits:
+                  fail("PRIVACY: verification.json")
+              if not scope_ok:
+                  fail("SCOPE: verification.json")
+              fail("CHECK: verification.json")
+""" + end)
+    cases = "\n".join(f"  {key}) REASON={shlex.quote(reason)}; ACTION={shlex.quote(action)} ;;"
+                      for key, (reason, action) in GUIDANCE.items())
+    script = Path(__file__).with_name("result-failure.sh").read_text(encoding="utf-8").strip()
+    failure = indent(_replace_once(script, "  # GATE_GUIDANCE", cases), "          ")
     prefix, review = text.split("\n  result_review:\n")
     resolve, run = prefix.split("\n  run:\n")
     hint = '          if [ "$KIND" = "transient" ]; then'

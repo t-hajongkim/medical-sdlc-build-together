@@ -44,6 +44,10 @@ def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypat
     code = next(s["run"] for s in jobs["publish"]["steps"] if s.get("id") == "checks")
     exec(code.split("<<'PY'\n")[1].rsplit("\nPY", 1)[0], {})
     assert review.read(base / "verification.json")["passed"]
+    review.save(base / "analysis.json", {"query_results": [{"query_name": "other"}]})
+    with pytest.raises(gate.GateError, match="SCOPE"):
+        exec(code.split("<<'PY'\n")[1].rsplit("\nPY", 1)[0], {})
+    assert not review.read(base / "verification.json")["passed"]
     review.save(path, probe | {"basis": basis | {"request_hash": "a" * 64}})
     with pytest.raises(ValueError, match="BINDING"):
         gate.privacy_scan(base)
@@ -133,6 +137,28 @@ gh() {
         assert ("Re-run failed jobs" in text) == (i == 0)
         assert "/retry" not in text and "Research run" in text
         (tmp_path / "posted").unlink()
+
+
+def test_generated_failure_summary_precedes_issue_api_and_redacts_details(tmp_path):
+    from harness.recommend.scaffold import standard_run
+
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash 필요")
+    jobs = yaml.safe_load(standard_run({"query_name": "demo_cohort_by_sex",
+                                       "fixed_model": {"name": "none", "target": "none"}}))["jobs"]
+    script = jobs["publish"]["steps"][-1]["run"]
+    shell = """RUNNER_TEMP=. GITHUB_STEP_SUMMARY=summary GITHUB_RUN_ID=22 GITHUB_RUN_ATTEMPT=2
+ANALYZED=true RECOVERABLE=true FAIL_ISSUE=8 STAGE="논문 정보와 자동 검사"
+GATE_ERROR="PRIVACY: HIDDEN@example.org"
+gh() { if [ "$1" = api ]; then test -s summary; else cat failure.md > posted; fi; }
+"""
+    subprocess.run([bash, "-e"], cwd=tmp_path, check=True,
+                   input=(shell + script[script.index("PHASE=execution"):]).encode())
+    for name in ("summary", "posted"):
+        text = (tmp_path / name).read_text(encoding="utf-8")
+        assert "PRIVACY" in text and "식별" in text and "HIDDEN" not in text
+        assert "Re-run failed jobs" not in text and "모델 단계 완료" in text
 
 
 def test_publication_rechecks_main_issue_and_existing_pr(monkeypatch, tmp_path):

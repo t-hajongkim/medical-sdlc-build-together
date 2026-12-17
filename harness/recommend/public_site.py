@@ -107,7 +107,7 @@ def results(repo, pulls, folder, studies, papers):
                       scope=data["scope"] if data["scope"] in (FULL, LIMITED) else "기존 공개 해설",
                       unit="영상 한 장", runtime="결과 PR에서 확인", conditions=[], diffs=[], requirements=[],
                       limits=["제공 데모의 영상 분포입니다. 환자 수나 인과관계, 논문 모델의 성능을 설명하지 않습니다."],
-                      review="최신 독립 AI 검토 여부와 의견은 결과 PR에서 확인하세요.")
+                      review=study.get("aiReview", "AI 미검토") + " · 의견은 결과 PR에서 확인하세요.")
         study.update(status="반영 완료", next="결과와 근거를 확인하세요.", result=result)
     return list(merged)
 

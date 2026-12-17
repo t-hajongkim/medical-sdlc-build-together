@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['research/config.json', 'research/recommended/**', 'research/analysis/**', 'data/data-source.json']
   workflow_run:
-    workflows: [Research collect, Candidate CI resume, Research plan, Research run, Research report rebuild, 선택 논문 AI 사전 조사, 공개 논문 딥리서치]
+    workflows: [Research collect, Candidate CI resume, Research plan, Research run, Research report rebuild, 선택 논문 AI 사전 조사, 공개 논문 딥리서치, 본 분석 독립 AI 검토, CI]
     types: [in_progress, completed]
   issues:
     types: [opened, reopened, closed]
@@ -26,8 +26,12 @@ jobs:
   snapshot:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.event.workflow_run.name != 'CI' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        (startsWith(github.event.workflow_run.head_branch, 'research/plan-') ||
+         startsWith(github.event.workflow_run.head_branch, 'research/result-')))) &&
       (github.event_name != 'workflow_run' || github.event.action == 'completed' ||
-       contains(fromJSON('["Research run","선택 논문 AI 사전 조사","공개 논문 딥리서치"]'), github.event.workflow_run.name)) &&
+       contains(fromJSON('["Research run","선택 논문 AI 사전 조사","공개 논문 딥리서치","본 분석 독립 AI 검토"]'), github.event.workflow_run.name)) &&
       (github.event_name != 'pull_request' || github.event.pull_request.merged) &&
       (github.event.repository.private || github.event.repository.has_pages)
     permissions:

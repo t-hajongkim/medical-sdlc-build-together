@@ -26,6 +26,21 @@ def fail(code: str) -> None:
     raise GateError(code) from None
 
 
+def evidence_failure(exc: Exception) -> None:
+    code = str(exc).partition(":")[0]
+    if code not in {"SCHEMA", "PRIVACY", "SCOPE", "MODEL", "CHECK", "PAPER"}:
+        code = "EVIDENCE"
+    fail(f"{code}: 결과 근거 검사 실패")
+
+
+def check_outputs(analysis: dict, execution: dict) -> None:
+    for name, doc in (("analysis", analysis), ("execution-result", execution)):
+        try:
+            probing.check(doc, name)
+        except ValueError:
+            fail(f"SCHEMA: {name}.json")
+
+
 def approval_digest(base: Path) -> str:
     return hashlib.sha256(b"".join(hashlib.sha256((base / name).read_bytes()).digest()
                                    for name in ("plan.json", "probing.json"))).hexdigest()
@@ -106,10 +121,12 @@ def validated(base: Path, data: dict) -> dict:
         fail("CHECKPOINT: 대상 또는 실행 시각 불일치")
     docs = expand(plan, data)
     analysis, execution = docs["analysis.json"], docs["execution-result.json"]
-    probing.check(analysis, "analysis")
-    probing.check(execution, "execution-result")
+    check_outputs(analysis, execution)
     paper = {"id": plan["reference_paper"], "url": probing.read(base / "probing.json")["answer"]["url"], "abstract": ""}
-    result_review.evidence(plan, paper, analysis, execution)
+    try:
+        result_review.evidence(plan, paper, analysis, execution)
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        evidence_failure(exc)
     if any(set(row) != {"comparison_group", "n_records"} for row in data["rows"]):
         fail("SCOPE: analysis.json 표준 그룹 열 불일치")
     if execution["model"]["name"] == baseline.MODEL_NAME:
@@ -129,8 +146,7 @@ def validated(base: Path, data: dict) -> dict:
 def pack(base: Path) -> tuple[str, str]:
     analysis = probing.read(base / "analysis.json")
     execution = probing.read(base / "execution-result.json")
-    probing.check(analysis, "analysis")
-    probing.check(execution, "execution-result")
+    check_outputs(analysis, execution)
     data = {"generated": analysis["generated_at"], "executed": execution["executed_at"],
             "rows": analysis["query_results"][0]["rows"], "conditions": execution["conditions"]}
     docs = validated(base, data)

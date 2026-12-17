@@ -186,6 +186,95 @@ def test_legacy_failure_requires_successful_query_and_model_in_same_attempt(monk
     assert not atlas.analysis_completed("repos/o/r", run)
 
 
+def test_failure_guidance_is_bound_to_attempt_and_never_quotes_comments():
+    run = {"id": 22, "run_attempt": 2, "status": "completed", "conclusion": "failure"}
+    plan = {"state": "closed", "merged_at": "today", "head": {"ref": "research/plan-8-21-1"}}
+    body = ("### 연구 실행에 실패했습니다\n<!-- research-run-failure:22:2:verification -->\n"
+            "<!-- gate-check:PRIVACY -->\nHIDDEN")
+    for code, expected in (("PRIVACY", "식별"), ("MODEL", "모델"), ("SCOPE", "조회"), ("OTHER", "원인 미확인")):
+        comment = {"user": {"login": atlas.BOT}, "body": body.replace("PRIVACY", code)}
+        action = atlas.stage({"state": "open"}, [plan], [comment], run)[1]
+        assert expected in action and "HIDDEN" not in action
+        assert "식별" not in atlas.stage({"state": "open"}, [plan], [comment], run | {"run_attempt": 3})[1]
+
+
+def test_ai_review_needs_current_attempt_and_matching_evidence(monkeypatch):
+    root = "repos/o/r"
+    sha = "a" * 40
+    pr = {"number": 9, "head": {"ref": "research/result-8-22", "sha": sha}}
+    run = {"id": 22, "run_attempt": 2, "status": "in_progress"}
+    job = {"name": "result_review", "status": "in_progress", "conclusion": None}
+    review = {"user": {"login": atlas.BOT}, "commit_id": sha, "state": "COMMENTED",
+              "body": f"### 본 분석 독립 AI 검토 의견 (승인 아님)\n\n대상 `{sha}` | HIDDEN\n\n"
+                      "[실행 기록](https://github.com/o/r/actions/runs/22/attempts/1)"}
+
+    def pages(path):
+        if "/jobs?" in path:
+            assert "/22/attempts/2/" in path
+            return [{"jobs": [job]}]
+        assert "/pulls/9/reviews?" in path
+        return [[review]]
+
+    monkeypatch.setattr(atlas, "pages", pages)
+    assert atlas.review_state(root, pr, run) == "AI 검토 중"
+    job.update(status="completed", conclusion="failure")
+    assert atlas.review_state(root, pr, run) == "AI 검토 실패"
+    job.update(conclusion="success")
+    assert atlas.review_state(root, pr, run) == "AI 미검토"
+    review["body"] = review["body"].replace("attempts/1", "attempts/2")
+    assert atlas.review_state(root, pr, run) == "AI 검토 완료"
+    assert atlas.review_state(root, pr, run | {"id": 23}) == "AI 미검토"
+    pr["head"]["sha"] = "b" * 40
+    diff = {"status": "ahead", "files": [{"filename": "research/analysis/8/paper-dive.json"}]}
+    monkeypatch.setattr(atlas, "api", lambda path: diff)
+    assert atlas.review_state(root, pr, run) == "AI 검토 완료"
+    diff["files"][0]["filename"] = "research/analysis/8/analysis.json"
+    assert atlas.review_state(root, pr, run) == "AI 미검토"
+
+
+def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch):
+    issue = {"number": 8, "state": "open", "title": "[논문 분석 요청] HIDDEN"}
+    bot = {"login": atlas.BOT}
+    plan = {"user": bot, "head": {"ref": "research/plan-8-21-1", "repo": {"full_name": "o/r"}},
+            "number": 9, "state": "open", "merged_at": None, "title": "HIDDEN"}
+    pulls = [plan]
+    run = {"id": 22, "event": "push", "head_sha": "approved", "head_branch": "main",
+           "head_repository": {"full_name": "o/r"}, "created_at": "2026-12-12", "run_attempt": 1,
+           "status": "completed", "conclusion": "failure"}
+    comment = {"user": bot, "body": "### 연구 실행에 실패했습니다\n<!-- research-run-failure:22:1:verification -->\n"
+               "<!-- gate-check:SCOPE -->\nHIDDEN"}
+
+    def pages(path):
+        if "workflows/" in path:
+            return [{"workflow_runs": [run]}]
+        if "/jobs?" in path:
+            return [{"jobs": []}]
+        return [pulls] if "/pulls?" in path else [[issue]] if "/issues?" in path else [[comment]]
+
+    monkeypatch.setattr(atlas, "pages", pages)
+    monkeypatch.setattr(atlas, "git", lambda *args: "approved")
+    monkeypatch.setattr(atlas, "api", lambda path: plan)
+    monkeypatch.setattr(atlas.probing, "approval", lambda *args: None)
+
+    def current():
+        study, = atlas.progress("repos/o/r", "o/r", require_demo=False)[0]
+        assert "HIDDEN" not in str(study)
+        return study
+
+    assert current()["reviewPr"] == 9
+    plan.update(state="closed", merged_at="2026-12-11", merge_commit_sha="approved")
+    assert current()["retry"] and "조회" in current()["next"]
+    issue["state"] = "closed"
+    assert "retry" not in current()
+    issue["state"] = "open"
+    run["status"] = "in_progress"
+    assert "retry" not in current()
+    run["status"] = "completed"
+    pulls.append(plan | {"number": 10, "state": "open", "merged_at": None,
+                         "head": plan["head"] | {"ref": "research/result-8-22"}})
+    assert current()["reviewPr"] == 10 and "retry" not in current()
+
+
 def test_gate2_paper_only_survives_closed_issue(tmp_path, monkeypatch):
     from harness.tests.test_paper_dive import critique
     from harness.recommend import public_site
@@ -289,6 +378,8 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert {"Candidate CI resume", "Research collect"} <= set(wf[True]["workflow_run"]["workflows"])
     assert {"선택 논문 AI 사전 조사", "공개 논문 딥리서치", "Research run"} <= set(wf[True]["workflow_run"]["workflows"])
     assert {"in_progress", "completed"} <= set(wf[True]["workflow_run"]["types"])
+    assert "본 분석 독립 AI 검토" in wf[True]["workflow_run"]["workflows"]
+    assert "본 분석 독립 AI 검토" in wf["jobs"]["snapshot"]["if"]
     assert "research/recommended/**" in wf[True]["push"]["paths"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]

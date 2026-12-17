@@ -97,12 +97,15 @@ def evidence(plan: dict, paper: dict, analysis: dict, execution: dict) -> dict:
     fixed = plan["planned_model"]
     model = {"none": "none", MODEL_NAME: "ZeroR", densenet.NAME: "DenseNet121"}.get(fixed["name"], "custom")
     if model == "DenseNet121":
-        densenet.verify_dense(plan, analysis, execution)
+        try:
+            densenet.verify_dense(plan, analysis, execution)
+        except (ValueError, KeyError, TypeError, IndexError):
+            raise ValueError("MODEL: DenseNet121 평가 불일치") from None
     state = ("not_applicable", "not_run") if model == "none" else ("completed", "publishable")
     if (execution["model"]["name"] != fixed["name"] or execution["runtime"] != fixed["runtime"]
             or (execution["status"], execution["disclosure_status"]) != state
             or bool(execution["conditions"]) != (model != "none")):
-        raise ValueError("승인 모델과 공개 가능한 평가 결과가 일치하지 않습니다.")
+        raise ValueError("MODEL: 승인 모델과 공개 가능한 평가 결과가 일치하지 않습니다.")
     conditions = []
     names = {f"{column}={value}": alias for value, alias in groups.items()}
     names["전체"] = "all"
@@ -111,14 +114,14 @@ def evidence(plan: dict, paper: dict, analysis: dict, execution: dict) -> dict:
         if (item["name"] not in names or type(item["n_records"]) is not int or item["n_records"] < 0
                 or (model != "DenseNet121" and set(metrics) not in (METRICS, METRICS | {"auc"}))
                 or any(v is not None and (type(v) not in (float, int) or not 0 <= v <= 1) for v in metrics.values())):
-            raise ValueError("허용한 그룹별 평가 지표만 검토할 수 있습니다.")
+            raise ValueError("MODEL: 허용한 그룹별 평가 지표만 검토할 수 있습니다.")
         conditions.append({"group": names[item["name"]], "n_records": item["n_records"], "metrics": metrics})
     if len({c["group"] for c in conditions}) != len(conditions):
-        raise ValueError("평가 그룹이 중복됐습니다.")
+        raise ValueError("MODEL: 평가 그룹이 중복됐습니다.")
     result = {"paper": {k: paper[k] for k in ("id", "url", "abstract")}, "column": column,
               "counts": counts, "model": model, "conditions": conditions}
     if scan_for_identifiers(json.dumps(result, ensure_ascii=False)):
-        raise ValueError("검토 입력에 식별 정보 의심 항목이 있습니다.")
+        raise ValueError("PRIVACY: 검토 입력에 식별 정보 의심 항목이 있습니다.")
     return result
 
 
@@ -191,13 +194,17 @@ def checked_evidence(issue, plan, probe, analysis, execution, verification):
                       "v-scope": "SCOPE: analysis.json 승인 조회",
                       "v-dense": "MODEL: execution-result.json 모델 평가"}
             raise ValueError(reason.get(item["id"], "CHECK: verification.json 코드 검사 실패"))
+    if verification["passed"] is not True or verification["blocking_issues"]:
+        raise ValueError("CHECK: verification.json 차단 항목")
     if (any(doc["issue_number"] != int(issue) for doc in (plan, analysis, verification))
             or execution.get("issue_number", int(issue)) != int(issue)
-            or verification["passed"] is not True or verification["blocking_issues"]
             or verification["target_file"] != f"research/analysis/{issue}/analysis.json"
             or analysis["query_results"][0]["query_name"] != read(CONFIG)["query_name"]):
         raise ValueError("SCOPE: verification.json 검사 또는 analysis.json 승인 조회가 일치하지 않습니다.")
-    _, paper = select(plan["reference_paper"], probe["answer"]["url"])
+    try:
+        _, paper = select(plan["reference_paper"], probe["answer"]["url"])
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("PAPER: 공개 논문 근거 확인 실패") from None
     return evidence(plan, paper, analysis, execution)
 
 
@@ -213,15 +220,15 @@ def main() -> None:
         root = "repos/" + os.environ["GITHUB_REPOSITORY"]
         if is_public_demo(root, api(root), api):
             if subprocess.check_output(["git", "hash-object", "data/data-source.json"], text=True).strip() != DEMO_BLOB:
-                raise ValueError("현재 작업의 데이터 설명서가 제공본과 다릅니다.")
-            try:
-                check_public_result(os.environ["ISSUE_NUM"])
-            except (ValueError, KeyError, TypeError) as exc:
                 from harness.recommend.result_gate import fail
 
-                if re.fullmatch(r"(SCHEMA|PRIVACY|SCOPE|MODEL|CHECK): [a-z가-힣 .-]+", str(exc)):
-                    fail(str(exc))
-                fail("EVIDENCE: analysis.json 집계 또는 execution-result.json 평가 근거 불일치")
+                fail("BINDING: 현재 작업의 데이터 설명서가 제공본과 다릅니다.")
+            try:
+                check_public_result(os.environ["ISSUE_NUM"])
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                from harness.recommend.result_gate import evidence_failure
+
+                evidence_failure(exc)
         return
     if mode == "label":
         label(Path(sys.argv[2]))

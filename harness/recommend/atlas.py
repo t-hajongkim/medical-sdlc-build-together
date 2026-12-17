@@ -15,6 +15,7 @@ from harness.core.scaffold import _collect_schedule
 from harness.core.paper_dive import validate_dive
 from harness.recommend import inbox, paper_only, probing, result_review
 from harness.recommend.dive import LIMITED, sections, validate_sections
+from harness.recommend.gate_guidance import GUIDANCE
 from harness.recommend.papers import SPECIALTY_PRESETS, is_correction, _keys
 from harness.recommend.review import AXES
 from harness.recommend.run_followup import api, pages, check_repository, is_public_demo, DEMO_BLOB
@@ -135,6 +136,55 @@ def execution(issue, plan, runs):
     return latest(matches)
 
 
+def review_state(root: str, pr: dict, run: dict | None) -> str:
+    missing = "AI 미검토"
+    if not run:
+        return missing
+    branch = re.fullmatch(rf"research/result-([1-9]\d*)-{run['id']}", pr["head"]["ref"])
+    if not branch:
+        return missing
+    attempt = f"actions/runs/{run['id']}/attempts/{run['run_attempt']}"
+    jobs = [j for page in pages(f"{root}/{attempt}/jobs?per_page=100") for j in page["jobs"]
+            if j["name"] == "result_review"]
+    if len(jobs) != 1:
+        return missing
+    job, = jobs
+    if job["status"] != "completed":
+        return "AI 검토 중" if run["status"] != "completed" and job["status"] == "in_progress" else missing
+    if job["conclusion"] != "success":
+        return "AI 검토 실패" if job["conclusion"] in {"failure", "timed_out", "cancelled"} else missing
+    link = f"[실행 기록](https://github.com/{root.removeprefix('repos/')}/{attempt})"
+    head = pr["head"]["sha"]
+    for page in pages(f"{root}/pulls/{pr['number']}/reviews?per_page=100"):
+        for review in page:
+            sha = review.get("commit_id") or ""
+            body = (review.get("body") or "").strip().replace("\r\n", "\n")
+            if (review["user"]["login"] != BOT or review["state"] != "COMMENTED"
+                    or not re.fullmatch("[a-f0-9]{40}", sha)
+                    or not body.startswith(f"### 본 분석 독립 AI 검토 의견 (승인 아님)\n\n대상 `{sha}` | ")
+                    or not body.endswith("\n\n" + link)):
+                continue
+            if sha != head:
+                diff = api(f"{root}/compare/{sha}...{head}")
+                paper = f"research/analysis/{branch[1]}/paper-dive.json"
+                if diff["status"] != "ahead" or any(
+                        f["filename"] != paper or "previous_filename" in f for f in diff["files"]):
+                    return missing
+            return "AI 검토 완료"
+    return missing
+
+
+def failure_record(run: dict, comments: list) -> tuple[str, str]:
+    marker = (rf"### 연구 실행에 실패했습니다\r?\n<!-- research-run-failure:{run['id']}:"
+              rf"{run['run_attempt']}:(execution|verification|publication) -->(?:\r?\n|$)"
+              r"(?:<!-- gate-check:([A-Z]+) -->(?:\r?\n|$))?")
+    for comment in reversed(comments):
+        if (comment["user"]["login"] == BOT and comment.get("created_at") == comment.get("updated_at")
+                and (match := re.match(marker, comment["body"]))):
+            return match[1], match[2] if match[2] in GUIDANCE else "UNKNOWN"
+    return "", "UNKNOWN"
+
+
 def analysis_completed(root, run):
     path = f"{root}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100"
     for page in pages(path):
@@ -184,19 +234,20 @@ def stage(issue, prs, comments, run=None):
                 return "실행 중", "승인한 계획의 실행이 끝날 때까지 기다리세요."
             if run["conclusion"] == "success":
                 return "실행 종료", "반영된 결과가 없습니다. 실행 기록과 결과 PR을 확인하세요."
-            marker = (rf"### 연구 실행에 실패했습니다\r?\n<!-- research-run-failure:{run['id']}:"
-                      rf"{run['run_attempt']}:(verification|publication) -->(?:\r?\n|$)")
             if run["conclusion"] == "failure":
-                for c in reversed(comments):
-                    if c["user"]["login"] == BOT and (failure := re.match(marker, c["body"])):
-                        step = "검증" if failure[1] == "verification" else "결과 게시"
-                        return "분석 완료 후 검증 보류", f"{step}에 실패했습니다. 원 Issue에서 중단 원인과 보존 집계 재사용 가능 여부를 확인하세요."
-            return "실행 실패", "원 Issue와 실행 기록에서 마지막 완료 단계와 필요한 조치를 확인하세요."
+                phase, code = failure_record(run, comments)
+                reason, action = GUIDANCE[code]
+                if phase in ("verification", "publication"):
+                    step = "검증" if phase == "verification" else "결과 게시"
+                    return "분석 완료 후 검증 보류", f"{step} 중단 · {reason}. {action} 원 Issue에서 재개 조건을 확인하세요."
+                if phase:
+                    return "실행 실패", f"{reason}. {action}"
+            return "실행 실패", "원인 미확인. 원 Issue와 실행 기록에서 마지막 완료 단계와 필요한 조치를 확인하세요."
         for comment in reversed(comments):
             if comment["user"]["login"] != BOT:
                 continue
             if comment["body"].strip() == "### 연구 실행에 실패했습니다":
-                return "실행 실패", "원 Issue에서 중단 원인과 필요한 조치를 확인하세요."
+                return "실행 실패", "원인 미확인. 원 Issue와 실행 기록을 확인하세요."
         return "계획 반영", "본 분석 실행 대기 · 원 Issue에서 실행 기록을 확인하세요."
     for comment in reversed(comments):
         if comment["user"]["login"] != BOT:
@@ -374,10 +425,23 @@ def progress(root, repo, *, require_demo=True):
             status, action = stage(issue, linked, comments, run)
             if (status == "실행 실패" and run and run["conclusion"] == "failure"
                     and analysis_completed(root, run)):
-                status, action = "분석 완료 후 검증 보류", "검증 또는 게시 단계에서 중단했습니다. 실행 기록과 기존 결과 PR을 확인하세요."
+                status, action = "분석 완료 후 검증 보류", "검증 또는 게시 중단 · 원인 미확인. 실행 기록과 기존 결과 PR을 확인하세요."
             if (not plans and run and run["status"] == "completed"
                     and status in ("사전 조사 중", "딥리서치 중", "해설 완료")):
                 status, action = "중단", "계획 실행이 끝났습니다. 원 Issue와 실행 기록에서 계획 PR과 중단 사유를 확인한 뒤 필요하면 /retry 하세요."
+            active = next((p for p in linked if p["state"] == "open"), None)
+            if status in ("계획 검토", "결과 검토"):
+                study["reviewPr"] = active["number"]
+            results = [p for p in requests.get(n, []) if p["head"]["ref"].startswith("research/result-")
+                       and (p["state"] == "open" or p["merged_at"])]
+            if results:
+                result_pr = max(results, key=lambda p: p["merged_at"] or "")
+                study["aiReview"] = review_state(root, result_pr, run if plans else None)
+            elif (not active and issue["state"] == "open" and run and run["status"] == "completed"
+                  and run["conclusion"] == "failure" and status in
+                  ("중단", "딥리서치 실패", "권한 부족", "실행 실패", "분석 완료 후 검증 보류")
+                  and failure_record(run, comments)[1] not in ("ISSUE", "EXISTING")):
+                study["retry"] = True
             study.update(status=status, next=action)
             studies.append(study)
     return studies, pulls
@@ -400,8 +464,10 @@ def snapshot(repo):
             if p["number"] in study["prs"] and p["merged_at"] and p["head"]["ref"].startswith("research/result-"):
                 pr = api(f"{root}/pulls/{p['number']}")
                 if approved(pr, repo, n):
-                    study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.",
-                                 result=reviewed_result(root, n, pr))
+                    data = reviewed_result(root, n, pr)
+                    if study.get("aiReview") != "AI 검토 완료":
+                        data["review"] = study.get("aiReview", "AI 미검토")
+                    study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.", result=data)
                 break
     history = list(inbox.batches())
     if demo:
