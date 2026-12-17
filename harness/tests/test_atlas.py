@@ -557,7 +557,7 @@ def test_atlas_refresh_on_pr_without_ci(tmp_path):
             assert script.count(create) == 1 and "research-deep-dive.lock.yml" not in script
             assert "git push" not in script[script.index(create):]
             flow = str(creator["steps"])
-            assert flow.index("result_preflight collect") < flow.index("core bundle") < flow.index(create)
+            assert flow.index("result_preflight collect") < flow.index("result_gate bundle") < flow.index(create)
             assert "result_gate publish" in script[script.index("result_preflight assemble"):script.index(create)]
     run = workflow("run")["jobs"]
     assert run["publish"]["if"].startswith("github.event.repository.private == false")

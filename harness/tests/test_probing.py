@@ -451,6 +451,22 @@ def test_plan_and_approved_reading_allow_unverified_excerpts(study):
     paper_only.validate(public, paper_only.public_output(doc), 8, approved=True)
 
 
+def test_paper_why_unwraps_only_safe_complete_comparisons(study):
+    dive(study)
+    output = probing.read(study / "answer/paper.json")
+    rows = [{"alternative": "기준선", "comparison": "비교 내용"}]
+    wrapper = {"alternative": "비교 방법", "comparison": rows}
+    output["eli5"]["why"] = wrapper
+    assert paper_only.validate(PAPER, output, 8)["eli5"]["why"] == rows
+    assert output["eli5"]["why"] == wrapper
+    for bad in (wrapper | {"alternative": "user@example.org"}, wrapper | {"unexpected": "값"},
+                wrapper | {"comparison": []}, wrapper | {"comparison": [*rows, {"alternative": "누락"}]},
+                wrapper | {"comparison": [rows[0] | {"comparison": "https://example.org"}]}):
+        output["eli5"]["why"] = bad
+        with pytest.raises(ValueError):
+            paper_only.validate(PAPER, output, 8)
+
+
 def test_result_paper_before_pr_uses_only_selected_evidence(study):
     from harness.core.paper_dive import write_placeholder
     from harness.recommend import result_preflight

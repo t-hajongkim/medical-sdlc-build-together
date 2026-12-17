@@ -158,6 +158,20 @@ def build_choice(issue: dict, cfg: dict, held: str, hold_id: int, pr_number: str
     return {"build_pr": pr_number, "build_sha": sha, "change_comment": marker[2]}
 
 
+def approval_files(cfg: dict) -> list[Path]:
+    query, fixed = cfg["query_name"], cfg["fixed_model"]
+    if not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", query):
+        raise ValueError("승인한 조회 이름을 확인하세요.")
+    inputs = [CONFIG, PROFILE, Path(f"research/queries/{query}.sql")]
+    if fixed["name"] == densenet.NAME:
+        inputs.extend(map(Path, ("data/data-source.json", "harness/demo_model/densenet.py",
+                                 "data/container-example/images.py", "requirements-densenet.txt")))
+    if fixed["target"] != "none":
+        inputs.append(Path("research/scripts/prepare_model_input.sh"))
+        inputs.extend(sorted(p for p in Path("research/model").rglob("*") if p.is_file()))
+    return inputs
+
+
 def prepare(issue: dict, created: str | None = None, resume: str = "", build: str = "") -> tuple[dict, dict, dict]:
     cid, target, question, focus, extra = fields(issue)
     path, paper = select(cid, target)
@@ -170,20 +184,15 @@ def prepare(issue: dict, created: str | None = None, resume: str = "", build: st
     fixed, comp, query = cfg["fixed_model"], cfg["comparison"], cfg["query_name"]
     require_executable(fixed)
     model, runtime = fixed["name"], fixed["target"]
-    if (not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", query) or (model == "none") != (runtime == "none")
+    if ((model == "none") != (runtime == "none")
             or ("densenet" in re.sub("[^a-z]", "", model.lower()) and model != densenet.NAME)
             or cfg.get("record_unit", profile["record_unit"]) != profile["record_unit"]):
         raise ValueError("승인한 조회·모델·기록 단위를 확인하세요.")
-    inputs = [CONFIG, PROFILE, Path(f"research/queries/{query}.sql")]
+    inputs = approval_files(cfg)
     if model == densenet.NAME:
         from harness.recommend.scaffold import check_build
 
         check_build(Path.cwd())
-        inputs.extend(map(Path, ("data/data-source.json", "harness/demo_model/densenet.py",
-                                 "data/container-example/images.py", "requirements-densenet.txt")))
-    if runtime != "none":
-        inputs.append(Path("research/scripts/prepare_model_input.sh"))
-        inputs.extend(sorted(p for p in Path("research/model").rglob("*") if p.is_file()))
     if any(not p.is_file() or not p.stat().st_size for p in inputs):
         raise ValueError("승인 파일이 없습니다.")
     load_query(query, "research/queries")

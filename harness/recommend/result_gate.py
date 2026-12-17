@@ -5,10 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-from harness.core.bundle import scan_for_identifiers
+from harness.core.bundle import BUNDLE_FILES, create_bundle, scan_for_identifiers
 from harness.core.query import check_publishability
 from harness.demo_model import baseline, densenet
 from harness.demo_model.prepare_build import PRESETS
@@ -52,18 +54,45 @@ def unique(items: list) -> dict:
     return dict(items)
 
 
-def mask_hashes(basis: dict) -> None:
+def mask_hashes(basis: dict, *, files_only: bool = False) -> None:
     if not isinstance(basis, dict) or not isinstance(basis.get("inputs"), dict) or not basis["inputs"]:
         fail("BINDING: 승인 근거 입력 형식 오류")
-    for obj, keys in ((basis, ("issue_hash", "request_hash")), (basis["inputs"], tuple(basis["inputs"]))):
-        for key in keys:
-            if not isinstance(obj.get(key), str) or not re.fullmatch("[0-9a-f]{64}", obj[key]):
-                fail("BINDING: 승인 근거 해시 형식 오류")
-            obj[key] = "검증된 SHA256"
+    if files_only:
+        expected = probing.approval_files(probing.read(probing.CONFIG))
+        if (any(not p.is_file() or not p.resolve().is_relative_to(Path.cwd()) for p in expected)
+                or basis["inputs"] != {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in expected}):
+            fail("BINDING: 승인한 입력 파일과 해시가 다릅니다.")
+    for key, value in basis["inputs"].items():
+        if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+            fail("BINDING: 승인 근거 해시 형식 오류")
+        basis["inputs"][key] = "검증된 SHA256"
+    if files_only:
+        return
+    for key in ("issue_hash", "request_hash"):
+        if not isinstance(basis.get(key), str) or not re.fullmatch("[0-9a-f]{64}", basis[key]):
+            fail("BINDING: 승인 근거 해시 형식 오류")
+        basis[key] = "검증된 SHA256"
     if "build_sha" in basis:
         if not isinstance(basis["build_sha"], str) or not re.fullmatch("[0-9a-f]{40}", basis["build_sha"]):
             fail("BINDING: 구축 버전 형식 오류")
         basis["build_sha"] = "검증된 구축 버전"
+
+
+def bundle(base: Path, out: Path) -> None:
+    plan = json.loads((base / "plan.json").read_bytes(), object_pairs_hook=unique)
+    if "approval_basis" not in plan:
+        create_bundle(base, out)
+        return
+    # 재빌드에는 resolve의 지문이 없으므로 실제 입력 파일과 대조한 값만 검사 사본에서 구분한다.
+    mask_hashes(plan["approval_basis"], files_only=True)
+    with TemporaryDirectory() as temp:
+        stage = Path(temp) / "analysis" / base.name
+        stage.mkdir(parents=True)
+        probing.save(stage / "plan.json", plan)
+        for name in (*BUNDLE_FILES, "figure.svg"):
+            if name != "plan.json" and (base / name).is_file():
+                shutil.copyfile(base / name, stage / name)
+        create_bundle(stage, out, profile_path=probing.PROFILE, recommended_dir=base.parent.parent / "recommended")
 
 
 def privacy_scan(base: Path) -> str:
@@ -215,6 +244,11 @@ def main() -> None:
     mode, = sys.argv[1:]
     issue = os.environ["ISSUE_NUM"]
     base = Path("research/analysis") / issue
+    if mode == "bundle":
+        if not re.fullmatch("[1-9][0-9]*", issue):
+            fail("BINDING: 연구 번호 오류")
+        bundle(base, Path(os.environ["RUNNER_TEMP"]) / f"research-report-{issue}")
+        return
     if mode == "branch":
         verify_branch(base)
         return

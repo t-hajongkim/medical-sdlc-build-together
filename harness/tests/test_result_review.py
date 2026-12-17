@@ -103,6 +103,52 @@ def test_parallel_preflight_failure_is_demo_only(tmp_path, monkeypatch, demo):
             pre.collect("repos/o/r", tmp_path, tmp_path)
 
 
+@pytest.mark.parametrize("workflow,name", [("paper-only", "paper.json"), ("result-review", "ai-verification.json")])
+def test_upload_command_uses_named_path(workflow, name):
+    source = Path(__file__).resolve().parents[2] / ".github/workflows" / f"{workflow}.md"
+    _, config, prompt = source.read_text(encoding="utf-8").split("---", 2)
+    upload = yaml.safe_load(config)["safe-outputs"]["upload-artifact"]
+    assert upload["allowed-paths"] == [name] and upload["max-uploads"] == 1
+    assert prompt.count("safeoutputs upload_artifact") == 1
+    assert f"`safeoutputs upload_artifact --path {name}`" in prompt
+
+
+def test_bundle_checks_real_inputs_without_modifying_plan(tmp_path, monkeypatch):
+    from harness.recommend import result_gate as gate, probing
+    from harness.core.bundle import BundleError, scan_for_identifiers
+
+    monkeypatch.chdir(tmp_path)
+    base = Path("research/analysis/8")
+    base.mkdir(parents=True)
+    probing.PROFILE.parent.mkdir()
+    query = Path("research/queries/approved.sql")
+    query.parent.mkdir()
+    query.write_bytes(b"SELECT 1")
+    review.save(review.CONFIG, {"query_name": "approved", "fixed_model": {"name": "none", "target": "none"}})
+    for i in range(100000):
+        data = json.dumps({"n_records": i}).encode()
+        if scan_for_identifiers(hashlib.sha256(data).hexdigest()):
+            break
+    probing.PROFILE.write_bytes(data)
+    inputs = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in (review.CONFIG, probing.PROFILE, query)}
+    path = base / "plan.json"
+    plan = {"issue_number": 8, "approval_basis": {"inputs": inputs}}
+    review.save(path, plan)
+    original = path.read_bytes()
+    assert scan_for_identifiers(original.decode())
+    gate.bundle(base, tmp_path / "out")
+    assert path.read_bytes() == original and (tmp_path / "out/index.html").is_file()
+    assert (tmp_path / "out/data-profile.json").is_file()
+    assert (tmp_path / "out/report.md").is_file()
+    for change in ({"inputs": inputs | {probing.PROFILE.as_posix(): "a" * 64}},
+                   {"inputs": inputs | {"other": "a" * 64}},
+                   {"question": inputs[probing.PROFILE.as_posix()]}, {"question": "user@example.org"}):
+        review.save(path, {"issue_number": 8, "approval_basis": {"inputs": inputs, **change}})
+        with pytest.raises((gate.GateError, BundleError)):
+            gate.bundle(base, tmp_path / "bad")
+        assert not (tmp_path / "bad").exists()
+
+
 @pytest.mark.parametrize("embedded", [False, True])
 def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypatch, embedded):
     from harness.recommend import result_gate as gate
@@ -401,6 +447,7 @@ def test_generated_review_is_separate(tmp_path):
     assert "result_review check-public" in str(run["run"])
     assert "result_review check-public" in (workflows / "research-report.yml").read_text(encoding="utf-8")
     assert "result_review label" in (workflows / "research-report.yml").read_text(encoding="utf-8")
+    assert "result_gate bundle" in (workflows / "research-report.yml").read_text(encoding="utf-8")
     lock = Path(__file__).resolve().parents[2] / ".github/workflows/result-review.lock.yml"
     compiled = yaml.safe_load(lock.read_text(encoding="utf-8"))
     assert "actions/checkout" not in str(compiled["jobs"]["agent"])

@@ -28,6 +28,8 @@ def _replace_once(text: str, before: str, after: str) -> str:
 
 
 def _label_results(text: str) -> str:
+    text = _replace_once(text, 'python -m harness.core bundle "research/analysis/${ISSUE_NUM}" --out "$RUNNER_TEMP/research-report-${ISSUE_NUM}"',
+                         "python -m harness.recommend.result_gate bundle")
     marker = "          python -m harness.core pr-body result"
     text = _replace_once(text, marker, "          python -m harness.recommend.result_review check-public\n" + marker)
     marker = "          printf '\\nCloses"

@@ -90,7 +90,7 @@ scope(초록 기반 제한 분석 또는 공개 초록과 원문), evidence(입�
 - [1] 논문의 핵심 목표: eli5.goal
 - [2] 구조 및 로직 흐름도: eli5.flow의 input → process(단계명 배열) → output. 화면에서 도식화하므로 코드나 HTML은 넣지 않는다.
 - [3] 단계별 설명: eli5.steps는 process 순서대로 title(단계명 그대로), kid(12살 버전), expert(전문가 버전) 객체 배열
-- [4] 왜 이렇게 해야 하는가? eli5.why는 다른 방법 alternative와 comparison 객체 배열
+- [4] 왜 이렇게 해야 하는가? eli5.why는 배열이다. 예: `"why": [{"alternative":"다른 방법","comparison":"선택한 방법과의 차이"}]`. 두 값은 문자열이며 comparison에 배열을 넣지 않는다.
 - [5] 논문의 결과: paper_results 한 문자열에 실제 논문에서 확인한 결과만 쓴다. eli5.failures는 한계 또는 실패 사례 case와 reason 객체 배열이다.
 - [6] 전체 요약 5줄: eli5.summary5, 한 줄씩 정확히 다섯 문자열
 
@@ -106,4 +106,5 @@ scope(초록 기반 제한 분석 또는 공개 초록과 원문), evidence(입�
 - `critique.unavailable`: 비교 수치가 없으면 사유를 쓰고 `critique.comparisons`는 빈 배열로 둔다. 비교 행이 있으면 빈 문자열로 쓴다.
 - [6] 도입과 다른 다섯 줄로 근거가 허용하는 결론, 남는 반론과 다음 검증을 요약한다.
 
-`safeoutputs --help`에서 `upload_artifact`를 찾아 `{"path":"paper.json"}`만 전달한다.
+파일을 저장한 뒤 다음 명령을 그대로 한 번만 실행한다: `safeoutputs upload_artifact --path paper.json`
+JSON 위치 인자나 절대 경로를 사용하지 않는다. 명령이 실패하면 제출 완료로 보고하지 않는다.

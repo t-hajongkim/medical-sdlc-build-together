@@ -24,6 +24,16 @@ def normalize_output(output: dict) -> dict:
     if not isinstance(output, dict):
         raise ValueError("공개 논문 해설 형식은 JSON 객체여야 합니다.")
     normalized = output.copy()
+    detail = normalized.get("eli5")
+    if isinstance(detail, dict) and isinstance(detail.get("why"), dict):
+        why = detail["why"]
+        check_public_text(why)
+        rows = why.get("comparison")
+        if (set(why) == {"alternative", "comparison"} and isinstance(why["alternative"], str)
+                and why["alternative"].strip() and isinstance(rows, list) and rows
+                and all(isinstance(row, dict) and set(row) == {"alternative", "comparison"}
+                        and all(isinstance(s, str) and s.strip() for s in row.values()) for row in rows)):
+            normalized["eli5"] = detail | {"why": rows}
     notes = normalized.get("critique")
     if isinstance(notes, dict):
         block = {k: normalized.pop(k) for k in ("references", "comparisons", "unavailable") if k in normalized}

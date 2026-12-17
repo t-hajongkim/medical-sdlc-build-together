@@ -95,5 +95,5 @@ findings는 numbers, sources, interpretation, limitations 네 키의 객체다.
 각 값은 `{"status":"concern","reason":"구체적인 한국어 근거 한 문장"}` 형식이다.
 status는 모순이나 수정 필요 시 concern, 근거 부족 시 uncertain, 근거와 일치할 때만 consistent다.
 reason은 항목별로 근거 위치나 해당 그룹을 명시한 한국어 10~240자 한 줄이다. ‘승인 조회’처럼 근거를 가리킬 수 있지만 마크다운, 링크, 승인·통과·병합 선언은 쓰지 않는다.
-원자료를 재검산했다고 주장하지 않는다. `safeoutputs --help`에서 `upload_artifact`를 찾아
-`{"path":"ai-verification.json"}`만 한 번 제출한다.
+원자료를 재검산했다고 주장하지 않는다. 파일을 저장한 뒤 다음 명령을 그대로 한 번만 실행한다: `safeoutputs upload_artifact --path ai-verification.json`
+JSON 위치 인자나 절대 경로를 사용하지 않는다. 명령이 실패하면 제출 완료로 보고하지 않는다.
