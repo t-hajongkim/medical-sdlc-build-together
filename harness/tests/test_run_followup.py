@@ -112,7 +112,8 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     for bad in ({"overview5": ["한 줄"]}, {"paper_results": " "}, {"overview5": ["a\nb"] * 5}):
         with pytest.raises(ValueError):
             paper_only.validate(public, output | bad, 7)
-    for change in ({"id": "other"}, {"evidence": "fictional evidence"}, {"eli5": {}}, {"scope": "@copilot"}):
+    assert "미검증" in report
+    for change in ({"id": "other"}, {"evidence": "@copilot"}, {"eli5": {}}, {"scope": "@copilot"}):
         with pytest.raises(ValueError):
             paper_only.validate(public, output | change, 7)
 

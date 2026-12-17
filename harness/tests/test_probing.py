@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import yaml
 
-from harness.recommend import consultation, paper_only, probing, result_review
+from harness.recommend import consultation, paper_only, probing, public_text, result_review
 from harness.recommend import review
 from harness.demo_model.prepare_build import prepare_build
 from harness.recommend.pr_report import render
@@ -32,6 +32,9 @@ ISSUE = {"number": 8, "title": "[논문 분석 요청] pubmed:123", "state": "op
 @pytest.fixture
 def study(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(public_text, "fetch", lambda url: b"""<PubmedArticleSet><PubmedArticle>
+        <MedlineCitation><PMID>123</PMID><Article><ArticleTitle>FIRST</ArticleTitle></Article>
+        </MedlineCitation></PubmedArticle></PubmedArticleSet>""")
     save(Path("research/recommended/2026-01-01/candidates.json"), {"candidates": [PAPER]})
     save(Path("research/recommended/2026-01-02/candidates.json"),
          {"candidates": [PAPER | {"id": "pubmed:456", "title": "Latest", "url": "https://pubmed.ncbi.nlm.nih.gov/456/"}]})
@@ -53,6 +56,32 @@ def answer():
     return dict.fromkeys(probing.TEXT, "연령대별 영상 건수 확인") | {
         "id": PAPER["id"], "url": PAPER["url"], "evidence": "radiographs grouped by patient age",
         "column": "age", "feasibility": "부분 가능", "scope": "범위 내"}
+
+
+def test_official_identity_before_request(study, monkeypatch):
+    monkeypatch.setenv("RUNNER_TEMP", str(study))
+    save(study / "issue.json", ISSUE | {"body": ISSUE["body"].replace(PAPER["url"], "fIrSt")})
+    invoke(monkeypatch, "request")
+    for payload, reason in ((b"<PubmedArticleSet/>", "ID"), (b"bad", "조회"),
+                            (b"<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID>"
+                             b"<Article><ArticleTitle>Other</ArticleTitle></Article></MedlineCitation>"
+                             b"</PubmedArticle></PubmedArticleSet>", "제목")):
+        monkeypatch.setattr(public_text, "fetch", lambda url: payload)
+        with pytest.raises(ValueError, match=reason):
+            invoke(monkeypatch, "request")
+
+
+def test_official_version_and_title(monkeypatch):
+    paper = {"id": "arxiv:2612.12345v1", "title": "A study: MRI", "url": "https://arxiv.org/abs/2612.12345v1"}
+    monkeypatch.setattr(public_text, "fetch", lambda url: b'<feed xmlns="http://www.w3.org/2005/Atom">'
+                        b'<entry><id>http://arxiv.org/abs/2612.12345v1</id><title>A   STUDY: MRI</title></entry></feed>')
+    public_text.verify_identity(paper)
+    with pytest.raises(ValueError, match="ID"):
+        public_text.verify_identity(paper | {"id": "arxiv:2612.12345v2", "url": paper["url"][:-1] + "2"})
+    monkeypatch.setattr(public_text, "fetch", lambda url: b'{"id":"https://openalex.org/W123","title":"A study: MRI"}')
+    public_text.verify_identity(paper | {"id": "openalex:W123", "url": "https://openalex.org/W123"})
+    with pytest.raises(ValueError, match="제목"):
+        public_text.verify_identity({"id": "openalex:W123", "url": "https://openalex.org/W123", "title": "Other"})
 
 
 def test_foundry_never_enters_plan_as_local_model(study):
@@ -77,7 +106,7 @@ def test_historical_choice_and_frozen_plan(study):
 
 @pytest.mark.parametrize("change", [{"id": "pubmed:456"}, {"url": "https://example.org"},
                                    {"column": "sex"}, {"method": "unknown"}, {"method": "링크 https://x.org"},
-                                   {"evidence": "not in the abstract"}, {"query": "new"}, {"scope": "범위 밖"}])
+                                   {"evidence": "name@example.org"}, {"query": "new"}, {"scope": "범위 밖"}])
 def test_reject_unverified_response(study, change):
     with pytest.raises(ValueError):
         probing.report(*probing.prepare(ISSUE), answer() | change)
@@ -384,8 +413,8 @@ def dive(study):
          "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"})
 
 
-def test_plan_and_evidence_repair_share_quote_matching(study):
-    quote = "radiographs  grouped\nby patient\u00a0age"
+def test_plan_and_approved_reading_allow_unverified_excerpts(study):
+    quote = "An AI paraphrase"
     probing.report(*probing.prepare(ISSUE), answer() | {"evidence": quote})
     dive(study)
     output = probing.read(study / "answer/paper.json")
@@ -395,8 +424,9 @@ def test_plan_and_evidence_repair_share_quote_matching(study):
     ref["quote"] = quote
     public = paper_only.selection(ISSUE)
     doc = paper_only.validate(public, output, 8)
-    assert doc["evidence"] == quote
-    assert doc["critique"]["references"][0]["unit"] == "Abstract"
+    assert not doc["evidence"]
+    assert doc["critique"]["references"][0]["quote"] == quote
+    assert doc["critique"]["references"][0]["unit"] != "Abstract"
     paper_only.validate(public, paper_only.public_output(doc), 8, approved=True)
 
 
@@ -442,7 +472,7 @@ def test_probe_requires_matching_dive_and_unchanged_request(study, monkeypatch):
     assert not (study / "research/analysis/8").exists()
 
 
-def test_paper_evidence_block_is_normalized_only_as_a_whole(study):
+def test_paper_evidence_is_optional_and_never_verified(study):
     dive(study)
     original = probing.read(study / "answer/paper.json")
     public = paper_only.selection(ISSUE)
@@ -450,22 +480,18 @@ def test_paper_evidence_block_is_normalized_only_as_a_whole(study):
     block = {key: notes.pop(key) for key in ("references", "comparisons", "unavailable")}
     flat = original | {"critique": notes} | block
     assert paper_only.validate(public, flat, 8) == paper_only.validate(public, original, 8)
+    assert paper_only.validate(public, flat | {"title": " FIRST "}, 8)["title"] == PAPER["title"]
+    with pytest.raises(ValueError, match="제목"):
+        paper_only.validate(public, flat | {"title": "Second"}, 8)
     assert "references" in flat and "references" not in notes
-    for bad in (flat | {"extra": True}, flat | {"critique": notes | {"extra": True}},
-                flat | {"critique": notes | {"comparisons": []}},
-                flat | {"critique": notes | {"unavailable": "다른 설명"}},
-                original | {"references": block["references"]},
-                {k: v for k, v in flat.items() if k != "comparisons"}):
+    for bad in (flat | {"extra": True}, flat | {"critique": notes | {"extra": True}}):
         with pytest.raises(ValueError, match="형식"):
             paper_only.validate(public, bad, 8)
-    with pytest.raises(ValueError, match="근거가 일치"):
-        paper_only.validate(public, flat | {"evidence": "not in the abstract"}, 8)
-    with pytest.raises(ValueError, match="원문 발췌"):
-        paper_only.validate(public, flat | {"references": critique("not in the abstract")["references"]}, 8)
-    with pytest.raises(ValueError, match="각 절의 근거"):
-        paper_only.validate(public, flat | {"references": [flat["references"][0] | {"parts": [1, 3, 4, 5]}]}, 8)
-    with pytest.raises(ValueError, match="백분율"):
-        paper_only.validate(public, flat | {"paper_results": "결과는 99%입니다."}, 8)
+    for change in ({"evidence": "not in the abstract"}, {"references": []}, {"comparisons": "no table"},
+                   {"references": [{"quote": "short"}] * 31}, {"paper_results": "결과는 99%입니다."}):
+        paper_only.validate(public, flat | change, 8)
+    with pytest.raises(ValueError):
+        paper_only.validate(public, flat | {"references": ["name@example.org"]}, 8)
 
 
 def test_metric_cutoffs_in_reports_and_original_quotes(study):
@@ -490,7 +516,7 @@ def test_metric_cutoffs_in_reports_and_original_quotes(study):
                 probing.report(request, plan, meta, response)
 
 
-def test_only_restore_unique_citations_then_revalidate(study, monkeypatch):
+def test_missing_citations_are_not_invented(study, monkeypatch):
     dive(study)
     path = study / "answer/paper.json"
     output = probing.read(path)
@@ -499,24 +525,9 @@ def test_only_restore_unique_citations_then_revalidate(study, monkeypatch):
     del output["evidence"]
     del ref["unit"]
     doc = paper_only.validate(public, output, 8)
-    assert doc["evidence"] == ref["quote"] == PAPER["abstract"]
-    assert doc["critique"]["references"][0]["unit"] == "Abstract"
+    assert not doc["evidence"]
+    assert doc["critique"]["references"][0]["unit"] != "Abstract"
     assert "unit" not in ref and "evidence" not in output
-    with pytest.raises(ValueError):
-        paper_only.validate(public, output, 8, approved=True)
-    with pytest.raises(ValueError, match="백분율"):
-        paper_only.validate(public, output | {"paper_results": "99%"}, 8)
-    with pytest.raises(ValueError):
-        paper_only.validate(public, output | {"critique": output["critique"] | {
-            "references": [ref, ref | {"quote": "radiographs grouped by patient age", "unit": "Abstract"}]}}, 8)
-    with pytest.raises(ValueError):
-        paper_only.validate(public, output | {"evidence": PAPER["abstract"], "critique": output["critique"] | {
-            "references": [ref, ref, ref]}}, 8)
-    with pytest.raises(ValueError, match="근거 위치가 누락"):
-        paper_only.validate(public, output | {"scope": paper_only.FULL, "source_url": public["url"]}, 8,
-                            source={"url": public["url"], "units": {"Abstract": ref["quote"], "Results": ref["quote"]}})
-    with pytest.raises(ValueError, match="근거가 누락"):
-        paper_only.validate(public, output | {"critique": output["critique"] | {"references": []}}, 8)
     save(path, output)
     save(study / "issue.json", ISSUE)
     save(study / "response/probing.json", answer())
@@ -527,11 +538,11 @@ def test_only_restore_unique_citations_then_revalidate(study, monkeypatch):
     assert paper_only.validate(public, persisted, 8, approved=True) == doc
 
 
-@pytest.mark.parametrize("fault,count,reason", [
-    ("valid", 0, ""), ("repair", 2, ""), ("coverage", 1, "절별 근거 누락"),
-    ("invalid", 0, "원문 발췌 불일치"), ("missing", 0, "초록 근거 누락"),
+@pytest.mark.parametrize("fault,reason", [
+    ("valid", ""), ("repair", ""), ("coverage", ""), ("invalid", ""), ("missing", ""),
+    ("unsafe", "해설에 허용되지 않는 정보 포함"),
 ])
-def test_paper_cli_exports_only_safe_status(study, monkeypatch, fault, count, reason):
+def test_paper_cli_exports_only_safe_status(study, monkeypatch, fault, reason):
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     monkeypatch.setenv("ISSUE_NUM", "8")
     env = study / "status"
@@ -553,6 +564,8 @@ def test_paper_cli_exports_only_safe_status(study, monkeypatch, fault, count, re
         ref["parts"].remove(2)
     if fault in ("invalid", "missing"):
         ref["quote"] = "NEVER_PRINT_THIS\nPAPER_ERROR=unsafe"
+    if fault == "unsafe":
+        ref["quote"] = "name@example.org\nPAPER_ERROR=unsafe"
     save(path, output)
     monkeypatch.setattr(sys, "argv", ["paper_only", "validate"])
     if reason:
@@ -562,8 +575,10 @@ def test_paper_cli_exports_only_safe_status(study, monkeypatch, fault, count, re
     else:
         paper_only.main()
         paper_only.validate(paper_only.selection(ISSUE), probing.read(path), 8, approved=True)
-    assert env.read_text(encoding="utf-8").splitlines() == [
-        f"PAPER_REPAIRS={count}", *([f"PAPER_ERROR={reason}"] if reason else [])]
+    if reason:
+        assert env.read_text(encoding="utf-8").splitlines() == [f"PAPER_ERROR={reason}"]
+    else:
+        assert not env.exists()
 
 
 def test_blank_question_keeps_same_historical_paper_through_result_review(study, monkeypatch):
@@ -649,6 +664,7 @@ def test_versioned_candidate_and_ct_hold(study, monkeypatch):
     with pytest.raises(ValueError):
         probing.prepare(ISSUE | {"body": body.replace("/2612.22637v1", "/2612.22637")})
     save(study / "issue.json", ISSUE | {"body": body})
+    monkeypatch.setattr(public_text, "verify_identity", lambda paper: None)
     monkeypatch.setenv("RUNNER_TEMP", str(study))
     invoke(monkeypatch, "request")
     assert probing.read(study / "request.json")["focus"] == "라벨과 지표"

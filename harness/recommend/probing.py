@@ -15,7 +15,8 @@ from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
-from harness.recommend.dive import has_mention, matches_quote
+from harness.recommend import public_text
+from harness.recommend.dive import NOTICE, check_public_text, has_mention
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.foundry import require_executable
@@ -84,10 +85,10 @@ def select(cid: str, target: str) -> tuple[Path, dict]:
     path, paper = matches[0]
     url = paper["url"]
     if (not public_reference(cid, url) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.parent.name)
-            or target not in (url, paper["title"]) or not paper["title"].strip()
-            or not (paper.get("abstract") or "").strip()):
-        raise ValueError("논문 제목·링크 또는 공개 초록을 확인하세요.")
-    return path, paper
+            or (target != url and public_text.title_key(target) != public_text.title_key(paper["title"]))
+            or not paper["title"].strip()):
+        raise ValueError("논문 제목 또는 링크를 확인하세요.")
+    return path, paper | {"abstract": paper.get("abstract") or ""}
 
 
 GROUPS = {
@@ -277,16 +278,15 @@ def validated_dive(issue, output, *, approved=False):
 
 def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
     paper = request["papers"][0]
-    if (not isinstance(answer, dict) or set(answer) != {*TEXT, "id", "url", "column", "feasibility", "evidence", "scope"}
+    if (not isinstance(answer, dict) or set(answer) - {"evidence"} != {*TEXT, "id", "url", "column", "feasibility", "scope"}
             or answer["id"] != paper["id"] or answer["url"] != paper["url"]
             or answer["column"] != request["comparison_column"]
-            or not matches_quote(paper["abstract"], answer["evidence"], 140)
-            or has_mention(answer["evidence"])
             or answer["feasibility"] not in ("수행 가능", "부분 가능", "추가 준비", "판단 불가")
             or answer["scope"] not in ("범위 내", "범위 밖", "미확인")
             or (answer["scope"] != "범위 내" and answer["feasibility"] in ("수행 가능", "부분 가능"))
             or scan_for_identifiers(json.dumps(answer, ensure_ascii=False))):
         raise ValueError("응답 형식·출처·근거가 일치하지 않습니다.")
+    check_public_text(answer.get("evidence"))
     for key in TEXT:
         value = answer[key]
         if (not isinstance(value, str) or not 5 <= len(value) <= 240 or not re.search("[가-힣]", value)
@@ -312,6 +312,8 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
 **아직 분석하지 않았습니다.** {ai['reason']}
 
 [선택 논문: {_plain(paper['title'])}](<{paper['url']}>) · [공개 초록 기록]({meta['history']}) · [승인 요약표]({PROFILE.as_posix()})
+
+{NOTICE}
 
 **선택 관심사**: {_plain(meta['question'])} · {request['focus']} / {request['extra']}
 
@@ -440,6 +442,14 @@ def main() -> None:
             resume = read(temp / "basis.json").get("resume_comment", "")
     request, plan, meta = prepare(issue, resume=resume, build=os.environ.get("BUILD_PR", ""))
     if mode == "request":
+        # 이후 단계는 같은 검색 이력과 요청의 해시를 사용한다. 승인본은 재조회하지 않는다.
+        try:
+            public_text.verify_identity(request["papers"][0])
+        except ValueError as error:
+            if os.environ.get("GITHUB_ENV"):
+                with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                    print(f"PAPER_ERROR={error}", file=env)
+            raise
         save(temp / "request.json", request)
         save(temp / "basis.json", meta)
         if resume:
@@ -471,7 +481,7 @@ def main() -> None:
 
     dive = validated_dive(issue, read(temp / "answer/paper.json"))
     body += (f"\n### 공개 논문 딥리서치 · {dive['scope']}\n\n{_plain(dive['eli5']['goal'])}\n\n"
-             f"초록 근거: {_plain(dive['evidence'])}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"
+             f"AI가 제시한 발췌: {_plain(dive['evidence'] or '미제공')}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"
              "전체 해설은 `probing.json`의 `public_paper`에서 확인하세요. 실행 조건은 바뀌지 않습니다.\n")
     base.mkdir(parents=True, exist_ok=True)
     save(base / "plan.json", plan)

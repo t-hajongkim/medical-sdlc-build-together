@@ -364,7 +364,8 @@ def test_bound_findings(inputs):
     with pytest.raises(review.ReviewError, match="중복"):
         json.loads('{"paper":{"id":"x","id":"y"}}', object_pairs_hook=review.unique_fields)
     reason["reason"] = "초록만으로는 확인할 수 없습니다"
-    for change in ({"quote": "made up text here"}, {"counts": []}, {"conditions": [{}]}, {"fingerprint": "old"}, {"url": "wrong"},
+    assert "미검증" in review.render(request, answer | {"quote": "AI paraphrase"}, "b" * 40)
+    for change in ({"quote": "name@example.org"}, {"counts": []}, {"conditions": [{}]}, {"fingerprint": "old"}, {"url": "wrong"},
                    {"findings": {}}, {"passed": True}, {"findings": answer["findings"] | {
                        "numbers": {"status": "ok", "reason": "이메일 test@example.org"}}}):
         with pytest.raises(ValueError):

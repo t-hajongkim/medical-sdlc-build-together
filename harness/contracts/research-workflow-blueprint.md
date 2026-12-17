@@ -36,13 +36,13 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - **트리거:** `issues` (`types: [opened]`, `paper-analysis` 양식 등록), `issue_comment` (`types: [created]`, `/retry`, `/resume-approved` 또는 `@copilot `으로 시작하는 댓글) 또는 `workflow_dispatch`
 - **권한:** `contents: write`, `pull-requests: write`, `issues: write`, `actions: write`
 - **`/retry` 작업 (D-028):** 소유자·멤버·협업자가 열린 요청 Issue 첫 줄에 `/retry`를 남기면 같은 번호의 작업을 직렬화한다. 해당 단계의 열린 계획·결과 PR은 링크만 안내한다. `main`에 계획이 있으면 `research-run.yml`의 승인 확인부터, 없으면 같은 작업에서 사전 조사부터 다시 시작한다.
-- **D-044 순차 경로:** `probing assess`가 승인 범위 내 수행 또는 부분 가능을 확인한 뒤에만 `paper-only.lock.yml`에 공개 ID, 제목, URL, 초록을 전달한다. 검증한 여섯 단계 해설과 근거를 `probing.json`의 `public_paper`에 보존하고 원 Issue에 파일 링크를 남긴다. 해설 실패 시 계획 PR을 열지 않는다. 본 분석 후의 결과 결합과 별개다.
+- **D-044 순차 경로:** `probing assess`가 승인 범위 내 수행 또는 부분 가능을 확인한 뒤에만 `paper-only.lock.yml`에 공개 ID, 제목, URL, 초록을 전달한다. 표시 형식과 공개 안전을 확인한 해설을 `probing.json`의 `public_paper`에 보존하고 원 Issue에 파일 링크를 남긴다. 해설 실패 시 계획 PR을 열지 않는다. 본 분석 후의 결과 결합과 별개다.
 - **변경 재개:** 보류 기록과 원문 지문, 쓰기 권한자의 수정되지 않은 명시적 댓글, `[Build #이슈번호:댓글번호:열]` 형식의 변경 PR과 사람의 `main` 병합(`pull_request.closed`)을 대조한다. 변경 전후 설정·허용 파일·표준 생성본을 검사하고 같은 Issue에서 다시 조사한다. 변경 PR은 연구 계획 승인이 아니다.
 - **후속 대화:** 열린 연구 Issue의 쓰기 권한자 `@copilot ` 질문은 `consult`에서 `gh aw compile paper-consult --strict`로 생성한 `paper-consult.lock.yml`을 호출한다. 질문 원문 대신 분류와 공개 논문, 승인 범위만 전달하고 응답과 원 댓글을 검증해 같은 Issue에 게시한다. 명시적인 기존 범위 재개는 `plan`, 모호한 진행 요청과 명시적 비교 변경은 `conversation`에서 처리한다. 사용자 인증을 확인한 변경 요청만 Agent tasks API로 위임한다. PR 댓글은 GitHub의 기본 Cloud Agent 기능을 사용한다. [설정과 한계](../../instructions-run.md#cloud-agent)를 따른다.
 - **동작 순서:**
   1. 저장소 공개 범위와 Pages 정책(개인 Public 실습은 승인된 제공 `demo-postgres`와 GitHub Actions 방식 Pages 또는 미설정만 허용, 실행 권한 검사 유지), 원 Issue를 확인한다. `harness.recommend.probing request`가 날짜별 `candidates.json`에서 후보 ID 하나와 정확한 링크 또는 제목을 대조한다. 초록·요약표·승인 범위가 부족하면 중단한다.
   2. `paper-probing.md`를 `gh aw compile paper-probing`으로 컴파일한 `paper-probing.lock.yml`에 실행·시도 번호만 보낸다. 입력 파일에는 공개 논문 1편, 공개 제안 질문(해당 시), 선택지, 허용 열·역할·누락률·전체 건수·대상자 수·허용 단위·모델 구분만 담는다. 원자료, 기관명, 자유 입력, 실제 분포값, 사용자 모델명은 제외한다.
-  3. `probing publish`가 최신 요청, 후보 ID·URL, 초록 발췌 일치, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
+  3. `probing publish`가 최신 요청, 후보 ID·URL, 열, 범위와 한국어 형식을 대조한다. 의미와 임상 타당성은 사람이 확인한다. 예상과 다른 결과만으로 중단하지 않는다. 범위 선택이 필요하거나 자료 부족, 미확인, 검증 실패면 계획 없이 원 Issue에 사유와 대안을 안내한다. `/resume-approved`는 쓰기 권한자의 원 Issue 댓글을 다시 대조한 뒤 기존 승인 기준으로만 재조사한다. 댓글 번호를 계획 근거에 보존한다. 이미 반영된 계획은 이 명령으로 실행하지 않는다.
   4. 가능 범위에 한해 `research/analysis/<번호>/probing.json`(설명·근거)과 `plan.json`(기존 계약, 승인 설정만 사용)을 계획 PR로 제안한다. 비교표와 그림, 예상 시각화, 수정·승인 방법을 표시한다. 원 Issue의 시작 기록은 보존하고 별도 댓글에 계획 PR 링크, 실행 기록과 사람의 승인 조건을 남긴다. 보류 시 사유와 다음 행동을 안내하고 실패는 중단으로 구분한다. 자동 Merge하지 않는다.
   5. 일반 조립은 `research_question`, `comparison`(name, column, values), `metrics`, `query_name`, `fixed_model`과 해당 승인 파일이 필요하다. 데모는 프리셋 기준 지표만 사용한다. `none`은 모델 점수가 없다. 승인하지 않은 임의 질문은 별도 Build로 돌린다.
 
@@ -75,7 +75,7 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
      - 최종본으로 `gh pr create`를 한 번 호출한다. 응답이 불명확하면 같은 브랜치와 커밋의 열린 PR만 조회한다. PR 생성 뒤 별도 해설 커밋은 하지 않는다.
   8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 요청 Issue가 확인된 뒤 실패하면 해당 Issue에 단계, 다음 행동과 실행 링크를 안내한다. 번호를 확인하지 못한 경우 Actions 기록을 확인한다.
-  9. **본 분석 독립 AI 검토 (D-038):** 6단계에서 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
+  9. **본 분석 독립 AI 검토 (D-038):** 6단계에서 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 승인 집계와 평가 수치, 해석과 한계별 의견의 형식을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
      - 논문 식별자는 최상위 `id`, `url` 또는 `paper` 안의 같은 두 키만 허용한다. 중복·혼용은 거부한다. 검토 전용 실행은 요청과 게시 전에 계획 승인과 입력을 재검증하고 원 실행의 자동 생성 커밋부터 현재 PR까지 검토 대상 파일을 대조한다. Atlas는 본 분석과 검토 전용 실행을 구분하고 최신 회차의 작업과 의견을 연결한다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
@@ -90,8 +90,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive --strict`로 `.lock.yml`을 다시 만든다. 실행할 때는 조립된 `research-report.yml`이 필요하다.
 - 워크플로 이름(`name`)은 고정한다. 이슈 번호 같은 실행 시점 값은 `run-name`에만 넣는다. `name`에 식을 넣으면 GitHub가 작업을 시작하기 전에 파일을 거부한다.
 - Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)를 읽어 `research/analysis/<이슈>/paper-dive.json`에 [0]~[6] 해설(`overview5`, `eli5`, `paper_results`)과 근거(`sources`)를 적는다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
-- 계획, 해설과 결과 검토는 인용문의 공백, 줄바꿈, 영문 분철과 인쇄용 합자를 정리해 연속된 구절을 대조한다. 출처나 위치를 바꾸지 않는다. 결과 수치가 짧은 발췌에 없으면 [5]에서 인용한 위치만 확인해 짧은 근거를 추가한다(전체 30개 이내). 이후 원문 없이도 저장한 근거로 다시 검사한다.
-- 비교표 값은 지정한 발췌에서 부호와 단위까지 확인한다. 지표에 `(%)`가 있으면 값의 `%`를 생략할 수 있다. 원문 표에서 `%`가 생략된 수치는 같은 표의 백분율 표제와 숫자 행을 함께 확인한다. 수치가 있다는 사실만으로 해석까지 맞다고 판단하지 않는다.
+- `probing request`에서 공개 ID만 OpenAlex, PubMed 또는 arXiv에 보내 존재와 검색 제목을 확인한다. 링크 선택도 같은 절차를 거친다. 제목은 유니코드 표기, 대소문자와 연속 공백을 정리해 비교한다. 조회 장애와 ID 누락, 제목 차이를 구별하고 이후 단계는 해시로 고정한 같은 요청을 사용한다.
+- **AI 해설·인용·논문 수치는 미검증이다.** 발췌, 페이지, 수치나 비교표를 원문과 대조하거나 자동 보완하지 않는다. 표시할 수 없는 선택 항목은 제외한다. 필수 해설 구조, 개인정보와 출력 안전, 승인 조회·모델 평가 수치 확인 및 사람의 승인은 그대로 유지한다.
 - arXiv 정규 주소는 실행기가 공개 PDF 앞 30쪽까지 준비하고, 실패하면 공개 초록을 시도한다. AI는 준비된 자료와 기존 초록, 사용 가능한 경우 `web_fetch`를 참고해 `publish_dive`에 문서 하나만 제출한다. 본문과 초록을 모두 읽지 못하면 중단한다. AI에게 브랜치 쓰기나 보고서 호출 도구를 주지 않는다.
 - 기본 브랜치의 `harness/publish_dive.py`가 결과 PR과 이슈, 선택 논문, AI 형식을 검증한다. PR 전체 이력을 패치로 보내지 않고 해당 이슈의 기존 `paper-dive.json`만 교체한다. 새 커밋의 부모와 단일 변경, PR 최신 커밋이 일치해야 `research-report`를 호출한다. 미제출·거부 시 `verify_delivery`가 실패한다.
 - 전달 중 URL 가림으로 JSON이 깨지지 않도록 `sources`에는 공개 근거 URL의 SHA-256인 `source_id`와 `label`을 제출한다. 동일 출처를 재확인한 뒤 기존 URL 계약으로 검증한다. 문서 JSON 구문 오류에만 최초 시도에서 한 번 `retry_sha`로 대상 커밋을 고정해 새 문서를 요청한다. 잘린 내용을 보충하거나 게시·보고서 쓰기를 재시도하지 않는다.

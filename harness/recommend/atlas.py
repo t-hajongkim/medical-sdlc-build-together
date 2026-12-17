@@ -316,7 +316,7 @@ def stage(issue, prs, comments, run=None):
         if text.startswith(("<!-- research-paper-done:", "공개 논문 딥리서치 완료")):
             return "해설 완료", "원 Issue에서 논문 해설과 계획 PR을 확인하세요."
         if text.startswith(("<!-- research-paper-start:", "사전 조사 통과")):
-            return "딥리서치 중", "공개 논문 근거 검증을 기다리세요."
+            return "딥리서치 중", "공개 논문 해설을 준비하고 있습니다."
         if text.startswith("<!-- research-plan-start:"):
             return "사전 조사 중", "승인 범위 확인을 기다리세요."
     return "요청 접수", "원 Issue에서 실행 기록을 확인하세요."
@@ -436,10 +436,10 @@ def add_readings(studies, history):
             continue
         paper = papers[plan["reference_paper"]]
         if (plan["issue_number"] != n or probe["answer"]["id"] != paper["id"]
-                or probe["answer"]["url"] != paper["url"] or not probing.public_reference(paper["id"], paper["url"])
-                or not (paper.get("abstract") or "").strip()):
+                or probe["answer"]["url"] != paper["url"] or not probing.public_reference(paper["id"], paper["url"])):
             raise ValueError("계획과 공개 논문이 일치하지 않습니다.")
-        public = {k: paper[k] for k in ("id", "title", "url", "abstract")}
+        public = {k: paper[k] for k in ("id", "title", "url")}
+        public["abstract"] = paper.get("abstract") or ""
         output = probe["public_paper"]
         source = paper_only.abstract_only(public) if output["scope"] == LIMITED else None
         doc = paper_only.validate(public, output, n, approved=True, source=source)

@@ -356,7 +356,7 @@ jobs:
             --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]')"
           if ! grep -Fxq "$MARKER" <<< "$POSTED"; then
             gh issue comment "$ISSUE_NUM" --repo "$GITHUB_REPOSITORY" --body "$MARKER
-          공개 논문 딥리서치 완료 — 계획 PR의 근거와 논문 해설을 확인하세요. ${CHILD_RETRIES:+같은 실행의 상태를 ${CHILD_RETRIES}회 재조회했습니다. }근거 보완 ${PAPER_REPAIRS:-0}회."
+          공개 논문 딥리서치 완료 — 논문 ID와 제목을 확인했습니다. AI 해설과 인용 수치는 미검증입니다. 계획 PR의 근거를 원문과 대조해 주세요. ${CHILD_RETRIES:+같은 실행의 상태를 ${CHILD_RETRIES}회 재조회했습니다. }"
           fi
           BRANCH="research/plan-$ISSUE_NUM-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git config user.name "github-actions[bot]"
@@ -384,7 +384,7 @@ jobs:
           KEY="attempt:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT"
           if [ "$RESULT" != success ]; then
             if [ -n "$PAPER_ERROR" ]; then
-              MESSAGE="중단: 공개 논문 딥리서치와 근거 확인 — $PAPER_ERROR. 근거 보완 ${PAPER_REPAIRS:-0}회. 실행 기록에서 공개 원문과 해설을 대조한 뒤 원인이 해결된 경우에만 /retry 하세요."
+              MESSAGE="중단: 공개 논문 확인 — $PAPER_ERROR 원인을 해결한 뒤 이 이슈에 /retry 댓글을 남겨 주세요."
             elif [ -n "$CHILD_ERROR" ]; then
               MESSAGE="중단: $STAGE — $CHILD_ERROR. 상태 재조회 ${CHILD_RETRIES:-0}회. [하위 실행]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CHILD_ID)을 먼저 확인하세요. 진행 중이면 기다리고, 종료 후 원인을 해결한 뒤에만 /retry 하세요."
             else

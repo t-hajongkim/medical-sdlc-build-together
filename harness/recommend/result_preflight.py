@@ -10,7 +10,8 @@ import time
 
 from harness.core.bundle import scan_for_identifiers
 from harness.recommend import atlas, paper_only, probing, result_review
-from harness.recommend.dive import unwrap_summaries
+from harness.recommend.dive import NOTICE, unwrap_summaries
+from harness.recommend.public_text import title_key
 from harness.recommend.run_followup import api
 
 
@@ -71,7 +72,7 @@ def apply_paper(base: Path, temp: Path, answer: dict) -> None:
     path = base / "paper-dive.json"
     original = probing.read(path)
     if (original["generated_by"] != "placeholder" or original["url"] != paper["url"]
-            or original["abstract"] != paper["abstract"]
+            or title_key(original["title"]) != title_key(paper["title"])
             or original["issue_number"] != int(base.name)):
         raise ValueError("선택 논문 불일치")
     fields = ("scope", "overview5", "eli5", "paper_results", "critique", "sources", "generated_by")
@@ -93,6 +94,8 @@ def assemble(base: Path, temp: Path) -> None:
     body = path.read_text(encoding="utf-8")
     if probing.read(base / "paper-dive.json")["generated_by"] == "placeholder":
         body = "**논문 해설 미완료** · 임시 소개는 논문 근거가 아닙니다.\n\n" + body
+    else:
+        body = NOTICE + "\n\n" + body
     answer = temp / "checked-review.json"
     review = "**본 분석 AI 미검토** · 검증된 독립 검토 의견이 없습니다."
     if answer.exists():

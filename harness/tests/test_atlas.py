@@ -446,8 +446,11 @@ def test_gate2_paper_only_survives_closed_issue(tmp_path, monkeypatch):
     assert "result" not in study and not (folder / "studies").exists() and "HIDDEN" not in html
     assert study["reading"]["critique"] == output["critique"] and len(study["reading"]["sections"]) == 7
     atlas.probing.save(path, probe | {"public_paper": output | {"evidence": "Evidence outside the approved abstract"}})
+    assert public_site.build(repo, tmp_path / "unverified") == []
+    atlas.probing.save(path, probe | {"public_paper": output | {"id": "pubmed:999999"}})
     with pytest.raises(ValueError):
         public_site.build(repo, tmp_path / "mismatch")
+    atlas.probing.save(path, probe)
     plan["merged_by"] = {"type": "Bot"}
     with pytest.raises(ValueError):
         public_site.build(repo, tmp_path / "unapproved")

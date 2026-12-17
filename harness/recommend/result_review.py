@@ -11,7 +11,7 @@ from pathlib import Path
 from harness.core.bundle import scan_for_identifiers
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
-from harness.recommend.dive import matches_quote
+from harness.recommend.dive import NOTICE as PAPER_NOTICE, CitationError, check_public_text
 from harness.recommend.probing import CONFIG, check, read, save, select
 from harness.recommend.review import ALLOWED_COLUMNS
 from harness.recommend.run_followup import api, is_public_demo, DEMO_BLOB
@@ -149,7 +149,14 @@ def unsafe_reason(reason: str) -> bool:
 
 def render(request: dict, answer: dict, sha: str) -> str:
     paper = request["paper"]
-    common = {"quote", "counts", "conditions", "fingerprint", "findings"}
+    common = {"counts", "conditions", "fingerprint", "findings"}
+    if isinstance(answer, dict):
+        answer = answer.copy()
+        quote = answer.pop("quote", "")
+        try:
+            check_public_text(quote)
+        except CitationError as error:
+            raise ReviewError(error.reason) from None
     if isinstance(answer, dict) and set(answer) == common | {"paper"}:
         if not isinstance(answer["paper"], dict) or set(answer["paper"]) != {"id", "url"}:
             raise ReviewError("논문 정보는 ID와 URL만 허용합니다. 응답 형식을 확인하세요.")
@@ -163,14 +170,12 @@ def render(request: dict, answer: dict, sha: str) -> str:
     for key, label in (("counts", "그룹별 건수"), ("conditions", "평가 조건과 지표")):
         if json.dumps(answer[key], sort_keys=True) != json.dumps(request[key], sort_keys=True):
             raise ReviewError(f"{label} 불일치입니다. 승인 집계와 검토 입력을 대조하세요.")
-    if not matches_quote(paper["abstract"], answer["quote"], 160):
-        raise ReviewError("초록 발췌가 일치하지 않습니다. 공개 초록의 연속된 원문을 확인하세요.")
     if not isinstance(answer["findings"], dict) or set(answer["findings"]) != set(TOPICS):
         raise ReviewError("검토 항목이 다릅니다. 수치, 출처, 해석, 한계 네 항목을 확인하세요.")
-    quote = answer["quote"].replace("`", "'").replace("\n", " ").replace("\r", " ")
+    quote = " ".join(quote.replace("`", "'").split()) if isinstance(quote, str) else ""
     lines = ["### 본 분석 독립 AI 검토 의견 (승인 아님)", "",
              f"대상 `{sha}` | 공개 초록 `{paper['id']}` | `analysis.json`, `execution-result.json`",
-             f"초록 근거: `{quote}`", "",
+             PAPER_NOTICE, f"AI가 제시한 발췌: `{quote or '미제공'}`", "",
              "G1부터 승인 계획의 비교 값 순서입니다. 원자료 재계산이나 논문 단독 해설 검증은 하지 않았습니다.", ""]
     for key, title in TOPICS.items():
         finding = answer["findings"][key]

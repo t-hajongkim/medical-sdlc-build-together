@@ -4,10 +4,12 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlencode
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, build_opener
 
 
@@ -29,6 +31,69 @@ def fetch(url, limit=8_000_000):
 
 def plain(node):
     return " ".join("".join(node.itertext()).split()) if node is not None else ""
+
+
+def title_key(title: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+
+
+def _official_record(kind: str, identifier: str) -> tuple[str, str, str] | None:
+    if kind == "openalex":
+        work = json.loads(fetch("https://api.openalex.org/works/" + identifier))
+        return (work["id"].removeprefix("https://openalex.org/"),
+                work.get("display_name") or work["title"], work.get("doi") or "")
+    if kind == "pubmed":
+        query = urlencode({"db": "pubmed", "id": identifier, "retmode": "xml"})
+        root = ET.fromstring(fetch("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?" + query))
+        if root.tag != "PubmedArticleSet" or root.find(".//ERROR") is not None:
+            raise ValueError("PubMed")
+        record = root.find("PubmedArticle/MedlineCitation")
+        if record is None:
+            return None
+        return record.findtext("PMID", ""), plain(record.find("Article/ArticleTitle")), ""
+    query = urlencode({"id_list": identifier})
+    root = ET.fromstring(fetch("https://export.arxiv.org/api/query?" + query))
+    ns = "{http://www.w3.org/2005/Atom}"
+    if root.tag != ns + "feed":
+        raise ValueError("arXiv")
+    entry = root.find(ns + "entry")
+    if entry is None:
+        return None
+    match = re.fullmatch(r"https?://arxiv\.org/abs/(.+)", entry.findtext(ns + "id", ""))
+    if not match:
+        raise ValueError("arXiv")
+    return match[1], plain(entry.find(ns + "title")), ""
+
+
+def verify_identity(paper: dict) -> None:
+    """선택 시 공식 서비스에 공개 ID만 보내고, AI 응답이 아닌 검색 제목과 대조한다."""
+    kind, _, identifier = paper["id"].partition(":")
+    formats = {"openalex": r"W[0-9]+", "pubmed": r"[0-9]+",
+               "arxiv": r"(?:[0-9]{4}\.[0-9]{4,5}|[a-zA-Z.-]+/[0-9]{7})(?:v[0-9]+)?"}
+    missing = "공식 출처에서 선택한 논문 ID를 찾지 못했습니다."
+    unavailable = "공식 논문 정보 조회가 불가능합니다. 잠시 후 다시 시도하세요."
+    if kind not in formats or not re.fullmatch(formats[kind], identifier):
+        raise ValueError(missing)
+    try:
+        record = _official_record(kind, identifier)
+    except HTTPError as error:
+        raise ValueError(missing if error.code == 404 else unavailable) from None
+    except (OSError, HTTPException, ET.ParseError, ValueError, KeyError, TypeError, AttributeError):
+        raise ValueError(unavailable) from None
+    if record is None:
+        raise ValueError(missing)
+    found, title, doi = record
+    if not found or not isinstance(title, str) or not title.strip():
+        raise ValueError(unavailable)
+    if kind == "arxiv" and not re.search(r"v\d+$", identifier):
+        found = re.sub(r"v\d+$", "", found)
+    if found != identifier:
+        raise ValueError(missing)
+    if kind == "openalex" and paper["url"].startswith("https://doi.org/") and (
+            not isinstance(doi, str) or doi.casefold() != paper["url"].casefold()):
+        raise ValueError("공식 논문 ID와 선택한 DOI 링크가 다릅니다.")
+    if title_key(title) != title_key(paper["title"]):
+        raise ValueError("공식 논문 제목과 검색한 제목이 다릅니다.")
 
 
 def jats(raw, doi, pmid):
