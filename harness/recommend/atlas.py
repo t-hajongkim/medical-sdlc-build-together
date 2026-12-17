@@ -18,7 +18,7 @@ from harness.recommend.dive import LIMITED, sections, validate_sections
 from harness.recommend.gate_guidance import GUIDANCE
 from harness.recommend.papers import SPECIALTY_PRESETS, is_correction, _keys
 from harness.recommend.review import AXES
-from harness.recommend.run_followup import api, pages, check_repository, fingerprint, is_public_demo, DEMO_BLOB
+from harness.recommend.run_followup import api, pages, check_repository, fingerprint, requires_demo, DEMO_BLOB
 
 BOT = "github-actions[bot]"
 DEMO = Path(__file__).parents[2] / "data/demo/data-source.json"
@@ -340,12 +340,12 @@ def reviewed_result(root, number, pr):
 
 def final_report(repo, pr_number, folder):
     root = f"repos/{repo}"
-    public = is_public_demo(root, api(root), api)
+    demo_only = requires_demo(root, api(root), api)
     pr = api(f"{root}/pulls/{pr_number}")
     match = re.fullmatch(r"research/result-([1-9]\d*)-\d+", pr["head"]["ref"])
     if not match or pr["number"] != pr_number or not approved(pr, repo, int(match[1])):
         raise ValueError("사람이 반영한 결과 PR을 확인하세요.")
-    if public and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") != DEMO_BLOB:
+    if demo_only and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") != DEMO_BLOB:
         raise ValueError("결과 반영 시점의 제공 데모를 확인하세요.")
     number = int(match[1])
     data = reviewed_result(root, number, pr)
@@ -503,7 +503,7 @@ def snapshot(repo):
         history = git("log", "--first-parent", "--format=%H", "--", "data/data-source.json").splitlines()
         if not demo or not history or any(git("rev-parse", f"{rev}:data/data-source.json") != DEMO_BLOB for rev in history):
             raise ValueError("합성 전용 이력이 아닙니다. Pages를 끄고 비공개 파일을 사용하세요.")
-    history = list(inbox.batches())
+    history = list(inbox.batches(verified=restricted))
     rows = candidates(history, url)
     studies, pulls = progress(root, repo, require_demo=restricted, candidates_rows=rows)
     for study in studies:
@@ -550,8 +550,11 @@ if __name__ == "__main__":
         print("Pages 미설정: 연구 현황을 게시하지 않습니다. 최종 결과 파일은 별도 생성됩니다.")
         sys.exit(0)
     model = snapshot(os.environ["GITHUB_REPOSITORY"])
+    if not model["restricted"] or not model["papers"]:
+        sys.exit(0)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "index.html").write_text(render(model), encoding="utf-8")
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            print(f"restricted={str(model['restricted']).lower()}", file=out)
+            numbers = [s["number"] for s in model["studies"] if "result" in s]
+            print(f"restricted=true\nstudies={json.dumps(numbers)}", file=out)

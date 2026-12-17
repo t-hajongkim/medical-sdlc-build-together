@@ -10,7 +10,7 @@ description: GATE 0 체크리스트, 데이터 가명화 원칙, data-source.jso
 - `research/analysis/_profile/data-profile.json` 요약표를 의료진과 함께 검토할 때
 
 ## 진행 순서
-1. 원본의 Actions는 켜지 않는다. 개인 Public 복사본을 기본으로 하며 Private도 가능하다. Public 데모는 Pages가 꺼져 있거나 GitHub Actions 방식이면 계속한다. Build 마무리에 Settings → Pages → Source: GitHub Actions를 안내한다. `/pages` 404만으로 판단하지 않는다. 상태가 불명확하거나 다른 방식이면 설정 변경 없이 보류한다. `Setup check` 결과, `data/data-source.json` 존재 여부를 확인한다. 연결이 없으면 데모로 가정하지 않는다. Public 실습은 **Issues → New issue → Public 데모 실습 (GATE 0)** 양식에서 제공 데모를 직접 선택하도록 안내한다. 제목의 `Connect data`를 유지한다. 승인된 실제 자료는 별도 Private 저장소에서 기존 **데이터 연결 (GATE 0)** 양식을 사용한다.
+1. 원본의 Actions는 켜지 않는다. 개인·조직 Public/Private과 조직 Internal에서 `Setup check`와 별도로 `visibility`를 확인한다. `has_pages=false`면 Artifact로 진행한다. Pages를 쓰면 GitHub Actions 방식으로 Public은 공개, Private·Internal은 접근 제한이어야 한다. `/pages` 404만으로 판단하지 않는다. 상태가 불명확하거나 다른 방식이면 설정 변경 없이 보류한다. 연결이 없으면 데모로 가정하지 않는다. **Issues → New issue → 제공 데모 실습 (GATE 0)** 양식에서 직접 선택하고 제목의 `Connect data`를 유지한다. 작성자와 제출·수정자 모두 실제 저장소 쓰기 권한이 필요하다. Internal은 제공 데모만 허용한다. 승인된 실제 자료는 별도 Private 저장소에서 기존 **데이터 연결 (GATE 0)** 양식을 사용한다.
    양식을 안내할 때는 **제공 데모 실습**과 **기관 승인 자료 연결**로 먼저 구분하고 화면의 실제 양식 이름을 함께 적는다. Private은 저장소 공개 범위이지 양식 이름이나 자료 승인 표시가 아니다. Public은 제공 `demo-postgres`(NIH 공개 X선과 합성 운영 정보)만 허용한다. 설명서를 제공본과 대조한다. 외부 자료와 출처 미확인 자료, 일반 실데이터는 별도 Private 저장소에서 출처, 기관 승인과 Pages 꺼짐 확인 전에는 연결하지 않는다.
 2. **데이터·문헌 소스 조합 확인 (D-021):**
    - **기본 해피 패스(추천):** 미리 준비된 데모 DB(`demo-postgres`)로 바로 시작한다.

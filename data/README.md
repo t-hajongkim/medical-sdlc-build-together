@@ -5,14 +5,14 @@
 
 ## 처음 시작할 때: GATE 0 "데이터 연결" 이슈
 
-Public 실습은 **Issues → New issue → Public 데모 실습 (GATE 0)** 양식에서 제공 데모를 선택합니다. Private 확인란은 없습니다. 실제 자료는 별도 Private 저장소에서 기존 **데이터 연결 (GATE 0)** 양식의 “실제 데이터가 있나요?”에 답합니다.
+Public·Private·Internal 실습은 **Issues → New issue → 제공 데모 실습 (GATE 0)** 양식에서 제공 데모를 선택합니다. Private 확인란은 없습니다. 실제 자료는 별도 Private 저장소에서 기존 **데이터 연결 (GATE 0)** 양식의 “실제 데이터가 있나요?”에 답합니다.
 
 | 답 | 다음에 일어나는 일 |
 |---|---|
 | 아니요, 데모로 시작 | 데모 설명서(`data/demo/data-source.json`)를 `data/data-source.json` 으로 넣는 PR이 자동으로 열립니다. 머지하면 선택이 기록됩니다. |
 | 예, 내 데이터 연결 | 체크리스트를 모두 확인한 뒤, 아래 "내 데이터 준비"를 따라 설명서를 PR로 올립니다. |
 
-개인 Public 복사본에서 제공 DB `demo-postgres`(NIH 공개 흉부 X선과 합성 운영 정보)로 실습하는 것이 기본입니다. Enterprise는 필요 없으며 Private 복사본도 가능합니다. Public 데모는 Build 마무리에 Settings → Pages → Source: GitHub Actions를 선택하세요. 기관 자료를 포함한 일반 실데이터, 외부 자료와 출처 미확인 자료는 Public에서 금지합니다. 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요. DB 준비 과정을 배우려면 [합성 기록으로 PostgreSQL 만들기](container-example/README.md)를 별도로 따라 하세요. GATE 0 선택은 바뀌지 않습니다.
+제공 DB `demo-postgres`는 NIH 공개 흉부 X선과 합성 운영 정보로 구성됩니다. Public과 Internal에서는 기관 자료, 외부 자료와 출처 미확인 자료를 금지합니다. 실제 자료는 별도 Private 저장소에서 출처와 사용 승인을 확인하고 Pages를 꺼 두세요. DB 준비 과정을 배우려면 [합성 기록으로 PostgreSQL 만들기](container-example/README.md)를 별도로 따라 하세요. GATE 0 선택은 바뀌지 않습니다.
 
 ## 병원에 기존 DB가 있다면
 

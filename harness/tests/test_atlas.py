@@ -90,15 +90,24 @@ def test_checkout_free_reviews_check_public_source_before_download(name):
     assert '.head_branch' in guard and '.status' in guard and '.path' in guard
 
 
-def test_private_pages_requires_pinned_demo_and_restricted_site():
+@pytest.mark.parametrize("visibility", ["private", "internal"])
+def test_private_pages_requires_pinned_demo_and_restricted_site(visibility):
     root = "repos/example/demo"
     source = root + "/contents/data/data-source.json?ref=main"
     site = root + "/pages"
-    info = {root: {"private": True, "has_pages": True}, source: {"sha": DEMO_BLOB},
+    project = {"private": True, "visibility": visibility, "has_pages": True, "owner": {"type": "Organization"}}
+    info = {root: project, source: {"sha": DEMO_BLOB},
             site: {"public": False, "build_type": "workflow"}}
     assert check_repository(root, info.get)
-    assert not check_repository(root, {root: {"private": True, "has_pages": False}}.get)
-    for key, patch in [(root, {"private": False}), (root, {"has_pages": None}),
+    offline = {root: project | {"has_pages": False}}
+    if visibility == "internal":
+        offline[source] = {"sha": DEMO_BLOB}
+        with pytest.raises(ValueError):
+            check_repository(root, (offline | {source: {"sha": "other"}}).__getitem__)
+        with pytest.raises(ValueError):
+            check_repository(root, (info | {root: project | {"owner": {"type": "User"}}}).__getitem__)
+    assert not check_repository(root, offline.__getitem__)
+    for key, patch in [(root, {"private": False}), (root, {"has_pages": None}), (root, {"visibility": None}),
                        (source, {"sha": "real"}), (source, {"sha": None}),
                        (site, {"public": True}), (site, {"public": None}), (site, {"build_type": "legacy"})]:
         with pytest.raises(ValueError):
@@ -461,7 +470,9 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert "deploy-pages" not in str(report) and "upload-pages-artifact" not in str(report)
     assert "public" in wf["jobs"]["deploy"]["if"]
     assert wf["jobs"]["notify"]["needs"] == ["snapshot", "deploy"]
-    assert "page_url" in str(wf["jobs"]["notify"])
+    notify = wf["jobs"]["notify"]
+    assert "page_url" in str(notify) and "restricted" in notify["if"]
+    assert "needs.deploy.result" in str(notify) and "needs.snapshot.outputs.restricted" in str(notify)
     assert wf["jobs"]["snapshot"]["permissions"]["pages"] == "read"
     run = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_bytes())
     assert "upload-artifact" not in str(run["jobs"]["run"])
@@ -536,19 +547,20 @@ def demo_snapshot(tmp_path, monkeypatch, restricted=False):
             return [[{"user": bot, "body": "<!-- research-plan-result:attempt:1 -->\n연구 계획 보류"}]]
         return [[]]
     monkeypatch.setattr(atlas, "pages", pages)
-    endpoints = {"repos/example/demo": {"private": True, "has_pages": restricted},
+    endpoints = {"repos/example/demo": {"private": True, "visibility": "private", "has_pages": restricted},
                  "repos/example/demo/actions/workflows/research-collect.yml/runs?branch=main&per_page=1": {"workflow_runs": []},
                  "repos/example/demo/pulls/9": pr,
                  "repos/example/demo/pages": {"public": False, "build_type": "workflow"},
                  "repos/example/demo/contents/data/data-source.json?ref=main": {"sha": DEMO_BLOB}}
     monkeypatch.setattr(atlas, "api", endpoints.__getitem__)
-    monkeypatch.setattr(atlas.inbox, "batches", lambda: history)
+    monkeypatch.setattr(atlas.inbox, "batches", lambda *, verified=False: history if verified == restricted else pytest.fail())
     return atlas.snapshot("example/demo")
 
 
 @pytest.mark.parametrize("restricted", [False, True])
 def test_merged_snapshot_end_to_end(tmp_path, monkeypatch, restricted):
     model = demo_snapshot(tmp_path, monkeypatch, restricted)
+    assert 'name="referrer" content="no-referrer"' in atlas.render(model)
     assert model["restricted"] is restricted
     assert len(model["papers"]) == 20 and model["studies"][1]["status"] == "보류"
     result = model["studies"][0]["result"]
@@ -569,7 +581,10 @@ def test_pages_rejects_mixed_history(tmp_path, monkeypatch):
         atlas.snapshot("example/demo")
 
 
-def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
+@pytest.mark.parametrize("visibility,owner", [("public", "User"), ("public", "Organization"),
+                                             ("private", "User"), ("private", "Organization"),
+                                             ("internal", "Organization")])
+def test_pages_needs_both_approval_records(tmp_path, monkeypatch, visibility, owner):
     from harness.recommend import public_site
 
     demo_snapshot(tmp_path, monkeypatch)
@@ -582,8 +597,9 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
     profile = atlas.git("rev-parse", "HEAD")
     repo = "example/demo"
     root = "repos/" + repo
-    info = {root: {"private": False, "visibility": "public", "has_pages": True, "owner": {"type": "User"}},
-            root + "/pages": {"public": True, "build_type": "workflow"},
+    restricted = visibility != "public"
+    info = {root: {"private": restricted, "visibility": visibility, "has_pages": True, "owner": {"type": owner}},
+            root + "/pages": {"public": not restricted, "build_type": "workflow"},
             root + "/contents/data/data-source.json?ref=main": {"sha": DEMO_BLOB}}
     for i, (sha, branch) in enumerate(((source, "gate0/demo-1"), (profile, "profile/data-profile")), 1):
         pr = {"number": i, "merged": True, "merge_commit_sha": sha, "base": {"ref": "main"},
@@ -592,17 +608,19 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
         info[f"{root}/commits/{sha}/pulls"] = [pr]
         info[f"{root}/pulls/{i}"] = pr
     monkeypatch.setattr(public_site, "api", info.__getitem__)
-    public_site.verify_demo(repo)
+    public_site.verify_demo(repo, restricted=restricted)
+    with pytest.raises(ValueError):
+        public_site.verify_demo(repo, restricted=not restricted)
     for i in (1, 2):
         key = f"{root}/pulls/{i}"
         monkeypatch.setattr(public_site, "api", (info | {key: info[key] | {"merged": False}}).__getitem__)
         with pytest.raises(ValueError):
-            public_site.verify_demo(repo)
+            public_site.verify_demo(repo, restricted=restricted)
         for path in (key, f"{root}/commits/{(source, profile)[i - 1]}/pulls"):
             missing = {k: v for k, v in info[key].items() if k != "merge_commit_sha"}
             monkeypatch.setattr(public_site, "api", (info | {path: missing if path == key else [missing]}).__getitem__)
             with pytest.raises(ValueError):
-                public_site.verify_demo(repo)
+                public_site.verify_demo(repo, restricted=restricted)
 
 
 def test_merge_lookup_uses_api_with_merge_sha(monkeypatch):
@@ -631,24 +649,30 @@ def test_resume_requires_post_merge_step(monkeypatch, conclusion, expected):
     assert not atlas.resumed_merge("example/demo", "12", "1")
 
 
-def test_only_confirmed_deployment_notifies_once(monkeypatch):
+@pytest.mark.parametrize("restricted", [True, False])
+def test_only_confirmed_deployment_notifies_once(monkeypatch, restricted):
     from harness.recommend import public_site
 
     site = "https://example.github.io/demo/"
-    monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
+    checks = []
+    monkeypatch.setattr(public_site, "verify_demo", lambda repo, **kw: checks.append(kw["restricted"]))
     monkeypatch.setattr(public_site, "api", lambda path: {"html_url": site})
     notices, comments = [], []
     monkeypatch.setattr(atlas.inbox, "sync", notices.append)
     monkeypatch.setattr(atlas.inbox, "listing", lambda path: comments)
     monkeypatch.setattr(atlas.inbox, "write", lambda method, path, **fields: comments.append(fields))
     with pytest.raises(ValueError):
-        public_site.notify("example/demo", "https://example.github.io/other/", [8])
+        public_site.notify("example/demo", "https://example.github.io/other/", [8], restricted=restricted)
     assert not notices and not comments
-    public_site.notify("example/demo", site, [])
+    public_site.notify("example/demo", site, [], restricted=restricted)
     assert notices == [site] and not comments
     for _ in range(2):
-        public_site.notify("example/demo", site, [8])
-    assert len(comments) == 1 and f"{site}studies/8/" in comments[0]["body"]
+        public_site.notify("example/demo", site, [8], restricted=restricted)
+    assert checks == [restricted] * 4
+    link = f"{site}#study-8" if restricted else f"{site}studies/8/"
+    assert len(comments) == 1 and link in comments[0]["body"]
+    if restricted:
+        assert "studies/" not in comments[0]["body"]
 
 
 def test_first_atlas_requires_merged_candidates(tmp_path, monkeypatch):
@@ -714,15 +738,16 @@ def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
             public_site.render(8, data | {"counts": [data["counts"][0] | patch]})
 
 
-@pytest.mark.parametrize("private", [True, False])
-def test_final_file_is_independent_of_portal_and_pages(tmp_path, monkeypatch, private):
+@pytest.mark.parametrize("visibility", ["private", "internal", "public"])
+def test_final_file_is_independent_of_portal_and_pages(tmp_path, monkeypatch, visibility):
     demo_snapshot(tmp_path, monkeypatch)
     monkeypatch.setattr(atlas.inbox, "batches", lambda: pytest.fail("추천 목록 조회"))
     read = atlas.api
     def api(path):
         assert "/pages" not in path
-        if not private and path == "repos/example/demo":
-            return {"private": False, "visibility": "public", "has_pages": False}
+        if path == "repos/example/demo":
+            return {"private": visibility != "public", "visibility": visibility, "has_pages": False,
+                    "owner": {"type": "Organization"}}
         return read(path)
     monkeypatch.setattr(atlas, "api", api)
     folder = tmp_path / "final"

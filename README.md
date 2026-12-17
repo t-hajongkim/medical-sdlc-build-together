@@ -35,7 +35,7 @@
 
 [![데이터 선택과 요약표 승인부터 연구 절차 구축, 논문 추천과 선택, 계획 승인 후 분석, 결과 검토까지의 전체 구조](site/architecture.svg)](site/architecture.svg)
 
-**Build · 한 번 준비하기** — [Public 데모 실습 (GATE 0)](instructions-build.md#data)에서 제공 데이터를 선택합니다. 데이터 선택과 요약표를 각각 검토해 반영한 뒤, Copilot과 연구 조건을 정하고 구축안을 검토해 반영합니다.
+**Build · 한 번 준비하기** — [제공 데모 실습 (GATE 0)](instructions-build.md#data)에서 제공 데이터를 선택합니다. 데이터 선택과 요약표를 각각 검토해 반영한 뒤, Copilot과 연구 조건을 정하고 구축안을 검토해 반영합니다.
 
 **Run · 논문 한 편마다 진행하는 7단계** — [실행 안내서](instructions-run.md)
 
@@ -53,13 +53,17 @@
 
 GitHub에서 요청과 상담은 **Issue**, 변경안 검토는 **Pull Request(PR)** 화면에서 합니다. **Merge**는 검토한 내용을 최종 반영하는 버튼입니다. 상담만으로 분석을 승인할 수는 없습니다.
 
-## 내 Public 복사본에서 시작하기
+## 내 복사본에서 시작하기
 
 GitHub 계정과 Copilot의 **Agents**, 자동 실행 작업(**Actions**)을 사용할 권한이 필요합니다. 병원 자료나 별도 영상 파일은 준비하지 마세요.
 
-1. **원본에서는 Actions를 켜거나 실행하지 마세요.** **Use this template → Create a new repository → Public**으로 개인 복사본을 만듭니다.
+1. **원본에서는 Actions를 켜거나 실행하지 마세요.** **Use this template → Create a new repository**에서 개인 또는 조직의 Public·Private, 지원되는 조직의 Internal 중 선택합니다.
 2. 내 복사본에서 [기본 권한](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다.
-3. **Issues → New issue → Public 데모 실습 (GATE 0)** 순서로 이동해 [Build 안내서](instructions-build.md#data)를 따릅니다. 마무리할 때 **Settings → Pages → Source: GitHub Actions**를 선택합니다.
+3. **Issues → New issue → 제공 데모 실습 (GATE 0)** 순서로 이동해 [Build 안내서](instructions-build.md#data)를 따릅니다.
+
+Pages는 선택 사항입니다. **Settings → Pages → Source: GitHub Actions**에서 Public은 공개 게시, Private·Internal은 접근 제한 게시만 사용합니다. 지원되지 않거나 사용하지 않으면 추천함에서 직접 요청하고 결과 반영 후 원 Issue의 Artifact를 내려받으세요. **Internal은 기관 자료용 Private을 대신하지 않습니다.**
+
+GATE 0은 Issue 작성자와 제출·수정한 사람의 현재 저장소 쓰기 권한을 각각 확인합니다. PR이 생기지 않으면 [점검 방법](instructions-build.md#data)을 확인하세요.
 
 ## 참고 문서
 

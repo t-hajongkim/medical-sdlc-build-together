@@ -109,6 +109,10 @@ def test_generated_gate(study):
     assert "RUN_AGENT_TOKEN" not in str(public) and "RUN_AGENT_TOKEN" not in str(plan["jobs"]["plan"])
     assign = plan["jobs"]["assign"]
     assert "github.event_name == 'issues'" in assign["if"] and "github.run_attempt == '1'" in assign["if"]
+    assert "repository.visibility == 'public'" in assign["if"] and "repository.owner.type == 'User'" in assign["if"]
+    route = next(step["run"] for step in steps if step.get("id") == "route")
+    assert "collaborators/$GITHUB_ACTOR/permission" in route and "maintain" in route
+    assert "author_association" not in route
     assert "assign" in plan["jobs"]["plan"]["needs"] and "needs.assign.outputs.note" in str(steps)
     assert "COPILOT_ASSIGN_TOKEN" in str(assign)
     assert all("COPILOT_ASSIGN_TOKEN" not in str(job) for key, job in plan["jobs"].items() if key != "assign")
@@ -165,7 +169,7 @@ def test_issue_consult_rechecks_before_posting_once(study, monkeypatch):
             assert endpoint == "repos/o/r/issues/8/comments"
             history.append({"user": bot, **payload})
             return
-        return {"repos/o/r": {"private": True, "has_pages": False}, "repos/o/r/issues/8": issue,
+        return {"repos/o/r": {"private": True, "visibility": "private", "has_pages": False}, "repos/o/r/issues/8": issue,
                 "repos/o/r/issues/comments/42": live, "repos/o/r/collaborators/alice/permission": permission}[endpoint]
 
     monkeypatch.setattr(run_followup, "api", api)

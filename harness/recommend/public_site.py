@@ -10,13 +10,15 @@ from pathlib import Path
 from harness.demo_model.prepare_build import PRESETS
 from harness.recommend import atlas, inbox, probing
 from harness.recommend.dive import FULL, LIMITED
-from harness.recommend.run_followup import DEMO_BLOB, api, public_pages
+from harness.recommend.run_followup import DEMO_BLOB, api, check_repository, public_pages
 
 
-def verify_demo(repo: str) -> None:
+def verify_demo(repo: str, *, restricted: bool = False) -> None:
     root = f"repos/{repo}"
-    project = api(root)
-    if project["owner"]["type"] != "User" or not public_pages(root, project, api):
+    if restricted:
+        if not check_repository(root, api):
+            raise ValueError("접근 제한 Pages가 확인되지 않습니다.")
+    elif not public_pages(root, api(root), api):
         raise ValueError("Public 제공 데모와 GitHub Actions Pages 설정이 필요합니다.")
     source = "data/data-source.json"
     history = atlas.git("log", "--first-parent", "--format=%H", "--", source).splitlines()
@@ -138,9 +140,9 @@ def build(repo: str, folder: Path) -> list[int] | None:
     return numbers
 
 
-def notify(repo: str, url: str, numbers: list[int]) -> None:
+def notify(repo: str, url: str, numbers: list[int], *, restricted: bool = False) -> None:
     root = f"repos/{repo}"
-    verify_demo(repo)
+    verify_demo(repo, restricted=restricted)
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[\w.-]+)*/?", url) or (
             api(root + "/pages")["html_url"].rstrip("/") != url.rstrip("/")):
         raise ValueError("배포 결과와 Pages 주소가 다릅니다.")
@@ -148,17 +150,21 @@ def notify(repo: str, url: str, numbers: list[int]) -> None:
     inbox.sync(site)
     for number in numbers:
         path = f"issues/{number}/comments"
-        link = f"{site}studies/{number}/"
+        link = f"{site}#study-{number}" if restricted else f"{site}studies/{number}/"
         if not any(link in (c.get("body") or "") for c in inbox.listing(path)):
-            inbox.write("POST", path, body=f"[연구별 웹 대시보드]({link}) · [논문과 분석 근거]({site}#study-{number})")
+            body = f"[연구별 웹 대시보드]({link})"
+            if not restricted:
+                body += f" · [논문과 분석 근거]({site}#study-{number})"
+            inbox.write("POST", path, body=body)
 
 
 if __name__ == "__main__":
     repo = os.environ["GITHUB_REPOSITORY"]
     if sys.argv[1] == "verify":
-        verify_demo(repo)
+        verify_demo(repo, restricted=os.environ.get("RESTRICTED") == "true")
     elif sys.argv[1] == "notify":
-        notify(repo, os.environ["PAGE_URL"], json.loads(os.environ["STUDIES"]))
+        notify(repo, os.environ["PAGE_URL"], json.loads(os.environ["STUDIES"]),
+               restricted=os.environ["RESTRICTED"] == "true")
     else:
         numbers = build(repo, Path(sys.argv[1]))
         if numbers is not None:

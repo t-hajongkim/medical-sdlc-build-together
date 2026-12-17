@@ -104,22 +104,17 @@ jobs:
       - name: 배포 직전 접근 제한과 최신 main 확인
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLIC_SITE: ${{ needs.snapshot.outputs.public }}
+          RESTRICTED: ${{ needs.snapshot.outputs.restricted }}
         run: |
           test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          if [ "$PUBLIC_SITE" = true ]; then
-            python -m harness.recommend.public_site verify
-          else
-            python -m harness.recommend.run_followup deploy
-          fi
+          python -m harness.recommend.public_site verify
       - uses: actions/deploy-pages@v4
         id: publish
 
   notify:
     needs: [snapshot, deploy]
     if: >-
-      !cancelled() && !github.event.repository.private &&
-      needs.snapshot.outputs.public == 'true'
+      !cancelled() && (needs.snapshot.outputs.public == 'true' || needs.snapshot.outputs.restricted == 'true')
     concurrency:
       group: recommendation-inbox
       cancel-in-progress: false
@@ -141,6 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
           STUDIES: ${{ needs.snapshot.outputs.studies }}
+          RESTRICTED: ${{ needs.snapshot.outputs.restricted }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
         run: |
           test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"

@@ -139,7 +139,9 @@ jobs:
 
   assign:
     needs: classify
-    if: github.event_name == 'issues' && needs.classify.outputs.action == 'start' && github.run_attempt == '1'
+    if: >-
+      github.event_name == 'issues' && needs.classify.outputs.action == 'start' && github.run_attempt == '1' &&
+      github.event.repository.visibility == 'public' && github.event.repository.owner.type == 'User'
     concurrency:
       group: research-assignment-${{ needs.classify.outputs.number }}
       cancel-in-progress: false
@@ -190,7 +192,7 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = issue_comment ]; then
             PERM="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)"
-            [[ "$PERM" == write || "$PERM" == admin ]] || exit 0
+            [[ "$PERM" == write || "$PERM" == maintain || "$PERM" == admin ]] || exit 0
             if [ "$ACTION" = resume ]; then echo "RESUME_COMMENT=$COMMENT_ID" >> "$GITHUB_ENV"; fi
           fi
           [[ "$ISSUE_NUM" =~ ^[1-9][0-9]*$ ]]

@@ -49,7 +49,7 @@ def assign(original: dict) -> str:
         return "자동 배정용 계정과 요청자가 다르거나 전용 인증이 설정되지 않았습니다. " + MANUAL
     if api("user", token=token)["login"].lower() != actor.lower():
         return "배정 인증 계정이 요청자와 다릅니다. " + MANUAL
-    if api(f"{root}/collaborators/{actor}/permission")["permission"] not in {"admin", "write"}:
+    if api(f"{root}/collaborators/{actor}/permission")["permission"] not in {"admin", "maintain", "write"}:
         return "요청자에게 저장소 쓰기 권한이 없습니다. 관리자에게 배정 가능 여부를 확인하세요."
     events = run_followup.pages(endpoint + "/timeline?per_page=100")
     if any(e["event"] in {"cross-referenced", "connected", "commented"}

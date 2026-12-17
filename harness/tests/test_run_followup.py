@@ -153,7 +153,7 @@ def test_issue_conversation_routing(tmp_path, monkeypatch, mode):
         if payload:
             writes.append((endpoint, payload, token))
             return {"html_url": "https://github.com/copilot/tasks/42"}
-        return {"repos/o/r": {"private": True, "has_pages": False},
+        return {"repos/o/r": {"private": True, "visibility": "private", "has_pages": False},
                 "repos/o/r/issues/comments/31": event["comment"] | {"issue_url": issue["url"], "created_at": "t", "updated_at": "t"},
                 "repos/o/r/issues/7": issue, "user": {"login": "bob" if mode == "mismatch" else actor},
                 "repos/o/r/collaborators/alice/permission": {"permission": "read" if mode == "denied" else "write"}}[endpoint]
@@ -190,7 +190,9 @@ def test_resume_scope_is_bound_to_live_comment_and_permission(monkeypatch):
     permission = {"permission": "write"}
     monkeypatch.setattr(probing.subprocess, "check_output",
                         lambda args: json.dumps(permission if args[-1].endswith("permission") else comment))
-    probing.resume_comment(7, "31")
+    for role in ("write", "maintain", "admin"):
+        permission["permission"] = role
+        probing.resume_comment(7, "31")
     for field, bad in (("body", "@copilot 그냥 진행해줘"), ("updated_at", "later"),
                        ("issue_url", "https://api.github.com/repos/o/r/issues/8")):
         original = comment[field]
