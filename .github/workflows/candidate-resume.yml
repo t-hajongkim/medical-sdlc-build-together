@@ -1,0 +1,78 @@
+name: Candidate CI resume
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: ['research/candidates-*']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candidate-resume-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  resume:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      pages: read
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: 저장소 정책과 수집 실행의 승인 대기 기록 확인
+        id: gate
+        run: |
+          python -m harness.recommend.run_followup policy
+          python -m harness.recommend.candidate_ci resume
+      - name: 승인된 최신 후보만 반영
+        id: merge
+        if: steps.gate.outputs.number != ''
+        env:
+          PR: ${{ steps.gate.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD_SHA: ${{ steps.gate.outputs.build_sha }}
+        run: |
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
+          if gh pr merge "$URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" &&
+             [ "$(gh pr view "$URL" --json state --jq .state)" = MERGED ]; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+            NOTE="[후보 PR]($URL) 검사 통과 후 자동 반영했습니다. 논문 추천함에서 연구할 논문을 선택하세요."
+          else
+            NOTE="자동 반영 보류: [후보 PR]($URL)의 최신 커밋, 필수 검사와 브랜치 보호를 확인하세요."
+          fi
+          gh pr comment "$URL" --body "$NOTE"
+          if [ -n "$BUILD_SHA" ]; then
+            BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$BUILD_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.BUILD_SHA)][0].number // empty')"
+            if [ -n "$BUILD" ]; then gh pr comment "$BUILD" --body "$NOTE"; fi
+          fi
+      - name: 반영 후 main 검사
+        if: always() && steps.merge.outputs.merged == 'true'
+        run: gh workflow run ci.yml --ref main
+
+  inbox:
+    needs: resume
+    if: ${{ !cancelled() && needs.resume.outputs.merged == 'true' }}
+    permissions:
+      contents: read
+      issues: write
+      pages: read
+      pull-requests: read
+    uses: ./.github/workflows/recommend-inbox.yml

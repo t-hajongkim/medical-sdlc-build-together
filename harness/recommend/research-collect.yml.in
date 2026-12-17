@@ -37,6 +37,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: 구축 PR에 수집 시작 안내
+        if: github.event_name == 'push'
+        run: |
+          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -r '[.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)][0].number // empty')"
+          if [ -n "$BUILD" ]; then
+            echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+            gh pr comment "$BUILD" --body "논문 수집을 시작했습니다. [수집과 사전 검토 진행 상황]($RUN_URL)을 확인하세요. 지금은 별도 승인이 필요하지 않습니다."
+          fi
       - name: 저장소 공개 범위와 Pages 정책 확인
         run: |
           echo "STAGE=저장소 정책 확인" >> "$GITHUB_ENV"
@@ -127,14 +135,23 @@ jobs:
           fi
           echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
           HEAD_SHA="$(git rev-parse HEAD)"
+          if [ -n "${BUILD:-}" ]; then
+            gh pr comment "$BUILD" --body "[후보 PR]($PR_URL)을 열었습니다. [검사 진행 상황]($PR_URL/checks)을 확인하세요. GitHub가 요청할 때만 Approve workflows to run을 누르세요."
+          fi
           echo "STAGE=후보 PR 최신 커밋 CI 확인 (자동 반영 보류)" >> "$GITHUB_ENV"
           if ! timeout 15m python -m harness.recommend.candidate_ci "${PR_URL##*/}" "$BRANCH" "$HEAD_SHA"; then
-            gh pr comment "$PR_URL" --body "$STATUS · 자동 반영 보류: 최신 커밋의 CI 통과를 확인하지 못했습니다. 승인 대기, 실패 또는 변경 내역을 확인하세요. · $RUN_URL"
+            gh pr comment "$PR_URL" --body "$STATUS — 자동 반영 보류: [최신 검사]($PR_URL/checks)에서 실패, 취소 또는 변경 내역을 확인하세요. [실행 기록]($RUN_URL)"
             exit 1
           fi
-          if gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
+          if [ -s "$RUNNER_TEMP/approval" ]; then
+            IDS="$(cat "$RUNNER_TEMP/approval")"
+            [[ "$IDS" =~ ^[0-9]+-[0-9]+$ ]]
+            echo "receipt=candidate-$GITHUB_RUN_ATTEMPT-${PR_URL##*/}-$HEAD_SHA-$IDS" >> "$GITHUB_OUTPUT"
+            STATE="검사 승인 대기: 권한자가 [후보 PR]($PR_URL)에서 Approve workflows to run을 누르세요. 같은 커밋의 모든 검사가 통과하면 자동 반영을 다시 시도합니다."
+          elif gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" &&
+               [ "$(gh pr view "$PR_URL" --json state --jq .state)" = MERGED ]; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
-            STATE="후보 CI 통과 · main 자동 반영 완료"
+            STATE="후보 CI 통과, main 자동 반영 완료. 논문 추천함에서 연구할 논문을 선택하세요."
             echo "STAGE=반영 후 main CI 실행 요청" >> "$GITHUB_ENV"
             gh workflow run ci.yml --ref main
           else
@@ -143,6 +160,14 @@ jobs:
           echo "STATE=$STATE" >> "$GITHUB_ENV"
           echo "STAGE=후보 PR 상태 댓글" >> "$GITHUB_ENV"
           gh pr comment "$PR_URL" --body "$STATUS · $STATE · $RUN_URL"
+      - name: 승인 대기 검사 번호 기록
+        if: steps.publish.outputs.receipt != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.publish.outputs.receipt }}
+          path: ${{ runner.temp }}/approval
+          retention-days: 30
+          if-no-files-found: error
       - name: PR 생성 권한 없음
         if: failure() && startsWith(env.STAGE, 'PR 생성 권한 없음')
         run: echo "$STAGE" >> "$GITHUB_STEP_SUMMARY"
@@ -167,7 +192,6 @@ jobs:
           printf '%s\n\n%s\n\n%s\n' "$NOTE" "${PR_URL:-}" "$RUN_URL" > "$RUNNER_TEMP/status.md"
           cat "$RUNNER_TEMP/status.md" >> "$GITHUB_STEP_SUMMARY"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            BUILD="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')"
             if [ -n "$BUILD" ]; then
               gh pr comment "$BUILD" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/status.md"
             fi

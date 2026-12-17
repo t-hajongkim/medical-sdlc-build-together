@@ -486,7 +486,7 @@ def test_collect_notice_distinguishes_empty_and_failure(tmp_path, result, count,
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
-@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected", "ci-held"])
+@pytest.mark.parametrize("scenario", ["published", "pr-denied", "protected", "ci-held", "approval"])
 def test_workflow_local_branches(tmp_path, scenario):
     template = Path("harness/recommend/research-collect.yml.in").read_text(encoding="utf-8")
     steps = yaml.safe_load(template)["jobs"]["collect"]["steps"]
@@ -495,7 +495,11 @@ def test_workflow_local_branches(tmp_path, scenario):
     export RUNNER_TEMP=. GITHUB_ENV=env GITHUB_OUTPUT=output GITHUB_STEP_SUMMARY=summary GITHUB_REPOSITORY=o/r
     export GITHUB_RUN_ID=11 GITHUB_RUN_ATTEMPT=1 DAY=2026-01-01 COUNT=1
     git() { if [ "$1" = rev-parse ]; then echo abc123; fi; }
-    timeout() { echo "$*" >> calls; [ "$SCENARIO" != ci-held ]; }
+    timeout() {
+      echo "$*" >> calls
+      if [ "$SCENARIO" = approval ]; then echo '71-72' > ./approval; fi
+      [ "$SCENARIO" != ci-held ]
+    }
     gh() {
       echo "$*" >> calls
       case "$1 $2" in
@@ -506,6 +510,7 @@ def test_workflow_local_branches(tmp_path, scenario):
           fi
           echo 'https://github.com/o/r/pull/1' ;;
         "pr merge") [ "$SCENARIO" != protected ] ;;
+        "pr view") echo MERGED ;;
         *) return 0 ;;
       esac
     }
@@ -521,6 +526,11 @@ def test_workflow_local_branches(tmp_path, scenario):
     gate = "harness.recommend.candidate_ci 1 research/candidates-11-1 abc123"
     assert calls.index("pr create") < calls.index(gate)
     assert "pr comment" in calls
+    if scenario == "approval":
+        assert "pr merge" not in calls and "Approve workflows to run" in calls
+        assert "receipt=candidate-1-1-abc123-71-72" in (tmp_path / "output").read_text()
+        assert "workflow run" not in calls
+        return
     if scenario == "ci-held":
         assert "pr merge" not in calls and "자동 반영 보류" in calls
     else:
@@ -532,7 +542,7 @@ def test_workflow_local_branches(tmp_path, scenario):
 @pytest.mark.parametrize("case", [
     "dispatch-only", "both", "no-id", "wrong-sha", "wrong-workflow", "failure", "cancelled",
     "no-jobs", "skipped", "timeout", "changed", "pr-failure", "pr-waiting", "pr-missing-jobs",
-    "late-pending", "lookup-error", "disappeared", "last-change",
+    "late-pending", "lookup-error", "disappeared", "last-change", "duplicate-dispatch", "duplicate-pr",
 ])
 def test_candidate_ci(monkeypatch, case):
     from harness.recommend import candidate_ci
@@ -550,7 +560,8 @@ def test_candidate_ci(monkeypatch, case):
             changed = (case == "changed" and len(calls) > 1
                        or case == "last-change" and calls.count("actions/runs/72/jobs") == 2)
             sha = "def" if changed else "abc"
-            return dict(state="open", base={"ref": "main"}, head={"ref": "candidate", "sha": sha})
+            return dict(state="open", base={"ref": "main"}, draft=False, user={"login": "github-actions[bot]"},
+                        head={"ref": "candidate", "sha": sha, "repo": {"full_name": "o/r"}})
         if endpoint.endswith("/dispatches"):
             assert "ref=candidate" in args
             return {} if case == "no-id" else {"workflow_run_id": 71}
@@ -563,8 +574,13 @@ def test_candidate_ci(monkeypatch, case):
                 return dict(run, path=".github/workflows/other.yml")
             return dict(run, conclusion=case) if case in {"failure", "cancelled"} else run
         if endpoint.startswith("actions/workflows/ci.yml/runs?"):
+            if "event=workflow_dispatch" in endpoint:
+                runs = [run, dict(run, id=73)] if case == "duplicate-dispatch" else [run]
+                return {"workflow_runs": runs, "total_count": len(runs)}
             assert "head_sha=abc" in endpoint and "event=pull_request" in endpoint
             runs = [] if case == "dispatch-only" else [pr_run]
+            if case == "duplicate-pr":
+                runs.append(dict(pr_run, id=73))
             if case in {"late-pending", "lookup-error"}:
                 if calls.count(endpoint) == 1:
                     runs = []
@@ -584,7 +600,10 @@ def test_candidate_ci(monkeypatch, case):
                           "conclusion": "skipped" if case == "skipped" else "success"}]}
 
     monkeypatch.setattr(candidate_ci, "api", api)
-    if case in {"dispatch-only", "both"}:
+    if case == "pr-waiting":
+        assert candidate_ci.check("5", "candidate", "abc") == (71, 72)
+        assert "actions/runs/72/jobs" not in calls
+    elif case in {"dispatch-only", "both"}:
         candidate_ci.check("5", "candidate", "abc")
         assert calls[-1] == "pulls/5" and calls.count("actions/runs/71") >= 2
         assert sum("/runs?" in c for c in calls) >= 2
@@ -592,3 +611,111 @@ def test_candidate_ci(monkeypatch, case):
     else:
         with pytest.raises(RuntimeError):
             candidate_ci.check("5", "candidate", "abc")
+
+
+@pytest.mark.parametrize("case", [
+    "ok", "fork", "wrong-author", "closed", "old-sha", "old-main", "old-attempt",
+    "wrong-source", "expired", "duplicate", "duplicate-ci", "wrong-file", "failure",
+    "dispatch-failure", "missing-job", "changed", "stale-event", "no-receipt", "old-run",
+])
+def test_candidate_resume(monkeypatch, case):
+    from harness.recommend import candidate_ci
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(candidate_ci.time, "sleep", lambda _: None)
+    branch, sha = "research/candidates-11-1", "a" * 40
+    run = dict(id=72, run_attempt=1, head_sha=sha, head_branch=branch, event="pull_request",
+               path=".github/workflows/ci.yml", status="completed", conclusion="success",
+               head_repository={"full_name": "o/r"})
+    source = dict(run, id=11, head_branch="main", head_sha="base", event="push",
+                  path=".github/workflows/research-collect.yml")
+    pr = dict(number=5, state="open", draft=False, commits=1, changed_files=1,
+              user={"login": "github-actions[bot]"}, base={"ref": "main", "sha": "base"},
+              head={"ref": branch, "sha": sha, "repo": {"full_name": "o/r"}})
+    receipt = dict(name=f"candidate-1-5-{sha}-71-72", expired=case == "expired")
+    if case == "fork":
+        pr["head"]["repo"]["full_name"] = "elsewhere/r"
+    if case == "wrong-author":
+        pr["user"]["login"] = "other"
+    if case == "closed":
+        pr["state"] = "closed"
+    if case == "old-sha":
+        pr["head"]["sha"] = "stale"
+    if case == "old-main":
+        pr["base"]["sha"] = "other"
+    if case == "old-attempt":
+        source["run_attempt"] = 2
+    if case == "wrong-source":
+        source["path"] = ".github/workflows/other.yml"
+    calls = []
+
+    def api(endpoint, *args):
+        assert not args and "dispatches" not in endpoint
+        calls.append(endpoint)
+        if endpoint == "actions/runs/11":
+            return source
+        if endpoint.startswith("actions/runs/11/artifacts"):
+            receipts = [receipt] * (2 if case == "duplicate" else 1)
+            if case == "no-receipt":
+                receipts = []
+            return {"artifacts": receipts, "total_count": len(receipts)}
+        if endpoint == "pulls/5":
+            if case == "changed" and calls.count(endpoint) > 1:
+                return dict(pr, head=dict(pr["head"], sha="other"))
+            return pr
+        if endpoint == "pulls/5/files":
+            name = "other" if case == "wrong-file" else "research/recommended/2026-01-01/candidates.json"
+            return [{"filename": name, "status": "added"}]
+        if endpoint.startswith("actions/workflows/ci.yml/runs?"):
+            if "event=workflow_dispatch" in endpoint:
+                runs = [dict(run, id=71, event="workflow_dispatch",
+                             conclusion="failure" if case == "dispatch-failure" else "success")]
+            else:
+                runs = [dict(run, id=76 if case == "old-run" else 72, run_attempt=2 if case == "stale-event" else 1,
+                             conclusion="failure" if case == "failure" else "success")]
+            if case == "duplicate-ci":
+                runs.append(dict(runs[0], id=75))
+            return {"total_count": len(runs), "workflow_runs": runs}
+        assert endpoint in {"actions/runs/71/jobs", "actions/runs/72/jobs"}
+        return {"jobs": [] if case == "missing-job" else [
+            dict(name="test", status="completed", conclusion="success")]}
+
+    monkeypatch.setattr(candidate_ci, "api", api)
+    if case == "ok":
+        assert candidate_ci.resume(run) == (5, "base")
+        assert calls.count("actions/runs/72/jobs") == 2
+    elif case == "no-receipt":
+        assert candidate_ci.resume(run) is None
+        assert "pulls/5" not in calls
+    else:
+        with pytest.raises(RuntimeError):
+            candidate_ci.resume(run)
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="GitHub Actions bash 필요")
+@pytest.mark.parametrize("state", ["MERGED", "OPEN"])
+def test_resume_workflow(tmp_path, state):
+    workflow = yaml.safe_load(Path(".github/workflows/candidate-resume.yml").read_bytes())
+    assert workflow[True]["workflow_run"] == {
+        "workflows": ["CI"], "branches": ["research/candidates-*"], "types": ["completed"]}
+    job = workflow["jobs"]["resume"]
+    assert "head_repository.full_name == github.repository" in job["if"]
+    assert job["steps"][0]["with"] == {"ref": "main", "persist-credentials": False}
+    assert "candidate_ci resume" in job["steps"][1]["run"]
+    merge = next(s for s in job["steps"] if s.get("id") == "merge")
+    assert "steps.gate.outputs.number != ''" in merge["if"]
+    stub = """
+    export GITHUB_OUTPUT=output GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=o/r PR=5 HEAD_SHA=abc
+    gh() {
+      echo "$*" >> calls
+      if [ "$2" = view ]; then echo "$STATE"; fi
+    }
+    """
+    subprocess.run([shutil.which("bash"), "-e", "-c", stub + merge["run"]], cwd=tmp_path,
+                   env=dict(os.environ, STATE=state, BUILD_SHA=""), check=True)
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert "pr merge https://github.com/o/r/pull/5 --squash --delete-branch --match-head-commit abc" in calls
+    assert (tmp_path / "output").exists() == (state == "MERGED")
+    inbox = workflow["jobs"]["inbox"]
+    assert "needs.resume.outputs.merged == 'true'" in inbox["if"]
+    assert inbox["uses"] == "./.github/workflows/recommend-inbox.yml"

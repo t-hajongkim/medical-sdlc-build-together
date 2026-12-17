@@ -24,7 +24,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
   4. 신규가 있으면 개인·조직 모두 `recommend-review.lock.yml`(gh-aw Copilot)에 허용된 입력만 아티팩트로 전달한다. `python -m harness.recommend --pr-body "$RUNNER_TEMP/pr.md"`로 응답과 출처를 대조하고 한국 날짜별 `research/recommended/<날짜>/candidates.json`에 추가한다. 미검토 시 별도 Cloud agent 검토 Issue 링크와 이유를 제공한다. 후보마다 GATE 1 양식을 사전 입력한다.
   5. 한국어 제목(`[후보 논문] ...`)과 생성된 본문(`--body-file "$RUNNER_TEMP/pr.md"`)으로 PR을 연다. 같은 날 같은 내용이면 PR을 열지 않는다.
   6. 기본 토큰의 PR 이벤트가 없을 수 있어 `harness.recommend.candidate_ci`로 후보 브랜치의 `ci.yml`을 직접 호출한다. 반환된 실행 ID와 최신 head SHA에 해당하는 `test` 성공을 확인한다. 별도 `pull_request` CI가 등록됐다면 그 검사도 통과해야 한다. 직접 호출은 PR 전용 보호 경로 검사를 실행하지 않는다. 조회 오류, 검사 누락·실패·취소, 15분 시간 초과, head 변경 시 PR을 열어 둔다. 통과 시에만 `gh pr merge --squash --delete-branch --match-head-commit`으로 검사한 커밋을 반영하고 `main` CI를 추가 호출한다.
-  7. `push`로 실행된 경우 머지된 Build PR에 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실패한 단계, 다음 할 일, 실행 기록 링크)
+     `pull_request`의 `action_required`는 실패가 아니다. 수집 실행에 후보 PR 번호, head SHA와 두 검사 ID를 묶어 승인 대기를 기록한다. 권한자가 후보 PR에서 `Approve workflows to run`을 누른 뒤 `candidate-resume.yml`은 원래 수집 실행의 대기 기록과 현재 main, 후보 변경 범위, 최신 검사 성공을 다시 확인한다. 중복, 변경, 누락이나 실패 시 자동 반영하지 않는다. 후보 브랜치 코드를 실행하거나 승인하지 않는다.
+  7. `push`로 실행된 경우 머지된 Build PR에 수집 시작, 후보 PR과 검사 진행, 결과 댓글 (성공: 후보 PR 링크와 다음 단계, 실패: 실패한 단계, 다음 할 일, 실행 기록 링크)
      자동 병합 후 또는 신규 후보가 없을 때 기존 `recommend-inbox.yml`을 호출한다. 수동 병합은 `main`의 날짜별 후보 파일 변경으로 같은 작업을 실행한다. 추천함은 실행 경로와 관계없이 직렬로 동기화한다. 실제 병합된 후보 PR만 대상으로 본문과 PR별 이력 댓글을 복원하며, AI 호출과 연구 요청 제출은 하지 않는다.
   8. **실패 처리 (D-028):** 논문 조회는 일시적 오류에 대비해 30초 뒤 1회 자동 재시도한다. 정기 수집이나 수동 실행이 실패하면 `collect-failure` 라벨 이슈를 만들고, 이미 열려 있으면 그 이슈에 댓글을 단다. 권한에 `issues: write`가 필요하다.
 

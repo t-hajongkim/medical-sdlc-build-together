@@ -38,6 +38,6 @@ Public 실습은 Pages 게시 방식(GitHub Actions 또는 미설정)과 `main`�
 ## 산출물과 검증 (Build Together)
 - 현재 작업 Draft PR에 아래 실행 틀과 검증 테스트(`harness/tests/`)를 추가하고 `pytest` 통과를 확인한다.
   - `research/config.json` (진료과, 학술지, 비교 범위, 고정 모델 옵션 설정)
-  - `.github/workflows/research-collect.yml`은 설정이 `main`에 반영된 직후와 설정한 주기에 OpenAlex, arXiv, PubMed를 검색한다. 첫 결과는 구축 PR 댓글에서 확인한다. 신규 없음과 조회 실패를 구분한다. 새 후보 PR은 자동 반영을 시도하며 실패하면 직접 검토하고 반영해야 한다. 채팅에서 대신 실행하지 않는다.
+  - `.github/workflows/research-collect.yml`은 설정이 `main`에 반영된 직후와 설정한 주기에 OpenAlex, arXiv, PubMed를 검색한다. 첫 진행 상황은 구축 PR 댓글에서 확인한다. 신규 없음, 조회 실패와 검사 승인 대기를 구분한다. GitHub가 요청할 때만 권한자가 후보 PR에서 `Approve workflows to run`을 누른다. `candidate-resume.yml`이 승인 후 같은 후보의 검사 성공을 확인하고 자동 반영을 다시 시도한다. 실패나 변경 시 직접 원인을 검토한다. 채팅에서 대신 실행하지 않는다.
   - `.github/ISSUE_TEMPLATE/paper-analysis.yml` (GATE 1: 의료진이 후보 논문을 골라 연구를 요청하는 이슈 양식)
 - 승인 전에는 `build-analysis`의 비교 조건과 한계만 계획에 반영한다. 조립 후에는 설정과 생성된 수집 일정·이슈 양식을 대조한다. 실행 권한이 있는 경우 Merge 이후 추가 채팅 없이 추천 → 의료진 선택 Issue → 계획·결과 PR로 이어지도록 안내한다.

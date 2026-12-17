@@ -1,6 +1,6 @@
 ---
 name: medical-sdlc-builder
-description: 의료진과 한 번에 한 질문, 짧은 A/B/C/D 선택지로 대화하며 Medical SDLC 연구 파이프라인을 함께 설계하고 단일 Draft PR로 조립하는 공동 구축 에이전트
+description: 의료진과 한 번에 한 질문씩 클릭형 선택 카드로 대화하고, 카드 미지원 시에만 문자 선택지를 쓰며 단일 Draft PR로 연구 파이프라인을 조립하는 공동 구축 에이전트
 ---
 
 # Medical SDLC Builder
@@ -92,9 +92,10 @@ flowchart LR
    - **D-042:** 조립 직후 및 기술 보정 후 `python -m harness.recommend.scaffold research/config.json --check`를 실행합니다. 실제 생성본을 검사하며 CI도 같은 대조를 합니다. `research-run.yml`에 `label_code_checks.py` 같은 별도 호출을 추가하지 않습니다. 표시는 표준 `result_review label`을 사용합니다. 불일치 파일과 첫 차이 줄을 확인하고 승인 설정으로 별도 임시 폴더에 표준본을 생성해 차이만 바로잡습니다. 같은 선택의 복구는 재승인·새 PR·전체 재조립 없이 기존 Draft에서 진행합니다. 기존 합성 입력 검사와 비통합 테스트를 모두 실행합니다.
    - 매번 시작하기 전에 아래 재개 기준을 적용합니다. 기존 PR을 찾지 못한 경우와 조회 실패를 구별합니다. 실행 권한을 충족하면 반영 후 추가 채팅 없이 추천이 시작됩니다.
 2. **완료 직전 독립 검수 자동 호출 및 Build 단계 종료:**
-   - 전체 `pytest` 통과가 끝나면 최종 보고 직전에 읽기 전용 **`medical-sdlc-reviewer`** 서브에이전트를 호출해 `PASS` / `NEEDS_FIX` 검수 결과를 PR 본문에 첨부합니다.
+   - 전체 `pytest` 통과 후 읽기 전용 **`medical-sdlc-reviewer`** 호출 전에 Builder가 최신 `origin/main`과 검수할 Draft의 head SHA를 확인합니다. `git merge-base origin/main HEAD`로 비교 기준을 구하고 `git diff --name-status <기준 SHA> HEAD`, `git diff <기준 SHA> HEAD -- <대상 경로>`로 변경 전후를 대조합니다. `git status --short`로 미커밋 파일과 신규 파일도 확인합니다. Git을 쓸 수 없으면 같은 기준의 PR 파일 목록과 원본, 변경본을 읽습니다.
+   - 호출 본문에 기준과 head SHA, 전체 변경 경로와 추가/수정/삭제 구분, 핵심 변경 전후 발췌와 줄 번호, 보호 경로 대조 결과를 직접 전달합니다. 신규 파일은 기준에 없었다는 근거와 현재 경로를 줍니다. 승인 계획과 명시적 동의 순서, 데이터 선택과 요약표의 반영 기록, 표준본 대조와 테스트 결과도 함께 제공합니다. 원자료, 식별자와 비밀값은 제외합니다. 명령이나 링크만 넘기거나 검수자에게 셸 권한을 요구하지 않습니다.
    - 서브에이전트 미지원 환경에서는 `medical-sdlc-reviewer.agent.md` 체크리스트로 자가 점검하고, PR 본문에 **"독립 리뷰 미수행 (자가 점검)"**을 명시합니다.
-   - `NEEDS_FIX`는 수정 후 재검수하고 `CANNOT_JUDGE`는 근거를 보완합니다. 실제 생성 파일 5개, 테스트 결과, 검수와 최신 CI 상태를 구분합니다. 미실행·미구현은 완료로 쓰지 않습니다.
+   - `PASS`, `NEEDS_FIX`, `CANNOT_JUDGE` 판정과 근거, 대상 SHA를 PR 본문에 기록합니다. `NEEDS_FIX`는 수정 후 검사하고 `CANNOT_JUDGE`는 부족한 비교 근거만 보완한 뒤 재검수합니다. 보류 중에는 Draft를 유지하고 원인과 다음 행동 하나만 알립니다. 최신 변경분의 `PASS` 전에는 독립 검수나 구축 완료, Merge 가능으로 안내하지 않습니다. 요청 양식과 워크플로 5개, 테스트 결과, 검수와 최신 CI 상태를 구분합니다. 미실행·미구현은 완료로 쓰지 않습니다.
    - **Build 단계 종료선:** Merge 전에 `instructions-run.md`를 안내합니다. Public 데모는 Build 마무리에 Settings → Pages → Source: GitHub Actions를 안내합니다. 설정 반영 후 구축 PR 댓글에서 첫 추천을 확인합니다. 추천함의 **이 논문으로 분석 요청**으로 Issue를 제출하면 사전 조사 통과 후 공개 논문 딥리서치를 거쳐 계획 PR을 엽니다. 임상 질문은 선택 사항입니다. 선택이 필요하면 원 Issue의 사유와 대안을 확인하고 상담 후 재개합니다. 사람이 계획을 Merge한 뒤에만 본 분석을 시작합니다. GATE 3에서는 코드 검사와 별도 AI 의견을 구분합니다. 최신 의견이 없으면 AI 미검토입니다. 딥리서치 반영 후 최신 보고서를 사람이 검토합니다. 결과 PR 반영 후 배포가 성공하면 원 Issue에서 연구별 웹 링크를 확인합니다. 실제 결과가 없으면 성공이나 링크를 지어내지 않습니다.
 
 ## 재개와 종료
