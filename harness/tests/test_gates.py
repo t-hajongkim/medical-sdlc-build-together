@@ -21,6 +21,26 @@ def test_demo_choice():
     assert "PR" in gates.issue_comment(result, 7)
 
 
+def test_public_demo_form_uses_gate0_without_private_checklist():
+    forms = ROOT / ".github/ISSUE_TEMPLATE"
+    form = yaml.safe_load((forms / "00-public-demo.yml").read_bytes())
+    original = yaml.safe_load((forms / "connect-data.yml").read_bytes())
+    assert form["title"].startswith(original["title"])
+    assert form["labels"] == original["labels"] == ["connect-data"]
+    field, = [item for item in form["body"] if item["type"] != "markdown"]
+    assert field["type"] == "dropdown" and field["id"] == "mode"
+    assert field["validations"]["required"] and "default" not in field["attributes"]
+    choice, = field["attributes"]["options"]
+    assert choice == DEMO
+    body = f"### {field['attributes']['label']}\n\n"
+    assert gates.parse_issue(body)["choice"] is None
+    result = gates.parse_issue(body + choice)
+    assert result == {"choice": "demo", "ticked": set()}
+    assert not gates.checklist_ok(result)
+    for path in ("README.md", "instructions-build.md", ".github/skills/connect-data/SKILL.md"):
+        assert form["name"] in (ROOT / path).read_text(encoding="utf-8")
+
+
 def test_own_choice_needs_every_exact_item():
     partial = gates.parse_issue(_body(OWN, gates.CHECKLIST[:5]))
     assert partial["choice"] == "own" and not gates.checklist_ok(partial)

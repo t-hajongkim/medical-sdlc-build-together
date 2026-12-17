@@ -18,7 +18,7 @@ GitHub에서 **Issue**는 요청을 남기는 곳이고 **PR**은 변경 내용�
 
 ## 1단계: 어떻게 함께 만드나요 (Build Together)
 
-1. 내 복사본에서 [Actions 권한](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다. **Issues → New issue → 데이터 연결**(GATE 0)에서 데모를 선택해 제출합니다.
+1. 내 복사본에서 [Actions 권한](instructions-build.md#permissions)을 확인하고 **Actions → Setup check**를 실행합니다. **Issues → New issue → Public 데모 실습 (GATE 0)** 양식에서 [제공 데모를 선택해 제출](instructions-build.md#data)합니다. Private 확인란은 없습니다.
 2. **Pull requests**에서 [데이터 선택 PR](instructions-build.md#data)을 반영하면 [요약표 PR](instructions-build.md#profile)이 자동으로 열립니다. 각 PR에서 변경을 확인하고 승인 요청이 보이면 **Approve workflows to run**을 누르세요. **All checks have passed → Merge pull request → Confirm merge → Merged**를 두 번 각각 확인합니다.
 3. **Agents**에서 `medical-sdlc-builder`를 선택하고 채팅에 `우리 과에 맞는 연구 환경을 만들어줘`라고 입력합니다. 기본 세 질문은 **분야 → 목적과 비교 기준 한 조합 → 모델과 실행 환경**입니다. 기존 답은 다시 묻지 않습니다. 마지막에 학술지, 학회, 검색어의 출처와 수집 주기(기본 매일 09:00 KST)를 확인하거나 변경하세요.
 4. 종합 계획에 동의하면 “**이 계획대로 조립해 주세요**”라고 답합니다. 조립 직후와 검토 요청을 올린 뒤에 실제 실행 파일이 표준본과 같은지 검사합니다. 검수와 최신 검사를 확인한 뒤 **구축 PR 하나**를 반영합니다. 검사 실행 허용은 최종 반영이 아닙니다.

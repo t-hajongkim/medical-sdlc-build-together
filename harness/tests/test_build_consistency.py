@@ -153,6 +153,15 @@ def test_build_reuses_sources_without_browsing():
             assert rule in text, (path, rule)
 
 
+def test_builder_prefers_interactive_choices_without_implicit_consent():
+    for path in (".github/agents/medical-sdlc-builder.agent.md", ".github/copilot-instructions.md",
+                 ".github/skills/explain-plainly/SKILL.md", "harness/build-protocol.md"):
+        text = _read_text(REPO_ROOT / path)
+        assert "ask_user" in text and "단일 선택" in text and "지원하지 않을 때만" in text, path
+    builder = _read_text(REPO_ROOT / ".github/agents/medical-sdlc-builder.agent.md")
+    assert "기본 선택 없이" in builder and "글자 하나, 침묵, 보류" in builder
+
+
 def test_first_model_question_matches_build_guide():
     choices = ("A. ZeroR", "B. DenseNet121", "C. Self-hosted", "D. 모델 없음")
     for path in (".github/agents/medical-sdlc-builder.agent.md", "instructions-build.md",

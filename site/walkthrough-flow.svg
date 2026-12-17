@@ -15,7 +15,7 @@
   <text class="where" x="32" y="156">01　Actions</text>
   <text x="306" y="156">검토 요청 생성 권한을 확인한 뒤 Setup check를 실행합니다.</text>
   <text class="where" x="32" y="200">02　Issues</text>
-  <text x="306" y="200">New issue에서 데이터 연결(GATE 0)을 열고 제공 데모를 고릅니다.</text>
+  <text x="306" y="200">New issue → Public 데모 실습 (GATE 0) → 제공 데모를 선택하고 제출합니다.</text>
   <text class="where" x="32" y="244">03　Pull requests</text>
   <text x="306" y="244">데모 선택 → 요약표 순서로 각 PR의 변경 확인 → 검사 허용 및 통과 → Merge</text>
   <text class="section" x="32" y="300">구축　　요약표가 반영되면 의료진과 Builder가 연구 조건을 정합니다.</text>

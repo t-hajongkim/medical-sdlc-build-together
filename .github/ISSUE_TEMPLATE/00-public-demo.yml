@@ -1,0 +1,19 @@
+name: Public 데모 실습 (GATE 0)
+description: 제공된 흉부 X선 데모로 시작합니다. 별도 설치나 자료 입력이 필요 없습니다.
+title: "Connect data: 데모 실습"
+labels: ["connect-data"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        내 Public 복사본에서 제공 데모(`demo-postgres`)만 선택하세요.
+        환자 정보, 기관 자료, 접속 정보는 입력하거나 첨부하지 마세요.
+        제출 후 데이터 선택 검토 요청과 요약표 검토 요청을 순서대로 확인하고 반영하세요.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 실제 데이터가 있나요?
+      options:
+        - 아니요 — 데모 데이터로 시작 (합성 데이터, 설정 불필요)
+    validations:
+      required: true
