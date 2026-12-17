@@ -221,6 +221,8 @@ def test_paper_evidence_block_is_normalized_only_as_a_whole(study):
         paper_only.validate(public, flat | {"evidence": "not in the abstract"}, 8)
     with pytest.raises(ValueError, match="원문 발췌"):
         paper_only.validate(public, flat | {"references": critique("not in the abstract")["references"]}, 8)
+    with pytest.raises(ValueError, match="각 절의 근거"):
+        paper_only.validate(public, flat | {"references": [flat["references"][0] | {"parts": [1, 3, 4, 5]}]}, 8)
     with pytest.raises(ValueError, match="백분율"):
         paper_only.validate(public, flat | {"paper_results": "결과는 99%입니다."}, 8)
 
