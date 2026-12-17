@@ -90,6 +90,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 - Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive --strict`로 `.lock.yml`을 다시 만든다. 실행할 때는 조립된 `research-report.yml`이 필요하다.
 - 워크플로 이름(`name`)은 고정한다. 이슈 번호 같은 실행 시점 값은 `run-name`에만 넣는다. `name`에 식을 넣으면 GitHub가 작업을 시작하기 전에 파일을 거부한다.
 - Copilot 엔진이 공개 논문 자료(OpenAlex, DOI, arXiv, PubMed/PMC, Europe PMC, Semantic Scholar)를 읽어 `research/analysis/<이슈>/paper-dive.json`에 [0]~[6] 해설(`overview5`, `eli5`, `paper_results`)과 근거(`sources`)를 적는다. 우리 데이터 원본은 읽지 않고 이미 있는 집계 JSON만 참고한다.
+- 계획, 해설과 결과 검토는 인용문의 공백, 줄바꿈, 영문 분철과 인쇄용 합자를 정리해 연속된 구절을 대조한다. 출처나 위치를 바꾸지 않는다. 결과 수치가 짧은 발췌에 없으면 [5]에서 인용한 위치만 확인해 짧은 근거를 추가한다(전체 30개 이내). 이후 원문 없이도 저장한 근거로 다시 검사한다.
+- 비교표 값은 지정한 발췌에서 부호와 단위까지 확인한다. 지표에 `(%)`가 있으면 값의 `%`를 생략할 수 있다. 원문 표에서 `%`가 생략된 수치는 같은 표의 백분율 표제와 숫자 행을 함께 확인한다. 수치가 있다는 사실만으로 해석까지 맞다고 판단하지 않는다.
 - arXiv 정규 주소는 실행기가 공개 PDF 앞 30쪽까지 준비하고, 실패하면 공개 초록을 시도한다. AI는 준비된 자료와 기존 초록, 사용 가능한 경우 `web_fetch`를 참고해 `publish_dive`에 문서 하나만 제출한다. 본문과 초록을 모두 읽지 못하면 중단한다. AI에게 브랜치 쓰기나 보고서 호출 도구를 주지 않는다.
 - 기본 브랜치의 `harness/publish_dive.py`가 결과 PR과 이슈, 선택 논문, AI 형식을 검증한다. PR 전체 이력을 패치로 보내지 않고 해당 이슈의 기존 `paper-dive.json`만 교체한다. 새 커밋의 부모와 단일 변경, PR 최신 커밋이 일치해야 `research-report`를 호출한다. 미제출·거부 시 `verify_delivery`가 실패한다.
 - 전달 중 URL 가림으로 JSON이 깨지지 않도록 `sources`에는 공개 근거 URL의 SHA-256인 `source_id`와 `label`을 제출한다. 동일 출처를 재확인한 뒤 기존 URL 계약으로 검증한다. 문서 JSON 구문 오류에만 최초 시도에서 한 번 `retry_sha`로 대상 커밋을 고정해 새 문서를 요청한다. 잘린 내용을 보충하거나 게시·보고서 쓰기를 재시도하지 않는다.

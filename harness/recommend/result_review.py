@@ -11,6 +11,7 @@ from pathlib import Path
 from harness.core.bundle import scan_for_identifiers
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
+from harness.recommend.dive import matches_quote
 from harness.recommend.probing import CONFIG, check, read, save, select
 from harness.recommend.review import ALLOWED_COLUMNS
 from harness.recommend.run_followup import api, is_public_demo, DEMO_BLOB
@@ -162,8 +163,7 @@ def render(request: dict, answer: dict, sha: str) -> str:
     for key, label in (("counts", "그룹별 건수"), ("conditions", "평가 조건과 지표")):
         if json.dumps(answer[key], sort_keys=True) != json.dumps(request[key], sort_keys=True):
             raise ReviewError(f"{label} 불일치입니다. 승인 집계와 검토 입력을 대조하세요.")
-    if (not isinstance(answer["quote"], str) or not 12 <= len(answer["quote"].strip()) <= 160
-            or answer["quote"] not in paper["abstract"]):
+    if not matches_quote(paper["abstract"], answer["quote"], 160):
         raise ReviewError("초록 발췌가 일치하지 않습니다. 공개 초록의 연속된 원문을 확인하세요.")
     if not isinstance(answer["findings"], dict) or set(answer["findings"]) != set(TOPICS):
         raise ReviewError("검토 항목이 다릅니다. 수치, 출처, 해석, 한계 네 항목을 확인하세요.")

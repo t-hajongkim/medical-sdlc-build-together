@@ -15,7 +15,7 @@ from harness.core.bundle import scan_for_identifiers
 from harness.core.query import load_query
 from harness.demo_model.baseline import MODEL_NAME
 from harness.demo_model import densenet
-from harness.recommend.dive import has_mention
+from harness.recommend.dive import has_mention, matches_quote
 from harness.recommend.pr_report import _plain
 from harness.recommend.review import AUTOMATIC, REVIEWED, context, validate
 from harness.foundry import require_executable
@@ -279,8 +279,8 @@ def report(request: dict, plan: dict, meta: dict, answer: dict) -> str:
     paper = request["papers"][0]
     if (not isinstance(answer, dict) or set(answer) != {*TEXT, "id", "url", "column", "feasibility", "evidence", "scope"}
             or answer["id"] != paper["id"] or answer["url"] != paper["url"]
-            or answer["column"] != request["comparison_column"] or not isinstance(answer["evidence"], str)
-            or not 12 <= len(answer["evidence"].strip()) <= 140 or answer["evidence"] not in paper["abstract"]
+            or answer["column"] != request["comparison_column"]
+            or not matches_quote(paper["abstract"], answer["evidence"], 140)
             or has_mention(answer["evidence"])
             or answer["feasibility"] not in ("수행 가능", "부분 가능", "추가 준비", "판단 불가")
             or answer["scope"] not in ("범위 내", "범위 밖", "미확인")

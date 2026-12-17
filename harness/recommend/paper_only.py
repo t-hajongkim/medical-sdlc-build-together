@@ -8,7 +8,8 @@ from pathlib import Path
 
 from harness.core.bundle import scan_for_identifiers
 from harness.core.paper_dive import validate_dive
-from harness.recommend.dive import FULL, LIMITED, NOTES, CitationError, MissingUnit, has_mention, sections, validate_sections
+from harness.recommend.dive import (FULL, LIMITED, NOTES, CitationError, MissingUnit, has_mention,
+                                    matches_quote, sections, validate_sections)
 from harness.recommend.public_text import abstract_only, acquire
 from harness.recommend.probing import fields, read, save, select
 
@@ -57,8 +58,7 @@ def _validate(paper: dict, output: dict, number: int, approved: bool, source: di
             or output["scope"] not in ((LIMITED, FULL) if critical else ("공개 초록", FULL))):
         raise ValueError("공개 논문 해설 형식 오류: 최상위 항목과 근거 범위를 확인하세요.")
     if (output["id"] != paper["id"] or output["url"] != paper["url"]
-            or not isinstance(output["evidence"], str) or not 12 <= len(output["evidence"]) <= 180
-            or output["evidence"] not in paper["abstract"]):
+            or not matches_quote(paper["abstract"], output["evidence"])):
         raise CitationError("논문 또는 초록 근거 불일치", "공개 논문과 근거가 일치하지 않습니다.")
     text = json.dumps([output["eli5"], output["scope"], output["evidence"]], ensure_ascii=False)
     if scan_for_identifiers(text) or has_mention(text) or re.search(r"https?://|[<>]", text, re.I):
@@ -81,14 +81,11 @@ def _restore(output: dict, source: dict, error: MissingEvidence | MissingUnit) -
     units = source["units"]
     if isinstance(error, MissingEvidence):
         quotes = {r["quote"] for r in refs if isinstance(r, dict) and r.get("unit", "Abstract") == "Abstract"
-                  and isinstance(r.get("quote"), str) and 12 <= len(r["quote"]) <= 180
-                  and r["quote"] in units.get("Abstract", "")}
+                  and matches_quote(units.get("Abstract", ""), r.get("quote"))}
         return output | {"evidence": quotes.pop()} if len(quotes) == 1 else None
     ref = refs[error.index]
     quote = ref["quote"]
-    if not isinstance(quote, str) or not 12 <= len(quote.strip()) <= 180:
-        return None
-    matches = [unit for unit, text in units.items() if quote in text]
+    matches = [unit for unit, text in units.items() if matches_quote(text, quote)]
     if len(matches) != 1:
         return None
     updated = refs.copy()

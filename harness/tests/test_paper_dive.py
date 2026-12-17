@@ -69,6 +69,46 @@ def test_critical_reading_binds_values_to_specific_units():
         validate_sections(doc | {"scope": "공개 초록과 원문"}, source)
 
 
+def test_pdf_results_keep_short_evidence_for_later_checks():
+    from harness.recommend.dive import FULL, validate_sections
+
+    doc = _ai_dive()
+    doc["eli5"]["why"].append({"alternative": "대안", "comparison": "비교"})
+    extra = critique("The critical facts were verified.")
+    extra["references"][0]["unit"] = "Page 6"
+    extra["references"].append(dict(unit="Page 8", quote="Accuracy rose from 48.5% to 73.4%", parts=[5]))
+    extra.update(comparisons=[dict(condition="A", metric="정확도 (%)", baseline="48.5", result="73.4", ref=2)],
+                 unavailable="")
+    doc.update(scope=FULL, critique=extra, sources=[dict(label="본문", url=doc["url"])],
+               paper_results="GPT-6.1 변화 -1.4~+0.3점, 정확도 76.2%")
+    source = {"url": doc["url"], "units": {
+        "Abstract": "Unrelated value 99.9%",
+        "Page 6": "The crit- ical facts were veriﬁed. GPT-6.1 changed by −1.4 to +0.3 points.",
+        "Page 8": "Table 4. Accuracy (%). Model A 12.3 76.2 80.5 Accuracy rose\nfrom 48.5 % to 73.4%"}}
+    validate_sections(doc, source)
+    validate_sections(doc)
+    assert len(doc["critique"]["references"]) > 2
+    for bad in ("1.4점", "-0.3점", "99.9%", "76.3%", "6.1점"):
+        with pytest.raises(ValueError, match="발췌"):
+            validate_sections(doc | {"paper_results": bad}, source)
+    for metric in ("정확도", "시간 (초)"):
+        row = extra["comparisons"][0] | {"metric": metric}
+        with pytest.raises(ValueError, match="비교표 수치"):
+            validate_sections(doc | {"critique": doc["critique"] | {"comparisons": [row]}}, source)
+
+
+def test_quote_formatting_does_not_change_content():
+    from harness.recommend.dive import matches_quote
+
+    assert matches_quote("The sig\u00ad\nnificant\tchange was 12.5 %.", "The significant change was 12.5%.")
+    assert matches_quote("The long-\nterm result", "The long-term result")
+    for bad in ("A gain of 1.2%", "A gain of +1.2%", "A gain of -1.2", "A gain of -1.3%",
+                "A gain of -1.2mg", "A loss of -1.2%"):
+        assert not matches_quote("A gain of −1.2%", bad)
+    assert not matches_quote("non-linear model", "nonlinear model")
+    assert not matches_quote("The dose was 12 mg", "The dose was 1")
+
+
 def test_public_units_preserve_locations_and_reject_another_paper(monkeypatch):
     from harness.recommend import public_text
 

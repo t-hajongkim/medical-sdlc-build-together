@@ -384,6 +384,22 @@ def dive(study):
          "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"})
 
 
+def test_plan_and_evidence_repair_share_quote_matching(study):
+    quote = "radiographs  grouped\nby patient\u00a0age"
+    probing.report(*probing.prepare(ISSUE), answer() | {"evidence": quote})
+    dive(study)
+    output = probing.read(study / "answer/paper.json")
+    del output["evidence"]
+    ref = output["critique"]["references"][0]
+    del ref["unit"]
+    ref["quote"] = quote
+    public = paper_only.selection(ISSUE)
+    doc = paper_only.validate(public, output, 8)
+    assert doc["evidence"] == quote
+    assert doc["critique"]["references"][0]["unit"] == "Abstract"
+    paper_only.validate(public, paper_only.public_output(doc), 8, approved=True)
+
+
 def test_result_paper_before_pr_uses_only_selected_evidence(study):
     from harness.core.paper_dive import write_placeholder
     from harness.recommend import result_preflight

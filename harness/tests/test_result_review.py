@@ -343,6 +343,7 @@ def test_bound_findings(inputs):
               "quote": "radiographs grouped by sex", "counts": request["counts"], "conditions": [],
               "findings": {k: {"status": "uncertain", "reason": "초록만으로는 확인할 수 없습니다"} for k in review.TOPICS}}
     text = review.render(request, answer, "b" * 40)
+    review.render(request, answer | {"quote": "radiographs\ngrouped  by sex"}, "b" * 40)
     assert "판단 보류" in text and "b" * 40 in text and "통과" not in text
     nested = dict(answer)
     nested["paper"] = {k: nested.pop(k) for k in ("id", "url")}
