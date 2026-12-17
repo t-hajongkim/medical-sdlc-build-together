@@ -70,6 +70,7 @@ th,td{{padding:.8rem;border-bottom:1px solid #ccdce8;text-align:right}}
 th:first-child{{text-align:left}}thead{{background:#e6f6f0}}</style>
 <main><a href="../../#study-{number}">Research Atlas에서 논문과 근거 보기</a>
 <h1>연구 #{number} | {axis}별 영상 분포</h1>
+{'<p>논문 해설 미완료 · 사람이 반영한 집계만 표시합니다.</p>' if data.get('incomplete') else ''}
 <p>승인 조회에 포함된 영상 {total:,}장 기준입니다. 환자 수나 모델 성능이 아니며 차이의 원인은 알 수 없습니다.</p>
 <table><thead><tr><th>{axis}</th><th>영상 수</th><th>비율</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table><p>출처: 연구 #{number}의 analysis.json 승인 집계</p></main></html>"""
@@ -88,19 +89,25 @@ def results(repo, pulls, folder, studies, papers):
             raise ValueError("사람이 반영한 결과 PR이 필요합니다.")
         if number not in merged or pr["merged_at"] > merged[number]["merged_at"]:
             merged[number] = pr
+    published = []
     for number, pr in merged.items():
         if atlas.git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") != DEMO_BLOB:
             raise ValueError("결과 반영 시점의 제공 데모를 확인하세요.")
         base = Path("research/analysis") / str(number)
         probing.verify_merge(base, number, historical=True)
-        data = atlas.result(number, pr, [])
+        study = studies.setdefault(number, {"number": number, "prs": [pr["number"]]})
+        try:
+            data = atlas.result(number, pr, [], demo=True)
+        except atlas.ResultMismatch:
+            atlas.unavailable(study)
+            continue
+        paper = papers.get(probing.read(base / "plan.json")["reference_paper"])
+        if not paper or paper["url"] != data["url"] or not paper.get("abstract"):
+            atlas.unavailable(study)
+            continue
         path = folder / "studies" / str(number)
         path.mkdir(parents=True)
         (path / "index.html").write_text(render(number, data), encoding="utf-8")
-        paper = papers[probing.read(base / "plan.json")["reference_paper"]]
-        if paper["url"] != data["url"] or not paper.get("abstract"):
-            raise ValueError("반영된 공개 논문과 결과가 다릅니다.")
-        study = studies.setdefault(number, {"number": number, "prs": [pr["number"]]})
         # 계획의 자유 문장, 검토 댓글, 개별 점수와 모델 평가 원본은 포함하지 않는다.
         result = {k: data[k] for k in ("column", "date", "query", "model", "sections", "critique")}
         result["counts"] = [{k: row[k] for k in ("label", "n_records")} for row in data["counts"]]
@@ -110,8 +117,11 @@ def results(repo, pulls, folder, studies, papers):
                       unit="영상 한 장", runtime="결과 PR에서 확인", conditions=[], diffs=[], requirements=[],
                       limits=["제공 데모의 영상 분포입니다. 환자 수나 인과관계, 논문 모델의 성능을 설명하지 않습니다."],
                       review=study.get("aiReview", "AI 미검토") + " · 의견은 결과 PR에서 확인하세요.")
-        study.update(status="반영 완료", next="결과와 근거를 확인하세요.", result=result)
-    return list(merged)
+        if data.get("incomplete"):
+            result.update(incomplete=True, scope="논문 해설 미완료")
+        atlas.show_result(study, result)
+        published.append(number)
+    return published
 
 
 def build(repo: str, folder: Path) -> list[int] | None:

@@ -49,7 +49,7 @@ function search(){
 function overview(){
   const open=studies.filter(s=>!s.result);
   const waiting=open.filter(s=>s.status.endsWith('검토')).length;
-  const held=open.filter(s=>['권한 부족','중단','실행 종료'].includes(s.status)||/보류|실패/.test(s.status)).length;
+  const held=open.filter(s=>['권한 부족','중단','실행 종료','결과 확인 필요'].includes(s.status)||/보류|실패/.test(s.status)).length;
   return `<h1>전체 연구 현황</h1>${notice}`+
     metrics([['전체 분석 요청 가능',papers.filter(p=>p.request).length,`참고용 ${papers.filter(p=>!p.request).length}편`],['진행 중',open.length-waiting-held],['승인 대기',waiting,`보류 또는 실패 ${held}건`],['게시 완료',done.length]])+
     box('내 연구',(studies.map(s=>`<div class="row line"><div><small>연구 #${s.number}　/　${esc(s.status)}</small>

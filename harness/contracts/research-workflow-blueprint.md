@@ -65,22 +65,25 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
        - `v-scope`: 계획의 이슈 번호와 승인 쿼리 이름이 실행 내용과 일치하는가
        - `v-privacy`: 주민번호와 전화, 이메일 패턴이 없는가 (`bundle.scan_for_identifiers` 재사용)
        - `passed`는 위 검사가 모두 통과일 때만 `true`, 실패 항목은 `blocking_issues`에 기록
-  6. **오프라인 결과 사전 점검:**
-     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (존재하는 결과 파일과 임시 논문 소개를 묶는다. 후보 수는 고정하지 않는다.)
+  6. **논문 해설과 독립 검토 후 오프라인 결과 사전 점검:**
+     - `paper-only.lock.yml`과 `result-review.lock.yml`을 병렬로 호출한다. 공개 논문과 검토용 승인 집계 입력은 분리하며 각 실행의 응답을 대조한다. 제공 데모에서만 실패한 작업을 해설 미완료 또는 AI 미검토로 표시한다.
+     - `python -m harness.core bundle research/analysis/<이슈 번호> --out "$RUNNER_TEMP/report"` (검사한 결과 파일과 논문 설명을 묶는다. 후보 수는 고정하지 않는다.)
      - 이 임시 묶음은 업로드하지 않는다. 내부 검증용 전달 파일은 별도로 보존한다.
   7. **한국어 상세 GATE 3 PR 열기와 Issue 댓글:**
      - `python -m harness.core pr-body result <analysis.json> --execution <execution-result.json> --verification <verification.json> --paper-dive <paper-dive.json> --out "$RUNNER_TEMP/pr.md"`
      - 본문 끝에 `Closes #<이슈 번호>`를 덧붙여 결과 PR 머지 시 원본 Issue가 자동으로 닫히게 한다
      - 한국어 제목(`[연구 결과와 검증] ...`)으로 PR 생성 + `issue-comment result`로 원본 Issue에 자동 안내 댓글 작성
-     - `.github/workflows/research-deep-dive.lock.yml`이 있으면 `gh workflow run research-deep-dive.lock.yml -f issue_number -f pr_number -f pr_branch`로 AI 딥리서치를 시작한다 (이 때문에 `permissions.actions: write`)
+     - 최종본으로 `gh pr create`를 한 번 호출한다. 응답이 불명확하면 같은 브랜치와 커밋의 열린 PR만 조회한다. PR 생성 뒤 별도 해설 커밋은 하지 않는다.
   8. **재시도와 실패 댓글 (D-028):** 저장소 설정 조회는 10초 뒤 1회, 데이터 연결(`fetch-data`)은 30초 뒤 1회 자동 재시도한다. 요청 Issue가 확인된 뒤 실패하면 해당 Issue에 단계, 다음 행동과 실행 링크를 안내한다. 번호를 확인하지 못한 경우 Actions 기록을 확인한다.
-  9. **본 분석 독립 AI 검토 (D-038):** 결과 공개 뒤 별도 작업에서 `result-review.lock.yml`을 호출한다. 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
+  9. **본 분석 독립 AI 검토 (D-038):** 6단계에서 선택한 공개 초록, 승인 집계(`comparison_group` 또는 승인 비교 열과 `n_records`), 고정 모델의 그룹별 표본 수와 허용 지표만 검토한다. 임의 그룹명은 순번으로 대체한다. 응답은 요청 지문, 논문 ID와 URL, 초록 발췌, 표본 수, 수치와 출처, 해석과 한계별 의견을 대조한다. 결과 PR에 해당 버전의 참고 의견만 게시한다. 누락, 실패, 변경은 미검토다. `verification.json`, 논문 단독 딥리서치, 결과 열람과 분리하며 자동 승인하지 않는다.
      - 논문 식별자는 최상위 `id`, `url` 또는 `paper` 안의 같은 두 키만 허용한다. 중복·혼용은 거부한다. 검토 전용 실행은 요청과 게시 전에 계획 승인과 입력을 재검증하고 원 실행의 자동 생성 커밋부터 현재 PR까지 검토 대상 파일을 대조한다. Atlas는 본 분석과 검토 전용 실행을 구분하고 최신 회차의 작업과 의견을 연결한다.
 
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - `workflow_dispatch`는 `issue_number`, 선택 `pr_number`, 선택 `branch`를 받아 `paper-dive check`와 `bundle` 검사 후 결과 PR을 갱신한다. 이때는 다운로드를 제공하지 않는다.
 - `main`에 사람이 결과 PR을 반영하면 별도 `final` 작업이 해당 연구의 근거와 반영 기록을 확인한다. `actions/upload-artifact@v4`로 `research-report-<이슈 번호>`에 `index.html` 하나만 7일간 저장하고 원 Issue에 안내한다. Pages 작업이나 추천함 조회에 의존하지 않는다.
 - `research-atlas.yml`은 개인 Public 제공 데모에서 데이터 선택과 요약표 반영을 확인하고 첫 후보 반영부터 공개 논문과 정해진 진행 상태를 표시한다. 계획과 결과의 반영을 확인한 뒤에만 연구별 공개 집계를 같은 사이트에 추가한다. GitHub Actions Pages 배포 성공 후 추천함과 원 Issue에 링크를 알린다.
+  후보·계획·결과의 수동 병합은 PR 종료가 아니라 `main`의 `push`로 감지한다. 자동 병합으로 `push` 이벤트가 발생하지 않을 때는 `Research collect` 또는 `Candidate CI resume` 완료 후 `main`을 확인한다. 게시할 화면이 준비된 `deploy` 작업만 대기열에 넣어 무관한 실행이 기존 게시 대기를 취소하지 않도록 한다.
+  연구 Issue 생성·재개는 `issues`로 감지한다. 기본 토큰으로 만든 PR의 이벤트가 생략되거나 검사 승인을 기다려도 후보·계획·결과 생성 작업이 직접 `main`의 Atlas를 호출한다. `research-atlas-pr.yml`은 같은 저장소의 관련 PR 생성·재개만 감지하고 자동 생성과 중복되지 않게 한다. PR 코드를 체크아웃하지 않고 고정된 `main` 갱신만 요청한다. 화면 생성은 순차 처리하며 PR 검토 상태와 사람이 반영한 결과를 구분한다.
 - Private 웹 게시에는 제공 데모 전용 이력과 접근 제한이 필요하다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)

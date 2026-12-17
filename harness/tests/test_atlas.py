@@ -259,7 +259,7 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
     bot = {"login": atlas.BOT}
     plan = {"user": bot, "head": {"ref": "research/plan-8-21-1", "repo": {"full_name": "o/r"}},
             "number": 9, "state": "open", "merged_at": None, "title": "HIDDEN"}
-    pulls = [plan]
+    pulls = []
     run = {"id": 22, "event": "push", "head_sha": "approved", "head_branch": "main",
            "head_repository": {"full_name": "o/r"}, "created_at": "2026-12-12", "run_attempt": 1,
            "status": "completed", "conclusion": "failure"}
@@ -283,7 +283,9 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
         assert "HIDDEN" not in str(study)
         return study
 
-    assert current()["reviewPr"] == 9
+    assert current()["status"] == "요청 접수"
+    pulls.append(plan)
+    assert current()["reviewPr"] == 9 and current()["status"] == "계획 검토"
     plan.update(state="closed", merged_at="2026-12-11", merge_commit_sha="approved")
     assert current()["retry"] and "조회" in current()["next"]
     issue["state"] = "closed"
@@ -291,9 +293,20 @@ def test_progress_retry_only_for_open_failed_request_without_review(monkeypatch)
     issue["state"] = "open"
     run["status"] = "in_progress"
     assert "retry" not in current()
-    run["status"] = "completed"
     pulls.append(plan | {"number": 10, "state": "open", "merged_at": None,
                          "head": plan["head"] | {"ref": "research/result-8-22"}})
+    pulls[-1]["draft"] = True
+    assert current()["status"] == "결과 준비 중" and "reviewPr" not in current()
+    pulls[-1]["draft"] = False
+    assert current()["status"] == "결과 검토" and "result" not in current()
+    issue["state"] = "closed"
+    assert current()["status"] == "중단"
+    issue["state"] = "open"
+    pulls[-1]["state"] = "closed"
+    assert current()["status"] == "실행 중"
+    pulls[-1]["state"] = "open"
+    assert current()["status"] == "결과 검토"
+    run["status"] = "completed"
     assert current()["reviewPr"] == 10 and "retry" not in current()
 
 
@@ -433,6 +446,17 @@ def test_unrelated_papers_do_not_resolve_failed_collection(monkeypatch, ref, mer
     assert "미완료" in info["message"] and "published" not in info
 
 
+def test_open_candidate_before_checks_only_shows_review_status(monkeypatch):
+    run = {"id": 51, "run_attempt": 2, "conclusion": None}
+    monkeypatch.setattr(atlas, "api", lambda path: {"workflow_runs": [run]})
+    pr = {"number": 7, "state": "open", "head": {"ref": "research/candidates-51-2"},
+          "user": {"login": atlas.BOT}, "title": "HIDDEN", "merged_at": None}
+    info = atlas.collection("repos/example/demo", [pr])
+    assert "후보 PR #7" in info["message"] and "HIDDEN" not in str(info) and "published" not in info
+    pr["state"] = "closed"
+    assert "수집 진행 중" in atlas.collection("repos/example/demo", [pr])["message"]
+
+
 def test_atlas_preserves_daily_history_and_deduplicates_sources():
     history = sample()
     extra = dict(history[0][2]["candidates"][0], id="pubmed:99", title="New study",
@@ -444,13 +468,74 @@ def test_atlas_preserves_daily_history_and_deduplicates_sources():
     assert len({r["id"] for r in rows}) == 21
 
 
+def test_atlas_refresh_on_pr_without_ci(tmp_path):
+    cfg = tmp_path / "config.json"
+    cfg.write_text('{"query_name":"demo_cohort_by_age"}')
+    scaffold_workflows(cfg, root=tmp_path)
+
+    def workflow(name):
+        return yaml.safe_load((tmp_path / f".github/workflows/research-{name}.yml").read_bytes())
+
+    relay = workflow("atlas-pr")
+    assert relay[True] == {"pull_request_target": {"types": ["opened", "reopened"], "branches": ["main"]}}
+    assert relay["permissions"] == {"actions": "write"}
+    job, = relay["jobs"].values()
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in job["if"]
+    assert "github.event.action == 'reopened'" in job["if"] and "github-actions[bot]" in job["if"]
+    dispatch = "gh workflow run research-atlas.yml --ref main"
+    step, = job["steps"]
+    assert step["run"] == dispatch and "uses" not in step
+    for name, key in (("collect", "collect"), ("plan", "plan"), ("run", "run"), ("run", "publish")):
+        source = workflow(name)
+        creator = source["jobs"][key]
+        assert creator.get("permissions", source["permissions"])["actions"] == "write"
+        create = "gh pr create"
+        script, = [s["run"] for s in creator["steps"] if create in s.get("run", "")]
+        assert script.count(dispatch) == 1 and script.index(create) < script.index(dispatch)
+        if key == "collect":
+            assert script.index(dispatch) < script.index("candidate_ci")
+        if name == "run":
+            assert "gh pr create --base main" in script and "--draft" not in script
+            assert script.index(create) < script.index("gh pr list") < script.index(dispatch)
+            assert script.index("result_preflight assemble") < script.index(create)
+            assert script.count(create) == 1 and "research-deep-dive.lock.yml" not in script
+            assert "git push" not in script[script.index(create):]
+            flow = str(creator["steps"])
+            assert flow.index("result_preflight collect") < flow.index("core bundle") < flow.index(create)
+            assert "result_gate publish" in script[script.index("result_preflight assemble"):script.index(create)]
+    run = workflow("run")["jobs"]
+    assert run["publish"]["if"].startswith("github.event.repository.private == false")
+    assert all(s["if"] == "github.event.repository.private == true" for s in run["run"]["steps"]
+               if s.get("id") in ("inputs_ai", "paper_input", "review_input", "independent", "report"))
+    assert "needs.run.result == 'success'" not in run["result_review"]["if"]
+    atlas_wf = workflow("atlas")
+    assert "Research atlas" not in atlas_wf[True]["workflow_run"]["workflows"]
+    assert "Research atlas PR refresh" not in atlas_wf[True]["workflow_run"]["workflows"]
+    assert {"opened", "reopened"} <= set(atlas_wf[True]["issues"]["types"])
+    assert "github.event.comment.user.type == 'User'" in atlas_wf["jobs"]["snapshot"]["if"]
+
+
 def test_workflow_and_standalone_dashboard(tmp_path):
     cfg = tmp_path / "config.json"
     cfg.write_text("{}")
     scaffold_workflows(cfg, root=tmp_path)
     wf = yaml.safe_load((tmp_path / ".github/workflows/research-atlas.yml").read_bytes())
     assert "workflow_run" in wf[True] and set(wf["permissions"].values()) == {"read"}
-    assert "pull_request_target" not in wf[True]
+    assert {"pull_request", "pull_request_target"}.isdisjoint(wf[True])
+    assert {"workflow_dispatch", "issues", "issue_comment"} <= wf[True].keys()
+    assert wf[True]["push"]["branches"] == ["main"]
+    assert {"research/recommended/**", "research/analysis/**"} <= set(wf[True]["push"]["paths"])
+    snapshot = wf["jobs"]["snapshot"]
+    deploy = wf["jobs"]["deploy"]
+    assert "concurrency" not in wf
+    assert snapshot["concurrency"] == {"group": "research-atlas-snapshot", "queue": "max"}
+    assert deploy["needs"] == "snapshot"
+    assert deploy["concurrency"] == {"group": "research-atlas", "cancel-in-progress": False, "queue": "max"}
+    for job in (snapshot, deploy):
+        assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert snapshot["steps"][0]["with"]["ref"] == "main"
+    assert "resumed_merge" in str(snapshot["steps"])
+    assert "research/plan-" in snapshot["if"] and "research/result-" in snapshot["if"]
     assert wf["jobs"]["deploy"]["permissions"] == {
         "contents": "read", "pull-requests": "read", "pages": "write", "id-token": "write"}
     assert "restricted" in wf["jobs"]["deploy"]["if"]
@@ -463,8 +548,9 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert {"in_progress", "completed"} <= set(wf[True]["workflow_run"]["types"])
     assert "본 분석 독립 AI 검토" in wf[True]["workflow_run"]["workflows"]
     assert "본 분석 독립 AI 검토" in wf["jobs"]["snapshot"]["if"]
-    assert "research/recommended/**" in wf[True]["push"]["paths"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
+    assert set(report["jobs"]) == {"rebuild", "final"}
+    assert "recovery_run" not in report[True]["workflow_dispatch"]["inputs"]
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "${{ runner.temp }}/final/index.html"
     assert "deploy-pages" not in str(report) and "upload-pages-artifact" not in str(report)
@@ -475,7 +561,8 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     assert "needs.deploy.result" in str(notify) and "needs.snapshot.outputs.restricted" in str(notify)
     assert wf["jobs"]["snapshot"]["permissions"]["pages"] == "read"
     run = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_bytes())
-    assert "upload-artifact" not in str(run["jobs"]["run"])
+    assert [s["with"]["path"] for s in run["jobs"]["run"]["steps"] if "upload-artifact" in s.get("uses", "")] == [
+        "${{ runner.temp }}/public.json", "${{ runner.temp }}/request.json"]
     assert "result-input-" in str(run["jobs"]["result_review"])
     model = {"repo": "https://github.com/o/r", "papers": atlas.candidates(sample(), "https://github.com/o/r"),
              "studies": [], "environment": {"분야": "</script><img src=x>"}, "updated": "2026-12-16"}
@@ -567,6 +654,33 @@ def test_merged_snapshot_end_to_end(tmp_path, monkeypatch, restricted):
     assert len(result["sections"]) == 7 and sum(r["n_records"] for r in result["counts"]) == 100
     assert "HIDDEN" not in atlas.render(model)
     assert "AI 미검토" in result["review"]
+
+
+def test_early_merge_demo_counts_without_unfinished_dive(tmp_path, monkeypatch):
+    from harness.recommend import public_site
+
+    demo_snapshot(tmp_path, monkeypatch, True)
+    path = Path("research/analysis/8/paper-dive.json")
+    original = atlas.probing.read(path)
+    atlas.probing.save(path, original | {"generated_by": "placeholder"})
+    analysis = path.with_name("analysis.json")
+    atlas.probing.save(analysis, atlas.probing.read(analysis) | {"generated_at": "2026-12-17"})
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                    "commit", "--no-gpg-sign", "-qam", "pending"], check=True)
+    pr = atlas.api("repos/example/demo/pulls/9")
+    pr["merge_commit_sha"] = atlas.git("rev-parse", "HEAD")
+    study, other = atlas.snapshot("example/demo")["studies"]
+    assert study["status"] == "해설 미완료" and not study["result"]["sections"] and other["status"] == "보류"
+    assert sum(r["n_records"] for r in study["result"]["counts"]) == 100
+    monkeypatch.setattr(public_site, "api", atlas.api)
+    monkeypatch.setattr(atlas.probing, "verify_merge", lambda *args, **kwargs: None)
+    studies = {}
+    assert public_site.results("example/demo", [pr], tmp_path, studies, {}) == []
+    assert studies[8]["status"] == "결과 확인 필요" and not (tmp_path / "studies").exists()
+    assert atlas.final_report("example/demo", 9, tmp_path / "final") == 8
+    assert "해설 미완료" in (tmp_path / "final/index.html").read_text(encoding="utf-8")
+    with pytest.raises(atlas.IncompleteDive):
+        atlas.result(8, pr, [])
 
 
 def test_pages_rejects_mixed_history(tmp_path, monkeypatch):
@@ -720,7 +834,7 @@ def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
     monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
     monkeypatch.setattr(atlas.probing, "verify_merge", lambda base, number, *, historical: None)
     data = atlas.result(8, pr, []) | {"query": "demo_cohort_by_age", "title": "<script>HIDDEN</script>"}
-    monkeypatch.setattr(atlas, "result", lambda number, pr, history: data)
+    monkeypatch.setattr(atlas, "result", lambda number, pr, history, *, demo: data if demo else pytest.fail())
     folder = tmp_path / "web"
     assert public_site.build(repo, folder) == [8, 5]
     assert "HIDDEN" not in (folder / "index.html").read_text(encoding="utf-8")

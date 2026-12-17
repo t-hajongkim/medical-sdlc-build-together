@@ -134,6 +134,7 @@ jobs:
             exit 1
           fi
           echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+          gh workflow run research-atlas.yml --ref main || echo "::warning::후보 PR 생성 직후 Atlas 갱신 요청 실패. 수집 종료 시 다시 갱신합니다."
           HEAD_SHA="$(git rev-parse HEAD)"
           if [ -n "${BUILD:-}" ]; then
             gh pr comment "$BUILD" --body "[후보 PR]($PR_URL)을 열었습니다. [검사 진행 상황]($PR_URL/checks)을 확인하세요. GitHub가 요청할 때만 Approve workflows to run을 누르세요."

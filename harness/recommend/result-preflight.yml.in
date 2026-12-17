@@ -1,0 +1,31 @@
+      - name: 공개 논문과 승인 집계의 검토 입력 분리
+        id: inputs_ai
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m harness.recommend.result_review check-public
+          python -m pip install -q --require-hashes --only-binary=:all: --no-deps -r harness/recommend/requirements-paper.txt
+          python -m harness.recommend.result_preflight inputs
+      - uses: actions/upload-artifact@v4
+        id: paper_input
+        continue-on-error: ${{ env.RESULT_DEMO == 'true' }}
+        with:
+          name: public-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public.json
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        id: review_input
+        continue-on-error: ${{ env.RESULT_DEMO == 'true' }}
+        with:
+          name: result-input-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/request.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: 최종 PR 전 독립 AI 검토
+        id: independent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAPER_INPUT: ${{ steps.paper_input.outcome }}
+          REVIEW_INPUT: ${{ steps.review_input.outcome }}
+        run: python -m harness.recommend.result_preflight collect

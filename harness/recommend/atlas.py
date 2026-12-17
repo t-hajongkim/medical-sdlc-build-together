@@ -24,6 +24,31 @@ BOT = "github-actions[bot]"
 DEMO = Path(__file__).parents[2] / "data/demo/data-source.json"
 
 
+class IncompleteDive(ValueError):
+    """사람이 반영한 결과에 임시 소개만 남았습니다."""
+
+
+class ResultMismatch(ValueError):
+    """승인 계획과 결과의 연결을 확인하지 못했습니다."""
+
+
+def demo_checkout(root, read):
+    return (git("rev-parse", "HEAD:data/data-source.json") == DEMO_BLOB
+            and read(f"{root}/contents/data/data-source.json?ref=main").get("sha") == DEMO_BLOB)
+
+
+def unavailable(study):
+    study.update(status="결과 확인 필요", next="계획과 결과의 연결을 확인하지 못해 해당 연구의 수치를 표시하지 않습니다.")
+    study.pop("retry", None)
+
+
+def show_result(study, data):
+    if data.get("incomplete"):
+        study.update(status="해설 미완료", next="사람이 반영한 집계만 표시합니다. 논문 해설은 아직 없습니다.", result=data)
+    else:
+        study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.", result=data)
+
+
 def synthetic(path: Path) -> bool:
     return path.is_file() and probing.read(path) == probing.read(DEMO)
 
@@ -92,10 +117,15 @@ def collection(root, pulls=(), rows=()):
         return {"run": None, "message": "첫 수집 대기 · 구축 설정이 반영됐는지 확인하세요."}
     run = runs[0]
     info = {"run": run["id"], "message": "수집 진행 중 · 실행이 끝날 때까지 기다리세요."}
-    if not run["conclusion"]:
-        return info
     # progress가 조회한 동일 저장소 main PR과 실제 표시되는 후보를 실행 회차까지 대조한다.
     branch = f"research/candidates-{run['id']}-{run.get('run_attempt')}"
+    pending = next((p for p in pulls if p["head"]["ref"] == branch and p.get("state") == "open"
+                    and p["user"]["login"] == BOT), None)
+    if pending:
+        info["message"] = f"후보 PR #{pending['number']} 검토 대기 · 검사와 반영 여부를 확인하세요."
+        return info
+    if not run["conclusion"]:
+        return info
     merged = {p["number"] for p in pulls if p["head"]["ref"] == branch
               and p["merged_at"] and p["user"]["login"] == BOT}
     published = [row for row in rows if row["pr"] in merged]
@@ -151,8 +181,11 @@ def review_state(root: str, pr: dict, run: dict | None) -> str:
     if not branch or (branch[2] != str(run["id"]) and not review_retry(pr, run)):
         return missing
     attempt = f"actions/runs/{run['id']}/attempts/{run['run_attempt']}"
-    jobs = [j for page in pages(f"{root}/{attempt}/jobs?per_page=100") for j in page["jobs"]
-            if j["name"] == "result_review"]
+    all_jobs = [j for page in pages(f"{root}/{attempt}/jobs?per_page=100") for j in page["jobs"]]
+    jobs = [j for j in all_jobs if j["name"] == "result_review" and j["conclusion"] != "skipped"]
+    if not jobs and not review_retry(pr, run):
+        jobs = [j for j in all_jobs if j["name"] in ("run", "publish") and any(
+            step["name"] == "최종 PR 전 독립 AI 검토" and step["conclusion"] == "success" for step in j.get("steps", []))]
     if len(jobs) != 1:
         return missing
     job, = jobs
@@ -231,6 +264,8 @@ def stage(issue, prs, comments, run=None):
     for pr in prs:
         if pr["state"] == "open":
             if pr["head"]["ref"].startswith("research/result-"):
+                if pr.get("draft"):
+                    return "결과 준비 중", "논문 해설과 보고서, 최신 검사가 끝나면 결과 PR을 검토하세요."
                 return "결과 검토", "승인 대기 · 결과 PR의 해설, 집계와 AI 검토 여부를 확인하세요."
             if pr["head"]["ref"].startswith("research/plan-"):
                 return "계획 검토", "승인 대기 · 계획 PR의 근거와 범위를 확인하고 동의할 때만 반영하세요."
@@ -282,29 +317,40 @@ def git(*args):
     return subprocess.check_output(["git", *args], encoding="utf-8").strip()
 
 
-def result(number, pr, comments):
+def result(number, pr, comments, *, demo=False):
     sha = pr["merge_commit_sha"]
     base = f"research/analysis/{number}"
     names = ("plan", "probing", "analysis", "execution-result", "verification", "paper-dive")
     paths = [f"{base}/{name}.json" for name in names]
     if git("log", "--first-parent", "-1", "--format=%H", "--", paths[2]) != sha:
-        raise ValueError("현재 집계와 사람이 반영한 결과가 다릅니다.")
-    subprocess.run(["git", "diff", "--quiet", sha, "HEAD", "--", *paths], check=True)
+        raise ResultMismatch("현재 집계와 사람이 반영한 결과가 다릅니다.")
+    if git("diff", "--name-only", sha, "HEAD", "--", *paths):
+        raise ResultMismatch("반영 후 계획 또는 결과가 변경됐습니다.")
     docs = [json.loads(git("show", f"{sha}:{path}")) for path in paths]
     plan, probe, analysis, execution, checks, dive = docs
     for name, doc in zip(names, docs):
         if name != "probing":
             probing.check(doc, name)
             if doc.get("issue_number", number) != number:
-                raise ValueError("결과 Issue 불일치")
+                raise ResultMismatch("결과 Issue 불일치")
     if (not checks["passed"] or not all(c["passed"] for c in checks["checks"])
-            or checks["target_file"] != paths[2] or dive["generated_by"] != "ai-deep-dive"
+            or checks["target_file"] != paths[2] or dive["url"] != probe["answer"]["url"]):
+        raise ResultMismatch("반영된 코드 검사 또는 논문 근거를 확인하세요.")
+    incomplete = dive["generated_by"] == "placeholder"
+    if incomplete and not demo:
+        raise IncompleteDive("임시 소개는 결과로 게시할 수 없습니다.")
+    if ((not incomplete and dive["generated_by"] != "ai-deep-dive") or dive["issue_number"] != number
             or dive["url"] != probe["answer"]["url"] or validate_dive(dive)):
-        raise ValueError("반영된 코드 검사 또는 논문 근거를 확인하세요.")
-    if "overview5" in dive or "paper_results" in dive or "critique" in dive:
+        raise ValueError("반영된 논문 근거를 확인하세요.")
+    if not incomplete and ("overview5" in dive or "paper_results" in dive or "critique" in dive):
         validate_sections(dive)
-    _, paper = probing.select(plan["reference_paper"], dive["url"])
-    data = result_review.evidence(plan, paper, analysis, execution)
+    try:
+        _, paper = probing.select(plan["reference_paper"], dive["url"])
+        data = result_review.evidence(plan, paper, analysis, execution)
+    except ValueError as exc:
+        raise ResultMismatch("승인 논문 또는 집계 근거 불일치") from exc
+    if incomplete:
+        dive = {"url": paper["url"], "scope": "논문 해설 미완료", "sources": []}
     labels = plan["comparisons"][0]["values"]
     review = "AI 미검토 · 최신 집계와 일치하는 의견 없음"
     for c in reversed(comments):
@@ -321,7 +367,8 @@ def result(number, pr, comments):
     return clean({"title": paper["title"], "url": dive["url"], "authors": paper.get("authors") or [],
                   "venue": paper.get("venue"), "year": paper.get("year"), "scope": dive["scope"],
                   "sources": [{"label": s["label"], "url": s["url"]} for s in dive["sources"]],
-                  "sections": sections(dive), "critique": dive.get("critique"),
+                  "sections": [] if incomplete else sections(dive), "critique": dive.get("critique"),
+                  "incomplete": incomplete,
                   "model": data["model"], "runtime": plan["planned_model"]["runtime"],
                   "column": AXES[data["column"]], "unit": plan["record_unit"], "conditions": data["conditions"],
                   "counts": [row | {"label": labels[int(row["group"][1:]) - 1]} for row in data["counts"]],
@@ -330,12 +377,12 @@ def result(number, pr, comments):
                   "query": analysis["query_results"][0]["query_name"], "date": pr["merged_at"][:10]})
 
 
-def reviewed_result(root, number, pr):
+def reviewed_result(root, number, pr, *, demo=False):
     endpoint = f"{root}/pulls/{pr['number']}/reviews?per_page=100"
     comments = f"{root}/issues/{pr['number']}/comments?per_page=100"
     history = [c for path in (endpoint, comments) for group in pages(path) for c in group]
     history.sort(key=lambda c: c.get("submitted_at") or c.get("created_at", ""))
-    return result(number, pr, history)
+    return result(number, pr, history, demo=demo)
 
 
 def final_report(repo, pr_number, folder):
@@ -348,7 +395,14 @@ def final_report(repo, pr_number, folder):
     if demo_only and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") != DEMO_BLOB:
         raise ValueError("결과 반영 시점의 제공 데모를 확인하세요.")
     number = int(match[1])
-    data = reviewed_result(root, number, pr)
+    demo = demo_checkout(root, api) and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") == DEMO_BLOB
+    try:
+        data = reviewed_result(root, number, pr, demo=demo)
+    except ResultMismatch:
+        if not demo:
+            raise
+        print("::warning::계획과 결과가 일치하지 않아 이 연구의 다운로드를 생략했습니다.")
+        return None
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "index.html").write_text(render_final(number, data), encoding="utf-8")
     return number
@@ -512,10 +566,18 @@ def snapshot(repo):
             if p["number"] in study["prs"] and p["merged_at"] and p["head"]["ref"].startswith("research/result-"):
                 pr = api(f"{root}/pulls/{p['number']}")
                 if approved(pr, repo, n):
-                    data = reviewed_result(root, n, pr)
+                    try:
+                        verified_demo = (demo and demo_checkout(root, api)
+                                         and git("rev-parse", f"{pr['merge_commit_sha']}:data/data-source.json") == DEMO_BLOB)
+                        data = reviewed_result(root, n, pr, demo=verified_demo)
+                    except ResultMismatch:
+                        if not verified_demo:
+                            raise
+                        unavailable(study)
+                        break
                     if study.get("aiReview") != "AI 검토 완료":
                         data["review"] = study.get("aiReview", "AI 미검토")
-                    study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.", result=data)
+                    show_result(study, data)
                 break
     if demo:
         add_readings(studies, history)
@@ -543,7 +605,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "final":
         number = final_report(os.environ["GITHUB_REPOSITORY"], int(os.environ["PR_NUM"]), Path(sys.argv[2]))
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            print(f"number={number}", file=out)
+            print(f"number={number or ''}", file=out)
         sys.exit(0)
     folder = Path(sys.argv[1])
     if not check_repository("repos/" + os.environ["GITHUB_REPOSITORY"], api):

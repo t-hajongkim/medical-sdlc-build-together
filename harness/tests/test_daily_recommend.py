@@ -387,7 +387,8 @@ def test_daily_scaffold(tmp_path, cron):
     cfg = tmp_path / "config.json"
     cfg.write_text(json.dumps({} if cron.startswith("0 ") else {"collect_schedule": cron}))
     generated = scaffold_workflows(cfg, root=tmp_path)
-    assert len(generated) == 6 and ".github/workflows/research-atlas.yml" in generated
+    assert len(generated) == 7
+    assert {".github/workflows/research-atlas.yml", ".github/workflows/research-atlas-pr.yml"} <= set(generated)
     wf = yaml.safe_load((tmp_path / ".github/workflows/research-collect.yml").read_text(encoding="utf8"))
     triggers = wf.get("on") or wf[True]
     assert triggers["schedule"] == [{"cron": cron}]
@@ -528,21 +529,23 @@ def test_workflow_local_branches(tmp_path, scenario):
     calls = (tmp_path / "calls").read_text(encoding="utf-8")
     assert (proc.returncode != 0) == (scenario in {"pr-denied", "ci-held"}), proc.stderr
     env = (tmp_path / "env").read_text(encoding="utf-8")
+    refresh = "workflow run research-atlas.yml --ref main"
+    assert calls.count(refresh) == (0 if scenario == "pr-denied" else 1)
     if scenario == "pr-denied":
         assert "PR 생성 권한 없음" in env and "pr merge" not in calls
         return
     gate = "harness.recommend.candidate_ci 1 research/candidates-11-1 abc123"
-    assert calls.index("pr create") < calls.index(gate)
+    assert calls.index("pr create") < calls.index(refresh) < calls.index(gate)
     if scenario in ("manual", "race"):
         assert ("pr merge" in calls) == (scenario == "race")
-        assert "workflow run" not in calls and "pr comment" not in calls
+        assert calls.count("workflow run") == 1 and "pr comment" not in calls
         assert "이미 반영" in env and not (tmp_path / "output").exists()
         return
     assert "pr comment" in calls
     if scenario == "approval":
         assert "pr merge" not in calls and "Approve workflows to run" in calls
         assert "receipt=candidate-1-1-abc123-71-72" in (tmp_path / "output").read_text()
-        assert "workflow run" not in calls
+        assert calls.count("workflow run") == 1
         return
     if scenario == "ci-held":
         assert "pr merge" not in calls and "자동 반영 보류" in calls

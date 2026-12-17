@@ -78,6 +78,12 @@ run-name: >-
                          """          python -m harness.recommend.result_review check-public
           python -m harness.recommend.result_gate publish
           echo 'PUBLISHING=true' >> "$GITHUB_ENV" """.rstrip())
+    marker = "      - name: STEP 06 비공개 오프라인"
+    preflight = Path(__file__).with_name("result-preflight.yml.in").read_text(encoding="utf-8")
+    text = _replace_once(text, marker, preflight.rstrip() + "\n" + marker)
+    start = text.index("          if [ -f .github/workflows/research-deep-dive.lock.yml ]; then")
+    end = text.index("      - name: 실패 안내 댓글", start)
+    text = text[:start] + text[end:]
     start = text.index('          git switch -c "$BRANCH"')
     end = text.index('          PR_URL="$(gh pr create', start)
     text = (text[:start] + """          REMOTE="$(git ls-remote --heads origin "refs/heads/$BRANCH")"
@@ -87,6 +93,20 @@ run-name: >-
             git branch "$BRANCH" FETCH_HEAD
           else
 """ + indent(text[start:end], "  ") + "          fi\n" + text[end:])
+    start = text.index('          PR_URL="$(gh pr create')
+    end = text.index('          PR_NUM="${PR_URL##*/}"', start)
+    text = text[:start] + """          export RESULT_SHA="$(git rev-parse "refs/heads/$BRANCH")"
+          python -m harness.recommend.result_preflight assemble
+          python -m harness.recommend.result_gate publish
+          if ! """ + text[start:end].strip() + """ || [ -z "$PR_URL" ]; then
+            PR_URL="$(gh pr list --base main --head "$BRANCH" --state open --json url,headRefOid,isCrossRepository,author \\
+              --jq '[.[] | select(.isCrossRepository == false and (.author.login == "app/github-actions" or .author.login == "github-actions[bot]") and .headRefOid == "'"$RESULT_SHA"'")] | if length == 1 then .[0].url else empty end')"
+            if [ -z "$PR_URL" ]; then
+              echo "::error::결과 PR 생성 여부를 확인하지 못했습니다. $BRANCH 의 기존 PR과 Settings → Actions → General → Allow GitHub Actions to create and approve pull requests 정책을 확인하세요."
+              exit 1
+            fi
+          fi
+""" + text[end:]
     text = _replace_once(text, '          git add "research/analysis/${ISSUE_NUM}"',
                          '          git add "research/analysis/${ISSUE_NUM}/"{analysis,execution-result,verification,paper-dive}.json')
     text = _replace_once(text, "STEP 06 비공개 오프라인", "STEP 06 오프라인")
@@ -105,6 +125,10 @@ run-name: >-
       pr_number: ${{ steps.report.outputs.pr_number }}
       result_sha: ${{ steps.report.outputs.result_sha }}
     needs: resolve""")
+    marker = '          PR_NUM="${PR_URL##*/}"'
+    text = _replace_once(text, marker, marker + '\n          gh workflow run research-atlas.yml --ref main || '
+                         'echo "::warning::결과 PR 생성 직후 Atlas 갱신 요청 실패. 실행 종료 시 다시 갱신합니다."\n'
+                         '          PR_NUM="$PR_NUM" python -m harness.recommend.result_preflight attach')
     marker = '          gh issue comment "$ISSUE_NUM" --body-file "$RUNNER_TEMP/comment.md"'
     text = _replace_once(text, marker, """          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
           echo "result_sha=$(git rev-parse "refs/heads/$BRANCH")" >> "$GITHUB_OUTPUT"
@@ -178,7 +202,7 @@ def standard_run(config: dict) -> str:
 
 
 def _result_jobs(text: str, demo: bool) -> str:
-    end = '          PY\n      - name: STEP 06'
+    end = '          PY\n      - name: 공개 논문과 승인 집계의 검토 입력 분리'
     text = _replace_once(text, end, """          if not verif["passed"]:
               if id_hits:
                   fail("PRIVACY: verification.json")
@@ -232,8 +256,6 @@ def _result_jobs(text: str, demo: bool) -> str:
           if [ "${{ steps.report.outcome }}" = failure ]; then STAGE="공개 근거 확인 및 결과 PR 게시"; fi
 """ + failure
         review = review.replace("needs: [resolve, run]", "needs: [resolve, run, publish]")
-        review = _replace_once(review, "needs.run.result == 'success'", "needs.run.result == 'success' && "
-                               "(needs.publish.result == 'success' || needs.publish.result == 'skipped')")
         for field in ("pr_number", "result_sha"):
             review = review.replace(f"needs.run.outputs.{field}", f"(needs.publish.outputs.{field} || needs.run.outputs.{field})")
     return text + "\n\n  result_review:\n" + review
@@ -299,9 +321,9 @@ def scaffold_workflows(config_path: str | Path, *, root: str | Path = ".") -> li
     template = Path(__file__).with_name("research-collect.yml.in").read_text(encoding="utf-8")
     created = base_scaffold(config_path, root=root)
     workflow = Path(root) / ".github/workflows/research-collect.yml"
-    atlas = workflow.with_name("research-atlas.yml")
-    atlas.write_bytes(Path(__file__).with_name("research-atlas.yml.in").read_bytes())
-    created.append(".github/workflows/research-atlas.yml")
+    for name in ("research-atlas.yml", "research-atlas-pr.yml"):
+        workflow.with_name(name).write_bytes(Path(__file__).with_name(name + ".in").read_bytes())
+        created.append(f".github/workflows/{name}")
     workflow.write_text(template.replace("__SCHEDULE__", _collect_schedule(config)), encoding="utf-8")
     plan = Path(__file__).with_name("research-plan.yml.in").read_text(encoding="utf-8")
     wait = Path(__file__).with_name("wait-child.sh").read_text(encoding="utf-8").strip()
