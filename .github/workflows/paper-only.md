@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       plan_run:
-        description: "논문 선택 실행 번호"
+        description: "논문 선택 또는 본 분석 실행 번호"
         required: true
         type: string
       attempt:
@@ -61,7 +61,7 @@ steps:
         test "$(gh api "$repo/contents/data/data-source.json?ref=main" --jq .sha)" = f99e64ed2e2b1e31558310d310030af3a7cb6ecf
       fi
       test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAN_RUN" \
-        --jq ".path == \".github/workflows/research-plan.yml\" and .head_branch == \"main\" and .status == \"in_progress\" and .run_attempt == $ATTEMPT")" = true
+        --jq "(.path == \".github/workflows/research-plan.yml\" or .path == \".github/workflows/research-run.yml\") and .head_branch == \"main\" and .status == \"in_progress\" and .run_attempt == $ATTEMPT")" = true
   - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
     with:
       github-token: ${{ github.token }}

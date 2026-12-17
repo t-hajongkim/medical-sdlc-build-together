@@ -12,6 +12,97 @@ from harness.core.pr_report import result_pr_body
 from harness.recommend.scaffold import scaffold_workflows
 
 
+@pytest.mark.skipif(not shutil.which("bash"), reason="실행 틀은 Bash 사용")
+@pytest.mark.parametrize("case", ["success", "lost", "absent"])
+def test_single_result_creation(tmp_path, case):
+    config = tmp_path / "config.json"
+    config.write_text("{}")
+    scaffold_workflows(config, root=tmp_path)
+    steps = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_bytes())["jobs"]["run"]["steps"]
+    script, = [s["run"] for s in steps if s.get("id") == "report"]
+    command = script[script.index("if ! PR_URL="):script.index('PR_NUM="${PR_URL')]
+    stub = """
+    set -e
+    gh() {
+      echo "$1 $2" >&2
+      if [ "$2" = create ]; then [ "$1_CASE" = success ] || return 1; fi
+      if [ "$1_CASE" != absent ]; then echo https://github.com/o/r/pull/7; fi
+    }
+    """.replace("$1_CASE", case)
+    result = subprocess.run([shutil.which("bash"), "-c", stub + command + 'echo "$PR_URL"'], capture_output=True)
+    assert result.stderr.count(b"pr create") == 1
+    assert result.stderr.count(b"pr list") == int(case != "success")
+    assert (result.returncode == 0) == (case != "absent")
+    assert (b"/pull/7" in result.stdout) == (case != "absent")
+
+
+@pytest.mark.parametrize("first", ["paper-only.lock.yml", "result-review.lock.yml"])
+@pytest.mark.parametrize("job", ["run", "publish"])
+def test_generated_result_waits_for_both(tmp_path, monkeypatch, first, job):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from harness.recommend import result_preflight as pre
+    from harness.recommend.scaffold import standard_run
+
+    steps = yaml.safe_load(standard_run({"query_name": "demo_cohort_by_age"}))["jobs"][job]["steps"]
+    ready, release = Event(), Event()
+    events = []
+
+    def receive(root, mode, temp):
+        if mode != first:
+            assert release.wait(5)
+        events.append(mode)
+        ready.set()
+        return {}
+
+    def execute():
+        for step in steps:
+            script = step.get("run", "")
+            if "result_preflight collect" in script:
+                pre.collect("repos/o/r", tmp_path, tmp_path)
+            events.extend(["create"] * script.count("gh pr create"))
+
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    monkeypatch.setattr(pre, "receive", receive)
+    monkeypatch.setattr(pre, "request", lambda base: {})
+    monkeypatch.setattr(pre, "apply_paper", lambda *args: events.append("validated paper"))
+    monkeypatch.setattr(review, "render", lambda *args: events.append("validated review"))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(execute)
+        assert ready.wait(5)
+        assert events[0] == first and "create" not in events and not pending.done()
+        release.set()
+        pending.result(timeout=5)
+    assert events[-1] == "create" and events.count("create") == 1
+    assert set(events[:-1]) == {"paper-only.lock.yml", "result-review.lock.yml", "validated review", "validated paper"}
+
+
+@pytest.mark.parametrize("demo", [True, False])
+def test_parallel_preflight_failure_is_demo_only(tmp_path, monkeypatch, demo):
+    from threading import Barrier
+    from harness.recommend import result_preflight as pre
+
+    barrier = Barrier(2, timeout=5)
+    monkeypatch.setenv("RESULT_DEMO", str(demo).lower())
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+
+    def receive(root, workflow, temp):
+        barrier.wait()
+        if workflow.startswith("paper"):
+            raise TimeoutError
+        return {"answer": "checked"}
+
+    monkeypatch.setattr(pre, "receive", receive)
+    monkeypatch.setattr(pre, "request", lambda base: {})
+    monkeypatch.setattr(review, "render", lambda *args: "review")
+    if demo:
+        pre.collect("repos/o/r", tmp_path, tmp_path)
+        assert review.read(tmp_path / "checked-review.json") == {"answer": "checked"}
+    else:
+        with pytest.raises(TimeoutError):
+            pre.collect("repos/o/r", tmp_path, tmp_path)
+
+
 def test_generated_privacy_scan_only_trusts_recomputed_basis(tmp_path, monkeypatch):
     from harness.recommend import result_gate as gate
     from harness.recommend.scaffold import standard_run
@@ -104,7 +195,9 @@ def test_public_resume_revalidates_same_run_only(tmp_path, monkeypatch):
         with pytest.raises(ValueError):
             gate.pack(base)
     jobs = yaml.safe_load(standard_run(cfg))["jobs"]
-    assert "fetch-data" not in str(jobs["publish"]) and "upload-artifact" not in str(jobs["publish"])
+    assert "fetch-data" not in str(jobs["publish"])
+    assert [s["with"]["path"] for s in jobs["publish"]["steps"] if "upload-artifact" in s.get("uses", "")] == [
+        "${{ runner.temp }}/public.json", "${{ runner.temp }}/request.json"]
     assert "probing verify" in str(jobs["publish"]) and "result_gate restore" in str(jobs["publish"])
     assert "result_review check-public" in str(jobs["publish"])
     assert "자동으로 한 번 다시 시도" not in str(jobs)

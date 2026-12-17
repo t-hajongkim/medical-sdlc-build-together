@@ -117,16 +117,18 @@ function analysis(r,total,model){
 function report(i){
   if(!done.length)return box('반영된 결과 없음','사람이 결과 검토 요청을 반영한 뒤 볼 수 있습니다.');
   const r=done[$('study').value].result;
+  const pendingDive=r.incomplete?box('논문 해설 미완료','사람이 반영한 집계는 볼 수 있습니다. 논문 해설과 비교는 아직 제공하지 않습니다.'):'';
+  if(pendingDive&&(i===1||i===4))return pendingDive+button('집계 보기 →',3);
   if(i===1)return deep(r);
   const total=r.counts.reduce((n,x)=>n+x.n_records,0);
   const model={none:'집계만',ZeroR:'ZeroR 기준선',custom:'지참 모델'}[r.model]??r.model;
-  const heading=`<div class="row"><h1>${esc(r.title)}</h1><span class="status">결과 반영 완료</span></div>
+  const heading=`<div class="row"><h1>${esc(r.title)}</h1><span class="status">${r.incomplete?'집계 반영 · 해설 미완료':'결과 반영 완료'}</span></div>
     <p class="muted">${esc(r.date)}　 /　 ${esc(r.column)}　 /　 ${esc(model)}　 /　 ${tabs[i]}</p>`;
   const sample=`${total}건 (${r.unit})`;
   const ours=r.counts.map(x=>`${x.label}: ${x.n_records}건`).join(', ');
   if(i===0)return heading+`<div class="grid">${box('우리 연구',line('분석 대상',sample)+line(r.column,ours)+button('근거표 보기 →',3))}
     ${box('해석 범위',lines(r.limits)+button('검증과 한계 →',5),'finding')}</div>`+
-    box('선택 논문 요약',lines(r.sections[0][1])+source(r)+button('딥리서치 읽기 →',1));
+    (pendingDive||box('선택 논문 요약',lines(r.sections[0][1])+source(r)+button('딥리서치 읽기 →',1)));
   if(i===2)return heading+box('승인된 분석 구조',flow([r.unit,`${r.column}별 집계 / ${model}`,r.model==='none'||data.public?'그룹별 건수':'그룹별 건수와 모델 평가']))+
     box('모델과 실행 환경',lines(r.model==='none'?['모델을 사용하지 않아 예측이나 성능 평가는 없습니다.']:
       [r.model==='DenseNet121'?'정면 흉부 X선을 224×224로 변환해 18개 소견별 점수를 평균합니다. 진단 확률이 아닙니다.':

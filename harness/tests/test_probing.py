@@ -384,6 +384,27 @@ def dive(study):
          "overview5": _ai_dive()["overview5"], "paper_results": "결과 미확인"})
 
 
+def test_result_paper_before_pr_uses_only_selected_evidence(study):
+    from harness.core.paper_dive import write_placeholder
+    from harness.recommend import result_preflight
+
+    base = study / "research/analysis/8"
+    save(base / "plan.json", {"issue_number": 8, "reference_paper": PAPER["id"]})
+    history, _ = probing.select(PAPER["id"], PAPER["url"])
+    path = write_placeholder(base, rec_root=history.parent)
+    public = paper_only.selection(ISSUE)
+    save(study / "public.json", public | {"source": paper_only.abstract_only(public)})
+    dive(study)
+    response = probing.read(study / "answer/paper.json")
+    with pytest.raises(ValueError):
+        result_preflight.apply_paper(base, study, response | {"id": "pubmed:456"})
+    assert probing.read(path)["generated_by"] == "placeholder"
+    result_preflight.apply_paper(base, study, response)
+    final = probing.read(path)
+    assert final["generated_by"] == "ai-deep-dive" and final["critique"] == response["critique"]
+    assert final["url"] == public["url"] and final["issue_number"] == 8
+
+
 def test_probe_requires_matching_dive_and_unchanged_request(study, monkeypatch):
     save(study / "issue.json", ISSUE)
     monkeypatch.setenv("RUNNER_TEMP", str(study))

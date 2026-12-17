@@ -24,7 +24,7 @@
 
 ### 본 분석을 직접 시작하는 화면
 
-![GitHub Research run 실행 창. 위쪽은 main, review_pr은 빈칸, issue_number는 예시 7이며 실행 요청 오류가 표시된 상태](docs/images/research-run-dispatch.png)
+![GitHub Research run 실행 창. 위쪽은 main, review_pr은 빈칸, issue_number는 예시 7이며 실행 요청 오류가 표시된 상태](site/img/research-run-dispatch.png)
 
 - **Actions → Research run → Run workflow**를 엽니다. `Use workflow from`은 `main`을 선택합니다.
 - 첫 번째 칸 **독립 AI 검토만 재시도할 결과 PR 번호**(`review_pr`)는 비워 둡니다. 여기에 번호를 넣으면 본 분석이 아니라 검토만 요청합니다.

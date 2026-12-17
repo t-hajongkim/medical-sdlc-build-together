@@ -2,9 +2,8 @@
     needs: [resolve, run]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.review_pr != '' &&
-        needs.resolve.result == 'skipped' && needs.run.result == 'skipped') ||
-       (needs.run.result == 'success' && needs.run.outputs.pr_number != ''))
+      github.event_name == 'workflow_dispatch' && inputs.review_pr != '' &&
+      needs.resolve.result == 'skipped' && needs.run.result == 'skipped'
     concurrency:
       group: result-review-${{ inputs.review_pr || needs.run.outputs.pr_number }}
       cancel-in-progress: false

@@ -24,6 +24,7 @@
           GH_TOKEN: ${{ github.token }}
         run: python -m harness.recommend.atlas final "$RUNNER_TEMP/final"
       - uses: actions/upload-artifact@v4
+        if: steps.result.outputs.number != ''
         id: download
         with:
           name: research-report-${{ steps.result.outputs.number }}
@@ -32,6 +33,7 @@
           retention-days: 7
           overwrite: true
       - name: 원 Issue에 최종 결과 안내
+        if: steps.result.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUM: ${{ steps.result.outputs.number }}
