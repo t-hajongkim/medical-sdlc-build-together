@@ -253,13 +253,13 @@ flowchart LR
 
 1. 내 Public 복사본의 **Settings → Pages**를 엽니다.
 2. **Build and deployment → Source**에서 **GitHub Actions**를 선택합니다. 브랜치나 별도 사이트 템플릿은 선택하지 마세요.
-3. 이미 선택되어 있으면 그대로 두세요. 메뉴를 변경할 권한이 없다면 저장소 관리자에게 요청하세요. 첫 웹 링크는 [결과 PR 검토와 반영 후](instructions-run.md#web-results) 배포가 성공하면 원 Issue에 표시됩니다.
+3. 이미 선택되어 있으면 그대로 두세요. 아래에 보이는 **Configure**는 누르지 않습니다. 메뉴를 변경할 권한이 없다면 저장소 관리자에게 요청하세요. 첫 후보 반영 후 게시가 성공하면 [논문 추천함](instructions-run.md#inbox)에 Research Atlas 링크가 나타납니다. 이미 수집이 끝났다면 **Actions → Research atlas → Run workflow → main**에서 게시만 다시 실행하세요.
 
 [![Settings에서 Pages의 Source를 GitHub Actions로 선택](site/pages-check.svg)](site/pages-check.svg)
 
 > Public 실행은 `main`의 데이터 설명서가 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영되어야 합니다. 사람의 계획 승인과 결과 검토는 그대로 필요합니다.
 >
-> 실행 권한이 있는 경우 **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → 이 논문으로 분석 요청**에서 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
+> 실행 권한이 있는 경우 **Merge 후에는 추가 채팅 없이** 구축 PR 댓글에서 첫 추천을 확인하세요. 설정이 `main`에 반영되면 **Actions → Research collect**가 시작됩니다. 후보가 반영되면 **Issues → 논문 추천함 → Research Atlas에서 논문 탐색 → 이 논문으로 분석 요청**을 눌러 별도 Issue를 제출하세요. 임상 질문은 비워도 됩니다. 사전 조사를 통과한 뒤 공개 논문 해설을 확인하고 계획 PR을 엽니다. 본 분석은 사람이 계획을 반영한 뒤에만 시작됩니다. [Part 2. Run Pipeline 실습 안내](instructions-run.md)
 
 ---
 

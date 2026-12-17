@@ -108,6 +108,14 @@ def test_sync_reuses_closed_issue_and_history(monkeypatch, capsys, tmp_path):
     inbox.sync()
     assert issues[-1]["body"] == body and len(comments) == 3
     assert "2026-12-15" in comments[-1]["body"]
+    inbox.sync("https://o.github.io/r/")
+    published = issues[-1]["body"]
+    assert "https://o.github.io/r/#papers" in published and "요청 가능 2편" in published
+    assert "paper-analysis.yml" not in published
+    inbox.sync()
+    assert issues[-1]["body"] == published and len(comments) == 3
+    inbox.sync(failed=True)
+    assert "웹 게시 미완료" in issues[-1]["body"] and "paper-analysis.yml" in issues[-1]["body"]
 
 
 def test_pin_denied_never_unpins_another_issue(monkeypatch):

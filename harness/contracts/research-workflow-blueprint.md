@@ -75,8 +75,8 @@ Build Together 단계에서 `medical-sdlc-builder`가 실제 연구 실행 틀(R
 ## 5. `.github/workflows/research-report.yml` (AI 딥리서치 뒤 PR 본문과 대시보드 재생성)
 - `workflow_dispatch`는 `issue_number`, 선택 `pr_number`, 선택 `branch`를 받아 `paper-dive check`와 `bundle` 검사 후 결과 PR을 갱신한다. 이때는 다운로드를 제공하지 않는다.
 - `main`에 사람이 결과 PR을 반영하면 별도 `final` 작업이 해당 연구의 근거와 반영 기록을 확인한다. `actions/upload-artifact@v4`로 `research-report-<이슈 번호>`에 `index.html` 하나만 7일간 저장하고 원 Issue에 안내한다. Pages 작업이나 추천함 조회에 의존하지 않는다.
-- `research-report.yml`의 Public 데모 경로는 데이터 선택, 요약표, 계획과 결과의 반영을 확인하고 공개 집계만 연구별로 다시 만든다. GitHub Actions Pages 배포 성공 후 원 Issue에 연구별 링크를 알린다.
-- `research-atlas.yml`은 접근 제한이 확인된 Private 제공 데모 실습에만 추천과 진행 상태, 승인 결과를 웹으로 표시한다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
+- `research-atlas.yml`은 개인 Public 제공 데모에서 데이터 선택과 요약표 반영을 확인하고 첫 후보 반영부터 공개 논문과 정해진 진행 상태를 표시한다. 계획과 결과의 반영을 확인한 뒤에만 연구별 공개 집계를 같은 사이트에 추가한다. GitHub Actions Pages 배포 성공 후 추천함과 원 Issue에 링크를 알린다.
+- Private 웹 게시에는 제공 데모 전용 이력과 접근 제한이 필요하다. Pages 배포용 임시 묶음은 결과 파일로 안내하지 않는다.
 
 ## 6. `.github/workflows/research-deep-dive.md` (고정 파일, gh-aw 소스 -> `.lock.yml`)
 - Build 때 만들지 않고 템플릿에 들어 있다. 고치면 `gh aw compile research-deep-dive --strict`로 `.lock.yml`을 다시 만든다. 실행할 때는 조립된 `research-report.yml`이 필요하다.

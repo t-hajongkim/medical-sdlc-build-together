@@ -15,7 +15,7 @@
   <text class="act" x="259" y="104">내가 확인하고 누를 것</text>
   <text class="auto" x="676" y="104">자동으로 이어지는 일</text>
   <text x="30" y="170">1　논문 추천함</text>
-  <text class="act" x="259" y="170">이 논문으로 분석 요청 → 제출</text>
+  <text class="act" x="259" y="170">Atlas에서 선택 → Issue 제출</text>
   <text x="676" y="170">사전 조사 후 계획 또는 보류 안내</text>
   <text x="30" y="246">2　연구 계획</text>
   <text class="act" x="259" y="246">범위와 한계 확인 → 계획 반영</text>

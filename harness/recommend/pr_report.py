@@ -11,13 +11,16 @@ def _plain(value: str) -> str:
     return re.sub(r"([\\`*_\[\]#|])", r"\\\1", text)
 
 
-def render(doc: dict, repo: str) -> str:
+def render(doc: dict, repo: str, *, candidate_pr: bool = False) -> str:
     lines = [f"## 논문 후보 {len(doc['candidates'])}편 · {_plain(doc.get('specialty', ''))}",
              "공개 메타데이터와 초록 기준입니다. 원문 검증이나 선택 후 딥리서치를 대신하지 않습니다.",
              "임상 질문은 비워 두셔도 됩니다. 자유롭게 적어 주신 질문은 사전 조사에서 참고합니다. "
              "실제 분석 계획은 승인된 범위로 제안합니다. 선택이 필요한 경우 해당 단계를 보류하고 요청 Issue에서 안내합니다.",
              *doc["warnings"]]
-    if any((item.get("abstract") or "").strip() for item in doc["candidates"]):
+    if candidate_pr:
+        lines.append(f"반영 후 [논문 추천함]({repo}/issues?q=is%3Aissue+in%3Atitle+논문+추천함)에서 "
+                     "Research Atlas를 열거나 추천함의 요청 링크를 사용하세요. 이 PR은 연구 승인이 아닙니다.")
+    elif any((item.get("abstract") or "").strip() for item in doc["candidates"]):
         lines.append("‘이 논문을 우리 데이터로 분석해줘’라면 공개 초록이 있는 논문의 요청 링크에서 Issue를 제출하세요. "
                      "계획 PR을 직접 반영해야 본 분석이 시작됩니다.")
     if request := doc.get("review_request"):
@@ -49,7 +52,7 @@ def render(doc: dict, repo: str) -> str:
             lines.extend(f"- {label}: {_plain(review[k])}" for k, label in FIELDS.items() if k != "question")
         else:
             lines.append(_plain((item.get("abstract") or "초록 없음")[:300]))
-        if missing:
+        if missing or candidate_pr:
             continue
         params = {"template": "paper-analysis.yml", "title": f"[논문 분석 요청] {cid}",
                   "candidate_id": cid, "target_paper": item["url"]}

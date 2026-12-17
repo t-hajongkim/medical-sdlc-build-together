@@ -110,7 +110,7 @@ function analysis(r,total,model){
   const record=box('연구 기록',line('선택한 논문',r.title)+button('딥리서치 읽기 →',1)+line('분석 방식',model));
   return metrics(summary)+`<div class="grid">${chart}${finding}${evidence}${record}</div>`+
     (values.length?box(r.model==='DenseNet121'?'소견별 평균 점수 (0~1, 진단 확률 아님)':'고정 모델 평가',table(['그룹','표본 수','지표','값'],values)+'<small>execution-result.json　/　기록 구성비와 예측 성능은 다른 지표입니다.</small>'):
-      r.model==='none'?'':box('모델 평가','확인된 평가 지표가 없습니다.'));
+      r.model==='none'?'':box('모델 평가',data.public?'웹에서는 영상 분포만 표시합니다. 모델 평가는 결과 PR을 확인하세요.':'확인된 평가 지표가 없습니다.'));
 }
 
 function report(i){
@@ -126,7 +126,7 @@ function report(i){
   if(i===0)return heading+`<div class="grid">${box('우리 연구',line('분석 대상',sample)+line(r.column,ours)+button('근거표 보기 →',3))}
     ${box('해석 범위',lines(r.limits)+button('검증과 한계 →',5),'finding')}</div>`+
     box('선택 논문 요약',lines(r.sections[0][1])+source(r)+button('딥리서치 읽기 →',1));
-  if(i===2)return heading+box('승인된 분석 구조',flow([r.unit,`${r.column}별 집계 / ${model}`,r.model==='none'?'그룹별 건수':'그룹별 건수와 모델 평가']))+
+  if(i===2)return heading+box('승인된 분석 구조',flow([r.unit,`${r.column}별 집계 / ${model}`,r.model==='none'||data.public?'그룹별 건수':'그룹별 건수와 모델 평가']))+
     box('모델과 실행 환경',lines(r.model==='none'?['모델을 사용하지 않아 예측이나 성능 평가는 없습니다.']:
       [r.model==='DenseNet121'?'정면 흉부 X선을 224×224로 변환해 18개 소견별 점수를 평균합니다. 진단 확률이 아닙니다.':
         r.model==='ZeroR'?'가장 흔한 결과만 예측합니다. 영상 판독이나 논문 모델 재현이 아닙니다.':'지참 모델의 내부 구조는 승인 집계에서 확인할 수 없습니다.',`실행 환경: ${r.runtime}`])+button('우리 데이터 분석 →',3));
@@ -183,6 +183,6 @@ document.addEventListener('click',event=>{
 </script>
 <script>
 __PORTAL__
-show(portal?-1:0);
+show(portal?portal.start():0);
 </script>
 </html>

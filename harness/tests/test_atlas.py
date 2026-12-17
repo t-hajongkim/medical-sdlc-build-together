@@ -144,6 +144,17 @@ def test_collection_status_from_actual_steps(monkeypatch, step, status, expected
     assert info["run"] == 51 and expected in info["message"]
 
 
+def test_atlas_preserves_daily_history_and_deduplicates_sources():
+    history = sample()
+    extra = dict(history[0][2]["candidates"][0], id="pubmed:99", title="New study",
+                 url="https://pubmed.ncbi.nlm.nih.gov/99/", authors=["Kim"], abstract="")
+    rows = atlas.candidates(history + [(7, "2026-12-17", {"candidates": [extra, extra]})],
+                            "https://github.com/o/r")
+    assert len(rows) == 21 and rows[0]["authors"] == ["Kim"]
+    assert not rows[0]["request"] and rows[0]["intro"] == "공개 초록 없음"
+    assert len({r["id"] for r in rows}) == 21
+
+
 def test_workflow_and_standalone_dashboard(tmp_path):
     cfg = tmp_path / "config.json"
     cfg.write_text("{}")
@@ -151,21 +162,23 @@ def test_workflow_and_standalone_dashboard(tmp_path):
     wf = yaml.safe_load((tmp_path / ".github/workflows/research-atlas.yml").read_bytes())
     assert "workflow_run" in wf[True] and set(wf["permissions"].values()) == {"read"}
     assert "pull_request_target" not in wf[True]
-    assert wf["jobs"]["deploy"]["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    assert wf["jobs"]["deploy"]["permissions"] == {
+        "contents": "read", "pull-requests": "read", "pages": "write", "id-token": "write"}
     assert "restricted" in wf["jobs"]["deploy"]["if"]
     assert "actions/upload-artifact@" not in str(wf)
     report = yaml.safe_load((tmp_path / ".github/workflows/research-report.yml").read_bytes())
     assert "pull_request" in report[True] and "merged" in report["jobs"]["final"]["if"]
     assert "github.event.repository.private" not in report["jobs"]["final"]["if"]
-    assert "github.event.repository.private" in wf["jobs"]["snapshot"]["if"]
+    assert {"Candidate CI resume", "Research collect"} <= set(wf[True]["workflow_run"]["workflows"])
+    assert "research/recommended/**" in wf[True]["push"]["paths"]
     assert "upload-artifact" not in str(report["jobs"]["rebuild"])
     upload, = [s for s in report["jobs"]["final"]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"] == "${{ runner.temp }}/final/index.html"
-    public = report["jobs"]["public_site"]
-    assert "!github.event.repository.private" in public["if"] and "merged" in public["if"]
-    assert "upload-pages-artifact" in str(public) and "pages: write" not in str(public)
-    assert report["jobs"]["publish"]["needs"] == "public_site"
-    assert report["jobs"]["notify"]["needs"] == ["public_site", "publish"]
+    assert "deploy-pages" not in str(report) and "upload-pages-artifact" not in str(report)
+    assert "public" in wf["jobs"]["deploy"]["if"]
+    assert wf["jobs"]["notify"]["needs"] == ["snapshot", "deploy"]
+    assert "page_url" in str(wf["jobs"]["notify"])
+    assert wf["jobs"]["snapshot"]["permissions"]["pages"] == "read"
     run = yaml.safe_load((tmp_path / ".github/workflows/research-run.yml").read_bytes())
     assert "upload-artifact" not in str(run["jobs"]["run"])
     assert "result-input-" in str(run["jobs"]["result_review"])
@@ -285,7 +298,7 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
     profile = atlas.git("rev-parse", "HEAD")
     repo = "example/demo"
     root = "repos/" + repo
-    info = {root: {"private": False, "visibility": "public", "has_pages": True},
+    info = {root: {"private": False, "visibility": "public", "has_pages": True, "owner": {"type": "User"}},
             root + "/pages": {"public": True, "build_type": "workflow"},
             root + "/contents/data/data-source.json?ref=main": {"sha": DEMO_BLOB}}
     for i, (sha, branch) in enumerate(((source, "gate0/demo-1"), (profile, "profile/data-profile")), 1):
@@ -303,6 +316,46 @@ def test_public_pages_needs_both_approval_records(tmp_path, monkeypatch):
             public_site.verify_demo(repo)
 
 
+def test_only_confirmed_deployment_notifies_once(monkeypatch):
+    from harness.recommend import public_site
+
+    site = "https://example.github.io/demo/"
+    monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
+    monkeypatch.setattr(public_site, "api", lambda path: {"html_url": site})
+    notices, comments = [], []
+    monkeypatch.setattr(atlas.inbox, "sync", notices.append)
+    monkeypatch.setattr(atlas.inbox, "listing", lambda path: comments)
+    monkeypatch.setattr(atlas.inbox, "write", lambda method, path, **fields: comments.append(fields))
+    with pytest.raises(ValueError):
+        public_site.notify("example/demo", "https://example.github.io/other/", [8])
+    assert not notices and not comments
+    public_site.notify("example/demo", site, [])
+    assert notices == [site] and not comments
+    for _ in range(2):
+        public_site.notify("example/demo", site, [8])
+    assert len(comments) == 1 and f"{site}studies/8/" in comments[0]["body"]
+
+
+def test_first_atlas_requires_merged_candidates(tmp_path, monkeypatch):
+    from harness.recommend import public_site
+
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "web"
+    history = []
+    monkeypatch.setattr(atlas.inbox, "batches", lambda *, verified: history if verified else pytest.fail())
+    assert public_site.build("example/demo", folder) is None and not folder.exists()
+    history.extend(sample())
+    monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
+    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], []))
+    monkeypatch.setattr(atlas, "collection", lambda root: {"run": 42, "message": "수집 진행 중"})
+    atlas.probing.CONFIG.parent.mkdir()
+    atlas.probing.save(atlas.probing.CONFIG, {"comparison": {"column": "age"}, "research_question": "HIDDEN"})
+    assert public_site.build("example/demo", folder) == []
+    html = (folder / "index.html").read_text(encoding="utf-8")
+    model = json.loads(html.split('id="data">')[1].split('</script>')[0])
+    assert len(model["papers"]) == 20 and not model["studies"] and "HIDDEN" not in html
+
+
 def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
     from harness.recommend import public_site
 
@@ -310,23 +363,28 @@ def test_public_site_rebuilds_only_human_merged_counts(tmp_path, monkeypatch):
     repo = "example/demo"
     pr = atlas.api("repos/example/demo/pulls/9")
     previous = pr | {"number": 6, "head": pr["head"] | {"ref": "research/result-5-12"}}
-    monkeypatch.setattr(public_site, "pages", lambda path: [[pr], [previous]])
+    history = atlas.inbox.batches()
+    monkeypatch.setattr(atlas.inbox, "batches", lambda *, verified: history)
+    monkeypatch.setattr(atlas, "progress", lambda root, repo: ([], [pr, previous]))
+    Path("research/analysis/5").mkdir()
+    atlas.probing.save(Path("research/analysis/5/plan.json"), atlas.probing.read(Path("research/analysis/8/plan.json")))
     monkeypatch.setattr(public_site, "api", lambda path: pr if path.endswith("/9") else previous)
     monkeypatch.setattr(public_site, "verify_demo", lambda repo: None)
-    monkeypatch.setattr(atlas.probing, "verify_merge", lambda base, number: None)
+    monkeypatch.setattr(atlas.probing, "verify_merge", lambda base, number, *, historical: None)
     data = atlas.result(8, pr, []) | {"query": "demo_cohort_by_age", "title": "<script>HIDDEN</script>"}
     monkeypatch.setattr(atlas, "result", lambda number, pr, history: data)
     folder = tmp_path / "web"
-    assert public_site.build(repo, 9, folder) == 8
+    assert public_site.build(repo, folder) == [8, 5]
+    assert "HIDDEN" not in (folder / "index.html").read_text(encoding="utf-8")
     assert {p.relative_to(folder).as_posix() for p in folder.rglob("*.html")} == {
-        "studies/5/index.html", "studies/8/index.html"}
+        "index.html", "studies/5/index.html", "studies/8/index.html"}
     html = (folder / "studies/8/index.html").read_text(encoding="utf-8")
     assert "27.0%" in html and "52.0%" in html and "21.0%" in html
     assert all(s not in html for s in ("HIDDEN", "<script", "AI 미검토", "pubmed", "conditions"))
-    for patch in ({"merged_at": None}, {"merged_by": {"type": "Bot"}}, {"user": {"login": "other"}}):
+    for i, patch in enumerate(({"merged_at": None}, {"merged_by": {"type": "Bot"}}, {"user": {"login": "other"}})):
         monkeypatch.setattr(public_site, "api", lambda path: pr | patch)
         with pytest.raises(ValueError):
-            public_site.build(repo, 9, tmp_path / "invalid")
+            public_site.build(repo, tmp_path / f"invalid{i}")
     for patch in ({"label": "<img>"}, {"n_records": True}, {"n_records": -1}):
         with pytest.raises(ValueError):
             public_site.render(8, data | {"counts": [data["counts"][0] | patch]})

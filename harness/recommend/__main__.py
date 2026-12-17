@@ -66,7 +66,7 @@ def finish(folder: Path, pr_body: Path) -> None:
     if doc["warnings"]:
         status += " · " + "; ".join(doc["warnings"])
     repo = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
-    pr_body.write_text(render(doc | {"approved_question": question}, repo), encoding="utf-8")
+    pr_body.write_text(render(doc | {"approved_question": question}, repo, candidate_pr=True), encoding="utf-8")
     papers.save(root / "candidates.json", doc)
     with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env:
         print(f"DAY={day}\nSTATUS={status}\nREVIEW_REQUEST={doc.get('review_request', '')}", file=env)

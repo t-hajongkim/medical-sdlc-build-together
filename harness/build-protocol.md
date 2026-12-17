@@ -12,7 +12,7 @@ Build 질문 및 임시 합의 과정에서는 외부 웹 검색이나 URL 접�
 
 Public에서는 `main`의 `data/data-source.json`이 `data/demo/data-source.json` 제공본과 정확히 일치하고 데이터 선택 PR과 요약표 PR이 모두 반영된 경우에만 연구 실행을 허용합니다. 이름이나 `type`만으로 승인하지 않습니다.
 
-Run 단계에서는 실제 논문 수집, 사전 조사, 분석 및 결과 검토를 수행합니다. 결과 PR이 검토 및 병합되면 공개 허용 집계만 GitHub Pages에 자동 게시하고 원 Issue에 대시보드 링크를 제공합니다.
+Run 단계에서는 실제 논문 수집, 사전 조사, 분석 및 결과 검토를 수행합니다. 개인 Public 제공 데모는 첫 후보 반영 후 GitHub Pages에 Research Atlas를 자동 게시합니다. 별도 Configure는 필요 없습니다. 논문 추천함에서 게시된 화면을 열고 요청과 상담은 GitHub Issue에서, 승인은 PR에서 진행합니다. 결과 PR 검토와 병합 뒤 같은 사이트에 공개 허용 집계만 추가하고 게시 성공 시 원 Issue에 링크를 제공합니다.
 
 기관 자료와 출처 미확인 자료는 Public에서 금지합니다. 실제 병원 데이터는 별도 Private 저장소에서 Pages를 꺼 두고 처리합니다.
 

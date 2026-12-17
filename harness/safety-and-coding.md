@@ -5,7 +5,7 @@
 | 층 | 담당 | 강제 내용 |
 |---|---|---|
 | **1층 (사람 책임)** | 의료진과 연구자 | 제공 demo-postgres만 Public 실습 허용, 그 외에는 출처와 기관 승인 확인 후 Private 및 Pages 꺼짐 유지, 직접 식별자(이름, 전화, 주소) 삭제, 연결 키(등록번호) 기관 비밀 키로 가명화, 날짜 일반화, 자격 증명은 Secrets/OIDC만 사용 |
-| **2층 (시스템 강제)** | 고정 Python과 Actions | `fetch-data`에서 실제 자료는 Private과 Pages 꺼짐 확인. Public 제공 데모는 사람이 반영한 결과의 그룹별 집계만 GitHub Actions로 게시. 연구 현황 웹 배포는 제공 데모 전용 Private 저장소와 접근 제한을 별도로 확인. GATE 0 작성자 권한과 필수 문구 검증, 식별 정보 열은 요약표에서 제외, 데모 자동 대체 차단 |
+| **2층 (시스템 강제)** | 고정 Python과 Actions | `fetch-data`에서 실제 자료는 Private과 Pages 꺼짐 확인. 개인 Public 제공 데모는 반영된 공개 논문, 정해진 진행 상태와 사람이 반영한 결과의 그룹별 집계만 GitHub Actions로 게시. Private 웹 배포는 제공 데모 전용 저장소와 접근 제한을 별도로 확인. GATE 0 작성자 권한과 필수 문구 검증, 식별 정보 열은 요약표에서 제외, 데모 자동 대체 차단 |
 | **3층 (AI 격리)** | 조회 도구와 지침 | STEP 00과 01은 AI 없이 코드 실행, AI는 `data-profile.json`과 승인된 조회 결과만 수신, Public의 PR, 로그와 Artifact에는 공개 논문과 허용 집계만 사용 |
 
 ## 2. 고정 부품 보호

@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['research/config.json', 'research/recommended/**', 'research/analysis/**', 'data/data-source.json']
   workflow_run:
-    workflows: [Research collect, Research plan, Research run, Research report rebuild]
+    workflows: [Research collect, Candidate CI resume, Research plan, Research run, Research report rebuild]
     types: [completed]
   issues:
     types: [opened, reopened, closed]
@@ -24,7 +24,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   snapshot:
-    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.merged) &&
+      (github.event.repository.private || github.event.repository.has_pages)
     permissions:
       actions: read
       contents: read
@@ -33,6 +36,8 @@ jobs:
       pages: read
     outputs:
       restricted: ${{ steps.atlas.outputs.restricted }}
+      public: ${{ steps.atlas.outputs.public }}
+      studies: ${{ steps.atlas.outputs.studies }}
       revision: ${{ steps.checkout.outputs.commit }}
     runs-on: ubuntu-latest
     steps:
@@ -43,38 +48,92 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python -m pip install -q -r requirements.txt
-      - name: 반영된 연구만 비공개 대시보드에 연결
+      - name: 저장소 공개 범위에 맞는 연구 화면 생성
         id: atlas
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -m harness.recommend.atlas "$RUNNER_TEMP/atlas"
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE" = true ]; then
+            python -m harness.recommend.atlas "$RUNNER_TEMP/atlas"
+          else
+            python -m harness.recommend.public_site "$RUNNER_TEMP/atlas"
+          fi
       - uses: actions/upload-pages-artifact@v3
-        if: steps.atlas.outputs.restricted == 'true'
+        if: steps.atlas.outputs.restricted == 'true' || steps.atlas.outputs.public == 'true'
         with:
           path: ${{ runner.temp }}/atlas
           retention-days: 1
 
   deploy:
     needs: snapshot
-    if: needs.snapshot.outputs.restricted == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (needs.snapshot.outputs.restricted == 'true' || needs.snapshot.outputs.public == 'true')
+    outputs:
+      page_url: ${{ steps.publish.outputs.page_url }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     permissions:
       contents: read
+      pull-requests: read
       pages: write
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.snapshot.outputs.revision }}
+          fetch-depth: 0
           persist-credentials: false
+      - run: python -m pip install -q -r requirements.txt
       - name: 배포 직전 접근 제한과 최신 main 확인
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLIC_SITE: ${{ needs.snapshot.outputs.public }}
         run: |
           test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          python -m harness.recommend.run_followup deploy
+          if [ "$PUBLIC_SITE" = true ]; then
+            python -m harness.recommend.public_site verify
+          else
+            python -m harness.recommend.run_followup deploy
+          fi
       - uses: actions/deploy-pages@v4
         id: publish
+
+  notify:
+    needs: [snapshot, deploy]
+    if: >-
+      !cancelled() && !github.event.repository.private &&
+      needs.snapshot.outputs.public == 'true'
+    concurrency:
+      group: recommendation-inbox
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.snapshot.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python -m pip install -q -r requirements.txt
+      - name: 게시 성공 시 GitHub에 링크 안내, 실패 시 추천함에서 직접 요청
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          STUDIES: ${{ needs.snapshot.outputs.studies }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$DEPLOY_RESULT" = success ]; then
+            python -m harness.recommend.public_site notify
+          else
+            python -m harness.recommend.run_followup policy
+            python -c 'from harness.recommend.inbox import sync; sync(failed=True)'
+          fi

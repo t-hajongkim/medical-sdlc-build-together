@@ -15,7 +15,7 @@ from harness.core.scaffold import _collect_schedule
 from harness.core.paper_dive import validate_dive
 from harness.recommend import inbox, probing, result_review
 from harness.recommend.dive import sections, validate_sections
-from harness.recommend.papers import is_correction
+from harness.recommend.papers import SPECIALTY_PRESETS, is_correction, _keys
 from harness.recommend.review import AXES
 from harness.recommend.run_followup import api, pages, check_repository, is_public_demo, DEMO_BLOB
 
@@ -34,27 +34,35 @@ def clean(data):
     return data
 
 
+def field_name(doc):
+    return SPECIALTY_PRESETS.get(doc.get("preset"), {}).get("label", "기타 분야")
+
+
 def candidates(history, repo):
-    rows, seen = [], set()
+    rows, seen, daily = [], set(), {}
     for pr, day, batch in sorted(history, key=lambda b: (b[1], b[2].get("generated_at", ""), b[0]), reverse=True):
         for item in batch["candidates"]:
             cid, url = item["id"], item["url"]
-            if cid in seen or is_correction(item):
+            keys = _keys(item)
+            if daily.get(day, 0) >= 20 or not seen.isdisjoint(keys) or is_correction(item):
                 continue
-            if not re.fullmatch(r"https://(?:arxiv\.org/abs|pubmed\.ncbi\.nlm\.nih\.gov|openalex\.org|doi\.org)/[^\s<>]+", url):
+            if not probing.public_reference(cid, url):
                 raise ValueError("후보 공개 주소를 확인하세요.")
-            seen.add(cid)
+            seen.update(keys)
+            daily[day] = daily.get(day, 0) + 1
             question = {"template": "paper-analysis.yml", "title": f"[논문 분석 요청] {cid}",
                         "candidate_id": cid, "target_paper": url}
             abstract = (item.get("abstract") or "").strip()
-            review = item.get("review") or {}
+            review = (item.get("review") or {}) if abstract else {}
             rows.append({"id": cid, "url": url, "date": day, "title": item["title"], "pr": pr,
-                         "venue": item.get("venue"), "year": item.get("year"), "field": batch.get("specialty"),
+                         "venue": item.get("venue"), "year": item.get("year"), "field": field_name(batch),
+                         "authors": item.get("authors") or [],
+                         "clinical": review.get("clinical"), "variables": review.get("variables"),
+                         "model": review.get("model"), "limitations": review.get("limitations"),
+                         "requirements": review.get("requirements"),
                          "intro": review.get("introduction") or abstract[:300] or "공개 초록 없음",
                          "reason": review.get("reason") or "AI 미검토 · 추천 이유 미확인",
                          "request": f"{repo}/issues/new?{urlencode(question)}" if abstract else ""})
-            if len(rows) == 20:
-                return clean(rows)
     return clean(rows)
 
 
@@ -209,16 +217,7 @@ def render_final(number, data):
     return render({"studies": [{"number": number, "result": data}]}, offline=True)
 
 
-def snapshot(repo):
-    root = f"repos/{repo}"
-    restricted = check_repository(root, api)
-    url = f"https://github.com/{repo}"
-    cfg = probing.read(probing.CONFIG)
-    demo = synthetic(Path("data/data-source.json"))
-    if restricted:
-        history = git("log", "--first-parent", "--format=%H", "--", "data/data-source.json").splitlines()
-        if not demo or not history or any(git("rev-parse", f"{rev}:data/data-source.json") != DEMO_BLOB for rev in history):
-            raise ValueError("합성 전용 이력이 아닙니다. Pages를 끄고 비공개 파일을 사용하세요.")
+def progress(root, repo):
     studies = []
     pulls = [p for page in pages(f"{root}/pulls?state=all&base=main&per_page=100") for p in page
              if (p["head"].get("repo") or {}).get("full_name") == repo]
@@ -230,18 +229,32 @@ def snapshot(repo):
             n = issue["number"]
             linked = [p for p in pulls if p["title"].startswith(f"[Build #{n}:") or
                       (p["user"]["login"] == BOT and re.fullmatch(rf"research/(plan|result)-{n}-[\d-]+", p["head"]["ref"]))]
-            def comments(num):
-                return [c for group in pages(f"{root}/issues/{num}/comments?per_page=100") for c in group]
-            status, action = stage(issue, linked, comments(n))
-            study = {"number": n, "status": status, "next": action, "prs": [p["number"] for p in linked]}
-            for p in linked:
-                if p["merged_at"] and p["head"]["ref"].startswith("research/result-"):
-                    pr = api(f"{root}/pulls/{p['number']}")
-                    if approved(pr, repo, n):
-                        study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.",
-                                     result=reviewed_result(root, n, pr))
-                    break
-            studies.append(study)
+            comments = [c for group in pages(f"{root}/issues/{n}/comments?per_page=100") for c in group]
+            status, action = stage(issue, linked, comments)
+            studies.append({"number": n, "status": status, "next": action, "prs": [p["number"] for p in linked]})
+    return studies, pulls
+
+
+def snapshot(repo):
+    root = f"repos/{repo}"
+    restricted = check_repository(root, api)
+    url = f"https://github.com/{repo}"
+    cfg = probing.read(probing.CONFIG)
+    demo = synthetic(Path("data/data-source.json"))
+    if restricted:
+        history = git("log", "--first-parent", "--format=%H", "--", "data/data-source.json").splitlines()
+        if not demo or not history or any(git("rev-parse", f"{rev}:data/data-source.json") != DEMO_BLOB for rev in history):
+            raise ValueError("합성 전용 이력이 아닙니다. Pages를 끄고 비공개 파일을 사용하세요.")
+    studies, pulls = progress(root, repo)
+    for study in studies:
+        n = study["number"]
+        for p in pulls:
+            if p["number"] in study["prs"] and p["merged_at"] and p["head"]["ref"].startswith("research/result-"):
+                pr = api(f"{root}/pulls/{p['number']}")
+                if approved(pr, repo, n):
+                    study.update(status="반영 완료", next="승인된 결과와 해석 한계를 확인하세요.",
+                                 result=reviewed_result(root, n, pr))
+                break
     return {"repo": url, "restricted": restricted, "updated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "papers": candidates(inbox.batches(), url), "studies": studies, "collection": collection(root),
             "environment": {"자료": "제공 데모" if demo else "비공개 자료 · 외부 게시 금지",

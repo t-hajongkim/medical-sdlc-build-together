@@ -343,7 +343,8 @@ def test_run_partial_search_cloud_delegation_and_replay(tmp_path, monkeypatch, o
     finish(tmp_path, body)
     text = body.read_text(encoding="utf-8")
     assert "First" not in text
-    assert review.AUTOMATIC in text and "candidate_id=openalex%3AW2" in text
+    assert review.AUTOMATIC in text and "openalex:W2" in text
+    assert "paper-analysis.yml" not in text and "논문 추천함" in text
     assert "Assignees" not in text
     history_file, = (root / "recommended").rglob("candidates.json")
     before = history_file.read_bytes()

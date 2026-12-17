@@ -66,6 +66,15 @@ def fields(issue: dict, *, selection_only: bool = False) -> list[str]:
     return values
 
 
+def public_reference(cid: str, url: str) -> bool:
+    source = cid.partition(":")[2]
+    return bool((re.fullmatch(r"pubmed:\d+", cid) and url == f"https://pubmed.ncbi.nlm.nih.gov/{source}/")
+             or (re.fullmatch(r"arxiv:(?:\d{4}\.\d{4,5}|[a-zA-Z.-]+/\d{7})(?:v\d+)?", cid)
+                 and url == f"https://arxiv.org/abs/{source}")
+             or (re.fullmatch(r"openalex:W\d+", cid) and
+                 (url == f"https://openalex.org/{source}" or re.fullmatch(r"https://doi\.org/10\.\d{4,9}/[^\s<>]+", url))))
+
+
 def select(cid: str, target: str) -> tuple[Path, dict]:
     matches = [(path, item) for path in Path("research/recommended").glob("*/candidates.json")
                for item in read(path)["candidates"] if item["id"] == cid]
@@ -73,13 +82,7 @@ def select(cid: str, target: str) -> tuple[Path, dict]:
         raise ValueError("main 후보 이력에서 ID를 하나로 확인할 수 없습니다.")
     path, paper = matches[0]
     url = paper["url"]
-    source = cid.partition(":")[2]
-    valid = ((re.fullmatch(r"pubmed:\d+", cid) and url == f"https://pubmed.ncbi.nlm.nih.gov/{source}/")
-             or (re.fullmatch(r"arxiv:(?:\d{4}\.\d{4,5}|[a-zA-Z.-]+/\d{7})(?:v\d+)?", cid)
-                 and url == f"https://arxiv.org/abs/{source}")
-             or (re.fullmatch(r"openalex:W\d+", cid) and
-                 (url == f"https://openalex.org/{source}" or re.fullmatch(r"https://doi\.org/10\.\d{4,9}/[^\s<>]+", url))))
-    if (not valid or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.parent.name)
+    if (not public_reference(cid, url) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", path.parent.name)
             or target not in (url, paper["title"]) or not paper["title"].strip()
             or not (paper.get("abstract") or "").strip()):
         raise ValueError("논문 제목·링크 또는 공개 초록을 확인하세요.")
@@ -360,14 +363,14 @@ def approval(pr: dict, sha: str, num: int, repo: str) -> None:
         raise ValueError("해당 연구 계획을 사람이 main에 반영한 기록이 필요합니다.")
 
 
-def verify_merge(base: Path, num: int) -> None:
+def verify_merge(base: Path, num: int, *, historical: bool = False) -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     if os.environ["GITHUB_REF"] != "refs/heads/main":
         raise ValueError("main이 아닙니다.")
     sha = subprocess.check_output(
         ["git", "log", "--first-parent", "-1", "--format=%H", "--", str(base / "plan.json")], text=True
     ).strip()
-    if not sha or (os.environ["GITHUB_EVENT_NAME"] == "push" and sha != os.environ["GITHUB_SHA"]):
+    if not sha or (not historical and os.environ["GITHUB_EVENT_NAME"] == "push" and sha != os.environ["GITHUB_SHA"]):
         raise ValueError("계획 반영 시점이 다릅니다.")
     subprocess.run(["git", "diff", "--exit-code", "--quiet", sha, "HEAD", "--", str(base / "probing.json")],
                    check=True)

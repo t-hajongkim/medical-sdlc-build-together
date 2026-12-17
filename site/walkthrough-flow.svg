@@ -22,10 +22,10 @@
   <text class="where" x="32" y="352">04　Agents</text>
   <text x="306" y="352">medical-sdlc-builder에 “우리 과에 맞는 연구 환경을 만들어줘”를 보냅니다.</text>
   <text class="where" x="32" y="396">05　Pull requests</text>
-  <text x="306" y="396">검수와 검사 통과 → 구축 PR 반영 → Settings → Pages → Source: GitHub Actions</text>
+  <text x="306" y="396">검수 후 PR 반영 → Settings → Pages → Source: GitHub Actions</text>
   <text class="section" x="32" y="448">연구　　구축 PR 댓글에 첫 추천 결과가 표시됩니다. 논문 한 편마다 아래 순서를 반복합니다.</text>
   <text class="where" x="32" y="500">06　추천함 → Issue</text>
-  <text x="306" y="500">연구 요청을 제출하고 같은 Issue에서 사전 조사 결과를 기다립니다.</text>
+  <text x="306" y="500">Research Atlas에서 한 편을 고르고 GitHub Issue로 연구를 요청합니다.</text>
   <text class="where" x="32" y="544">07　계획 PR → 결과 PR</text>
   <text x="306" y="544">계획 반영 → 분석 → 최신 보고서 검토와 반영 → 원 Issue의 웹 링크 확인</text>
 </svg>
