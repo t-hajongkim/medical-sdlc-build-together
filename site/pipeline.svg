@@ -21,17 +21,17 @@
     <circle cx="167" cy="200" r="9"/><circle cx="167" cy="372" r="9"/><circle cx="167" cy="544" r="9"/>
   </g>
   <text class="label" x="32" y="121">자동 추천</text>
-  <text x="204" y="121">새 논문을 모아 Atlas에 올립니다.</text>
+  <text x="204" y="121">후보 PR이 반영되면 논문 추천함을 열고 Research Atlas에서 논문을 찾습니다.</text>
   <text class="action" x="32" y="207">GATE 1</text>
-  <text class="action" x="204" y="207">논문 한 편을 골라 분석 요청을 제출합니다.</text>
+  <text class="action" x="204" y="207">논문 한 편을 고르고 GitHub에서 분석 요청 Issue를 제출합니다.</text>
   <text class="label" x="32" y="293">사전 조사</text>
-  <text x="204" y="293">공개 근거를 확인하고 연구 계획을 제안합니다.</text>
+  <text x="204" y="293">승인 범위에서 가능한지 확인한 뒤 논문 해설을 검증하고 계획을 제안합니다.</text>
   <text class="action" x="32" y="379">GATE 2</text>
   <text class="action" x="204" y="379">연구자가 계획 PR을 병합하면 본 분석이 시작됩니다.</text>
   <text class="label" x="32" y="465">본 분석</text>
   <text x="204" y="465">승인한 조건으로 분석하고 결과 PR을 엽니다.</text>
   <text class="action" x="32" y="551">GATE 3</text>
-  <text class="action" x="204" y="551">연구자가 결과를 검토하고 공개할 때만 PR을 병합합니다.</text>
+  <text class="action" x="204" y="551">최신 보고서와 검사 결과, AI 의견 유무를 확인하고 공개할 때만 반영합니다.</text>
   <text class="label" x="32" y="637">연구 결과</text>
-  <text x="204" y="637">Pages에서 확인하고, 열리지 않으면 Artifact를 받습니다.</text>
+  <text x="204" y="637">Atlas에서 결과를 보거나 원 Issue에서 최종 파일을 받아 index.html을 엽니다.</text>
 </svg>
