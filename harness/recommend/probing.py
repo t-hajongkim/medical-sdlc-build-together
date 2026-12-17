@@ -460,7 +460,9 @@ def main() -> None:
         return
     if mode == "assess":
         return
-    output = read(temp / "answer/paper.json")
+    from harness.recommend.paper_only import normalize_output
+
+    output = normalize_output(read(temp / "answer/paper.json"))
     dive = validated_dive(issue, output)
     body += (f"\n### 공개 논문 딥리서치 · {dive['scope']}\n\n{_plain(dive['eli5']['goal'])}\n\n"
              f"초록 근거: {_plain(dive['evidence'])}\n\n해석 한계: {_plain(dive['eli5']['failures'][0]['reason'])}\n\n"

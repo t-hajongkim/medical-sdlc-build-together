@@ -20,7 +20,23 @@ def selection(issue: dict) -> dict:
     return public
 
 
+def normalize_output(output: dict) -> dict:
+    block = ("references", "comparisons", "unavailable")
+    if not isinstance(output, dict):
+        raise ValueError("공개 논문 해설 형식은 JSON 객체여야 합니다.")
+    if not any(key in output for key in block):
+        return output
+    notes = output.get("critique")
+    if not isinstance(notes, dict) or set(notes) != set(NOTES) or not all(key in output for key in block):
+        raise ValueError("공개 논문 해설 형식 오류: 근거 항목이 누락되거나 중복되었습니다.")
+    normalized = output.copy()
+    normalized["critique"] = notes | {key: normalized.pop(key) for key in block}
+    return normalized
+
+
 def validate(paper: dict, output: dict, number: int, *, approved=False, source=None) -> dict:
+    if not approved:
+        output = normalize_output(output)
     keys = {"id", "url", "scope", "eli5", "evidence"}
     legacy = approved and isinstance(output, dict) and set(output) == keys
     if not legacy:
@@ -31,8 +47,9 @@ def validate(paper: dict, output: dict, number: int, *, approved=False, source=N
     if critical and isinstance(output, dict) and output.get("scope") == FULL:
         keys.add("source_url")
     if (not isinstance(output, dict) or set(output) != keys
-            or output["id"] != paper["id"] or output["url"] != paper["url"]
-            or output["scope"] not in ((LIMITED, FULL) if critical else ("공개 초록", FULL))
+            or output["scope"] not in ((LIMITED, FULL) if critical else ("공개 초록", FULL))):
+        raise ValueError("공개 논문 해설 형식 오류: 최상위 항목과 근거 범위를 확인하세요.")
+    if (output["id"] != paper["id"] or output["url"] != paper["url"]
             or not isinstance(output["evidence"], str) or not 12 <= len(output["evidence"]) <= 180
             or output["evidence"] not in paper["abstract"]):
         raise ValueError("공개 논문과 근거가 일치하지 않습니다.")

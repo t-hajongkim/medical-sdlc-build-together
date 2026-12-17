@@ -201,6 +201,30 @@ def test_probe_requires_matching_dive_and_unchanged_request(study, monkeypatch):
     assert not (study / "research/analysis/8").exists()
 
 
+def test_paper_evidence_block_is_normalized_only_as_a_whole(study):
+    dive(study)
+    original = probing.read(study / "answer/paper.json")
+    public = paper_only.selection(ISSUE)
+    notes = original["critique"].copy()
+    block = {key: notes.pop(key) for key in ("references", "comparisons", "unavailable")}
+    flat = original | {"critique": notes} | block
+    assert paper_only.validate(public, flat, 8) == paper_only.validate(public, original, 8)
+    assert "references" in flat and "references" not in notes
+    for bad in (flat | {"extra": True}, flat | {"critique": notes | {"extra": True}},
+                flat | {"critique": notes | {"comparisons": []}},
+                flat | {"critique": notes | {"unavailable": "다른 설명"}},
+                original | {"references": block["references"]},
+                {k: v for k, v in flat.items() if k != "comparisons"}):
+        with pytest.raises(ValueError, match="형식"):
+            paper_only.validate(public, bad, 8)
+    with pytest.raises(ValueError, match="근거가 일치"):
+        paper_only.validate(public, flat | {"evidence": "not in the abstract"}, 8)
+    with pytest.raises(ValueError, match="원문 발췌"):
+        paper_only.validate(public, flat | {"references": critique("not in the abstract")["references"]}, 8)
+    with pytest.raises(ValueError, match="백분율"):
+        paper_only.validate(public, flat | {"paper_results": "결과는 99%입니다."}, 8)
+
+
 def test_blank_question_keeps_same_historical_paper_through_result_review(study, monkeypatch):
     issue = ISSUE | {"body": ISSUE["body"].replace("연령대별 건수를 비교합니다.", "_No response_")}
     public = paper_only.selection(issue)
@@ -209,10 +233,17 @@ def test_blank_question_keeps_same_historical_paper_through_result_review(study,
     invoke(monkeypatch, "request")
     save(study / "response/probing.json", answer())
     dive(study)
+    path = study / "answer/paper.json"
+    canonical = probing.read(path)
+    flat = probing.read(path)
+    for key in ("references", "comparisons", "unavailable"):
+        flat[key] = flat["critique"].pop(key)
+    save(path, flat)
     invoke(monkeypatch, "publish")
     base = study / "research/analysis/8"
     plan = probing.read(base / "plan.json")
     probe = probing.read(base / "probing.json")
+    assert probe["public_paper"] == canonical
     _, paper = probing.select(plan["reference_paper"], probe["answer"]["url"])
     analysis = {"disclosure_status": "publishable", "evidence": [{"source_ref": "research/queries/approved.sql"}],
                 "query_results": [{"query_name": "approved", "params": {},

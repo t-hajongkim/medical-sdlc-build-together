@@ -82,7 +82,9 @@ steps:
 `/tmp/gh-aw/paper/output/paper.json`에 객체 하나만 작성한다. 최상위 키는 id, url(입력 그대로),
 scope(초록 기반 제한 분석 또는 공개 초록과 원문), evidence(입력 abstract의 연속된 12~180자 원문), overview5, paper_results, eli5, critique이다.
 원문을 확보한 경우만 source_url 키에 입력 source.url을 그대로 복사한다.
-다음 순서로 구성한다. 각 배열은 최소 한 항목이다. 근거가 없으면 추측하지 말고 ‘확인하지 못함’으로 쓴다.
+`critique` 안에만 `background`, `observation`, `contribution`, `example`, `interpretation`, `risk`, `experiment`, `assessment`, `references`, `comparisons`, `unavailable` 11개 키를 정확히 한 번씩 넣는다. 마지막 세 키도 최상위에 쓰지 않는다.
+다음 순서로 구성한다. `critique.comparisons` 외의 배열은 최소 한 항목이다. 근거가 없으면 추측하지 말고 ‘확인하지 못함’으로 쓴다.
+모든 수치는 해당 근거로 추적 가능해야 한다. 설명과 발췌에는 주소나 멘션을 넣지 않고 지표명이라도 `@`, `<`, `>`를 쓰지 않는다. 설명은 한국어로 풀어 쓰고 발췌는 금지 문자가 없는 연속 구절을 그대로 고른다.
 
 - [0] 전체 요약 5줄: overview5, 한 줄씩 정확히 다섯 문자열
 - [1] 논문의 핵심 목표: eli5.goal
@@ -99,8 +101,9 @@ scope(초록 기반 제한 분석 또는 공개 초록과 원문), evidence(입�
 - [3] 각 단계 kid에는 다른 비유를, expert에는 내부 설계와 작동 원리, 선택 조건, 필요하면 변수와 수식을 평문으로 설명한다.
 - [4] 원문은 단계와 대안을 각각 두 개 이상 다룬다. 대안마다 장점, 단점과 선택 근거를 설명하고 실제 실험과 제안을 구별한다.
 - [5] 논문이 직접 보고한 결과는 paper_results에 조건, 표본 수, 비교군, 불확실성과 약한 결과까지 적는다. critique에는 interpretation(AI 해석), risk(리뷰어 입장에서 본 편향과 혼란변수), experiment(어떤 대조 실험으로 무엇을 판별할지), assessment(종합 평가)를 별도 문자열로 쓴다. 실제 심사 의견을 지어내지 않는다.
-- references: `{"unit":"원문 단위 키 그대로","quote":"그 단위에서 복사한 연속 12~180자","parts":[1,2]}` 배열(1~30개). [1]~[5] 모두를 연결하며 원문은 서로 다른 본문 위치 둘 이상을 인용한다. 초록뿐이면 unit은 Abstract. 모든 수치는 해당 근거로 추적 가능해야 한다. 인용에도 꺾쇠, 멘션, 주소를 넣지 않는다.
-- comparisons: `{"condition":"실험명과 대상 및 조건","metric":"지표와 단위","baseline":"0.71","result":"0.76","ref":1}` 배열(최대 30행). 값은 해당 references의 1부터 시작하는 번호가 가리키는 [5] 발췌 안에 있는 숫자 문자열 그대로다. 기준이 없으면 baseline만 ‘미보고’. 비교 수치가 없으면 빈 배열과 unavailable에 사유를, 있으면 unavailable은 빈 문자열로 쓴다. 예시 수치를 복사하지 않는다.
+- `critique.references`: `{"unit":"원문 단위 키 그대로","quote":"그 단위에서 복사한 연속 12~180자","parts":[1,2]}` 배열(1~30개). 각 발췌가 실제로 뒷받침하는 절만 표시한다. 제출 전에 흐름도 [2]를 포함해 모든 parts의 합집합이 정확히 1, 2, 3, 4, 5인지 확인한다. 원문은 서로 다른 본문 위치 둘 이상을 인용한다. 초록뿐이면 unit은 Abstract. paper_results의 소수와 백분율은 [5] 발췌에서 확인되어야 한다.
+- `critique.comparisons`: `{"condition":"실험명과 대상 및 조건","metric":"지표와 단위","baseline":"0.71","result":"0.76","ref":1}` 배열(최대 30행). 값은 critique.references의 1부터 시작하는 번호가 가리키는 [5] 발췌 안에 있는 숫자 문자열 그대로다. 기준이 없으면 baseline만 ‘미보고’. 예시 수치를 복사하지 않는다.
+- `critique.unavailable`: 비교 수치가 없으면 사유를 쓰고 `critique.comparisons`는 빈 배열로 둔다. 비교 행이 있으면 빈 문자열로 쓴다.
 - [6] 도입과 다른 다섯 줄로 근거가 허용하는 결론, 남는 반론과 다음 검증을 요약한다.
 
 `safeoutputs --help`에서 `upload_artifact`를 찾아 `{"path":"paper.json"}`만 전달한다.
