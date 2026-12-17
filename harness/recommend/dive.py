@@ -193,13 +193,26 @@ def check_critique(doc, source):
         doc["critique"] = c
 
 
+def unwrap_summaries(doc: dict) -> dict:
+    """새 AI 응답에서만 요약 항목 안의 줄바꿈을 정리한다."""
+    if not isinstance(doc, dict):
+        return doc
+    result = doc.copy()
+    if isinstance(doc.get("eli5"), dict):
+        result["eli5"] = doc["eli5"].copy()
+    for parent, key in ((result, "overview5"), (result.get("eli5"), "summary5")):
+        if isinstance(parent, dict) and isinstance(parent.get(key), list):
+            parent[key] = [" ".join(s.splitlines()) if isinstance(s, str) else s for s in parent[key]]
+    return result
+
+
 def validate_sections(doc: dict, source=None) -> None:
     if validate_dive(doc) or not doc.get("sources") or not doc["scope"].strip():
         raise ValueError("해설 형식과 근거 범위를 확인하세요.")
     detail = doc["eli5"]
     for lines in (doc.get("overview5"), detail["summary5"]):
         if (not isinstance(lines, list) or len(lines) != 5 or
-                any(not isinstance(s, str) or not s.strip() for s in lines)):
+                any(not isinstance(s, str) or not s.strip() or len(s.splitlines()) != 1 for s in lines)):
             raise ValueError("시작과 끝 요약은 각각 다섯 줄이어야 합니다.")
     if (not isinstance(doc.get("paper_results"), str) or not doc["paper_results"].strip()
             or [_layout(s) for s in detail["flow"]["process"]] != [_layout(step["title"]) for step in detail["steps"]]

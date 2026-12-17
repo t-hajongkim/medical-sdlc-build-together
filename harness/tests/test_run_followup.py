@@ -97,10 +97,16 @@ def test_paper_dive_without_clinical_inputs(tmp_path, monkeypatch):
     paper_only.main()
     assert probing.read(tmp_path / "public.json") == public | {"source": paper_only.acquire(public)}
     (tmp_path / "answer").mkdir()
-    probing.save(tmp_path / "answer/paper.json", output)
+    wrapped = output | {"overview5": ["연구\n배경", *output["overview5"][1:]],
+                        "eli5": output["eli5"] | {"summary5": ["결론\r\n요약", "2", "3", "4", "5"]}}
+    probing.save(tmp_path / "answer/paper.json", wrapped)
     monkeypatch.setattr(sys, "argv", ["paper_only", "validate"])
     paper_only.main()
     report = (tmp_path / "논문해설.txt").read_text(encoding="utf-8")
+    saved = probing.read(tmp_path / "answer/paper.json")
+    assert saved["overview5"] == ["연구 배경", *output["overview5"][1:]]
+    assert saved["eli5"]["summary5"] == ["결론 요약", "2", "3", "4", "5"]
+    assert "연구 배경" in report and "결론 요약" in report
     assert [line[:3] for line in report.splitlines() if line.startswith("[")] == [f"[{n}]" for n in range(7)]
     assert "12살" in report and "전문가" in report and "초록에서 확인하지 못함" in report
     for bad in ({"overview5": ["한 줄"]}, {"paper_results": " "}, {"overview5": ["a\nb"] * 5}):

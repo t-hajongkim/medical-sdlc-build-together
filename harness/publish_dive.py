@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness.recommend.dive import CitationError, FULL, validate_sections
+from harness.recommend.dive import CitationError, FULL, unwrap_summaries, validate_sections
 from harness.recommend.public_text import abstract_only, acquire, source_id
 
 
@@ -59,7 +59,7 @@ def publish(api: Callable[..., dict], repo: str, default: str, issue: str, numbe
     if not isinstance(fields, dict) or set(fields) != {"scope", "summary", "overview5", "paper_results",
                                                       "eli5", "diffs", "requirements", "sources", "critique"}:
         raise ValueError("딥리서치 해설과 근거 필드만 제출해야 합니다.")
-    doc = dict(original, **fields, generated_by="ai-deep-dive",
+    doc = dict(original, **unwrap_summaries(fields), generated_by="ai-deep-dive",
                generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     source = acquire(original) if doc["scope"] == FULL else abstract_only(original)
     sources = doc["sources"]

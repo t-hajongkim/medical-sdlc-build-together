@@ -10,6 +10,7 @@ import time
 
 from harness.core.bundle import scan_for_identifiers
 from harness.recommend import atlas, paper_only, probing, result_review
+from harness.recommend.dive import unwrap_summaries
 from harness.recommend.run_followup import api
 
 
@@ -66,7 +67,7 @@ def receive(root: str, workflow: str, temp: Path) -> dict:
 def apply_paper(base: Path, temp: Path, answer: dict) -> None:
     paper = probing.read(temp / "public.json")
     source = paper.pop("source")
-    doc = paper_only.validate(paper, answer, int(base.name), source=source)
+    doc = paper_only.validate(paper, unwrap_summaries(answer), int(base.name), source=source)
     path = base / "paper-dive.json"
     original = probing.read(path)
     if (original["generated_by"] != "placeholder" or original["url"] != paper["url"]

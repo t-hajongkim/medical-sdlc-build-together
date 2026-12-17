@@ -9,7 +9,7 @@ from pathlib import Path
 from harness.core.bundle import scan_for_identifiers
 from harness.core.paper_dive import validate_dive
 from harness.recommend.dive import (FULL, LIMITED, NOTES, CitationError, MissingUnit, has_mention,
-                                    matches_quote, sections, validate_sections)
+                                    matches_quote, sections, unwrap_summaries, validate_sections)
 from harness.recommend.public_text import abstract_only, acquire
 from harness.recommend.probing import fields, read, save, select
 
@@ -137,7 +137,7 @@ def _run(on_repair=None) -> None:
             raise CitationError("선택 논문 불일치", "선택한 논문이 변경됐습니다.")
         path = temp / "answer" / "paper.json"
         output = read(path)
-        doc = validate(paper, output, issue["number"], source=source, on_repair=on_repair)
+        doc = validate(paper, unwrap_summaries(output), issue["number"], source=source, on_repair=on_repair)
         validated = public_output(doc)
         if validated != output:
             save(path, validated)
