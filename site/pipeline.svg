@@ -1,46 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 670" role="img" aria-labelledby="title desc">
   <title id="title">논문 추천부터 연구 결과 확인까지</title>
-  <desc id="desc">논문 한 편을 요청하면 사전 조사 통과 후 공개 논문 해설과 계획 검토가 이어집니다. 선택이 필요하면 원 Issue에서 상담 후 재개합니다. 사람이 계획을 반영한 뒤에만 본 분석을 시작합니다.</desc>
+  <desc id="desc">논문 한 편을 요청하면 사전 조사 후 계획을 제안합니다. 연구자가 계획을 병합해야 본 분석을 시작합니다. 결과도 검토 후 병합해야 Pages나 Artifact에서 볼 수 있습니다.</desc>
   <style>
     text {font:20px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:#21344b}
     .title {font-size:28px;font-weight:700;fill:white}
     .label {font-size:19px;font-weight:700;fill:#075985}
     .action {font-weight:700;fill:#006451}
-    .hold {font-weight:700;fill:#8a4306}
-    .note {font-size:18px;fill:#344b60}
   </style>
   <rect width="1040" height="670" fill="white"/>
   <path fill="#153451" d="M0 0H1040V70H0Z"/>
-  <text class="title" x="32" y="46">논문 한 편을 고른 뒤, 언제 본 분석이 시작되나요?</text>
-  <path fill="#eef5fa" d="M0 70H1040V156H0ZM0 242H1040V328H0ZM0 414H1040V500H0Z"/>
+  <text class="title" x="32" y="46">논문 추천부터 연구 결과 확인까지</text>
+  <path fill="#eef5fa" d="M0 70H1040V156H0ZM0 242H1040V328H0ZM0 414H1040V500H0ZM0 586H1040V670H0Z"/>
   <path fill="#e4f5ef" d="M0 328H1040V414H0Z"/>
-  <path d="M167 114V544" stroke="#8fa9bb" stroke-width="3"/>
+  <path d="M167 114V630" stroke="#8fa9bb" stroke-width="3"/>
   <g fill="#075985">
     <circle cx="167" cy="114" r="7"/><circle cx="167" cy="286" r="7"/><circle cx="167" cy="458" r="7"/>
+    <circle cx="167" cy="630" r="7"/>
   </g>
   <g fill="#00745c">
     <circle cx="167" cy="200" r="9"/><circle cx="167" cy="372" r="9"/><circle cx="167" cy="544" r="9"/>
   </g>
   <text class="label" x="32" y="121">자동 추천</text>
-  <text x="204" y="109">Public 데모 설정 반영 직후와 매일 오전 9시(한국 시간 기본값)에 검색합니다.</text>
-  <text class="note" x="204" y="138">AI 검토를 시도합니다. 자동 검사를 통과한 뒤 반영된 후보만 추천함에 올립니다.</text>
+  <text x="204" y="121">새 논문을 모아 Atlas에 올립니다.</text>
   <text class="action" x="32" y="207">GATE 1</text>
-  <text class="action" x="204" y="195">Issues → 논문 추천함 → Research Atlas → 이 논문으로 분석 요청 → Issue 제출</text>
-  <text class="note" x="204" y="224">임상 질문은 비워도 됩니다. 사전 조사 통과 후 논문 해설과 계획 PR을 받습니다.</text>
+  <text class="action" x="204" y="207">논문 한 편을 골라 분석 요청을 제출합니다.</text>
   <text class="label" x="32" y="293">사전 조사</text>
-  <text x="204" y="281">Copilot이 선택한 논문의 초록과 허용된 요약 정보를 대조합니다.</text>
-  <text class="hold" x="204" y="310">선택이 필요하면 원 Issue에서 보류 사유와 대안을 읽고 상담 후 재개하세요.</text>
+  <text x="204" y="293">공개 근거를 확인하고 연구 계획을 제안합니다.</text>
   <text class="action" x="32" y="379">GATE 2</text>
-  <text class="action" x="204" y="367">사람이 계획 PR을 Merge해야 본 분석이 시작됩니다.</text>
-  <text class="note" x="204" y="396">제안한 질문과 실제로 답할 수 있는 범위가 다르면 반영을 보류하세요.</text>
+  <text class="action" x="204" y="379">연구자가 계획 PR을 병합하면 본 분석이 시작됩니다.</text>
   <text class="label" x="32" y="465">본 분석</text>
-  <text x="204" y="453">결과 PR에서 승인 집계와 모델 결과, 코드 검사와 별도 AI 의견을 확인하세요.</text>
-  <text class="note" x="204" y="482">첫 보고서는 임시 논문 소개입니다. 딥리서치와 보고서 갱신을 기다리세요.</text>
+  <text x="204" y="465">승인한 조건으로 분석하고 결과 PR을 엽니다.</text>
   <text class="action" x="32" y="551">GATE 3</text>
-  <text class="action" x="204" y="539">갱신된 결과 PR에서 수치와 근거, 해석 한계를 검토한 뒤 반영하세요.</text>
-  <text class="note" x="204" y="568">코드 검사와 AI 의견은 별개입니다. 최신 의견이 없으면 AI 미검토입니다.</text>
-  <path fill="#eef5fa" d="M0 586H1040V670H0Z"/>
+  <text class="action" x="204" y="551">연구자가 결과를 검토하고 공개할 때만 PR을 병합합니다.</text>
   <text class="label" x="32" y="637">연구 결과</text>
-  <text x="204" y="625">결과 반영 → Pages 배포 성공 → 원 Issue에서 연구별 웹 대시보드 열기</text>
-  <text class="note" x="204" y="654">웹에는 공개 집계만 표시합니다. 상세 보고서는 Artifact를 내려받아 index.html을 여세요.</text>
+  <text x="204" y="637">Pages에서 확인하고, 열리지 않으면 Artifact를 받습니다.</text>
 </svg>
